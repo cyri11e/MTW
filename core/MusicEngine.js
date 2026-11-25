@@ -1,0 +1,138 @@
+class MusicEngine {
+  constructor() {
+    this.currentScale = Scale.fromName("Do", "major", 1);
+    this.activeNotes = new Map(); // clé: midi (number) ou "pc_X", valeur: Note
+    this.detectedChords = [];
+    this.detectedInterval = null;
+    this.listeners = new Set();
+    this.latin = true; // Affichage Do/Ré/Mi par défaut (false = C/D/E)
+  }
+
+  // =========================================================================
+  // ABONNEMENT DES COMPOSANTS UI (Piano, Tonnetz, Cycle des quintes...)
+  // =========================================================================
+
+  subscribe(callback) {
+    this.listeners.add(callback);
+    return () => this.listeners.delete(callback);
+  }
+
+  notify(eventType = 'update') {
+    this.listeners.forEach(fn => fn(this, eventType));
+  }
+
+  // =========================================================================
+  // GESTION DE LA GAMME ACTIVE & PARAMÈTRES
+  // =========================================================================
+
+  setScale(root, type = 'major', mode = 1) {
+    this.currentScale = Scale.fromName(root, type, mode);
+    this._recomputeHarmony();
+    this.notify('scaleChanged');
+  }
+
+  setCustomScale(scaleInstance) {
+    this.currentScale = scaleInstance;
+    this._recomputeHarmony();
+    this.notify('scaleChanged');
+  }
+
+  setLatin(useLatin) {
+    this.latin = Boolean(useLatin);
+    this.notify('settingsChanged');
+  }
+  // Analyse contextuelle de l'accord joué dans la gamme active
+  get currentChordAnalysis() {
+    if (!this.currentChord) return null;
+    return this.currentScale.analyzeChord(this.currentChord);
+  }
+
+  // =========================================================================
+  // GESTION DES NOTES JOUÉES (Clavier MIDI, clic Piano, clic Tonnetz...)
+  // =========================================================================
+
+  noteOn(midiOrNote) {
+    const note = typeof midiOrNote === 'number' ? Note.fromMidi(midiOrNote) : midiOrNote;
+    const key = note.midi !== null ? note.midi : `pc_${note.pc}`;
+
+    if (!this.activeNotes.has(key)) {
+      this.activeNotes.set(key, note);
+      this._recomputeHarmony();
+      this.notify('notesChanged');
+    }
+  }
+
+  noteOff(midiOrNote) {
+    const note = typeof midiOrNote === 'number' ? Note.fromMidi(midiOrNote) : midiOrNote;
+    const key = note.midi !== null ? note.midi : `pc_${note.pc}`;
+
+    if (this.activeNotes.delete(key)) {
+      this._recomputeHarmony();
+      this.notify('notesChanged');
+    }
+  }
+
+  clearNotes() {
+    if (this.activeNotes.size > 0) {
+      this.activeNotes.clear();
+      this.detectedChords = [];
+      this.detectedInterval = null;
+      this.notify('notesChanged');
+    }
+  }
+
+  // =========================================================================
+  // ANALYSE HARMONIQUE (Accords & Intervalles)
+  // =========================================================================
+
+  _recomputeHarmony() {
+    const notesList = Array.from(this.activeNotes.values());
+    this.detectedChords = Chord.detect(notesList, this.currentScale);
+    this.detectedInterval = null;
+
+    // Si exactement 2 notes sont jouées, mesure l'intervalle entre la basse et l'aiguë
+    if (notesList.length === 2) {
+      const sorted = notesList.sort((a, b) => (a.midi ?? a.pc) - (b.midi ?? b.pc));
+      const lowNote = sorted.at(0);
+      const highNote = sorted.at(1);
+
+      const lowName = this.currentScale.spellNote(lowNote, { latin: false, includeOctave: true });
+      const highName = this.currentScale.spellNote(highNote, { latin: false, includeOctave: true });
+
+      this.detectedInterval = Interval.between(lowName, highName);
+    }
+  }
+
+  // Accord principal détecté (null si moins de 3 notes ou accord inconnu)
+  get currentChord() {
+    return this.detectedChords.at(0) || null;
+  }
+
+  // Intervalle détecté (uniquement si 2 notes distinctes sont jouées)
+  get currentInterval() {
+    return this.detectedInterval;
+  }
+
+  // =========================================================================
+  // ÉTIQUETAGE INTELLIGENT (Source unique pour tous les composants UI)
+  // =========================================================================
+
+  /**
+   * 1. Priorité à l'accord actif (ex: A - C# - E -> Do# même en Do Majeur)
+   * 2. Sinon la gamme active (notes de la gamme + hors gamme b2, b3, #4, b6, b7)
+   */
+  spellNote(noteOrMidi, { includeOctave = false, direction = null } = {}) {
+    const note = typeof noteOrMidi === 'number' ? Note.fromMidi(noteOrMidi) : noteOrMidi;
+
+    if (this.currentChord && this.currentChord.notes.some(n => n.pc === note.pc)) {
+      return this.currentChord.spellNote(note, { latin: this.latin, includeOctave });
+    }
+
+    return this.currentScale.spellNote(note, { latin: this.latin, includeOctave, direction });
+  }
+    // Retourne les degrés harmonisés de la gamme active (triades ou 7e)
+  getDiatonicChords(includeSevenths = false) {
+    return this.currentScale.harmonize(includeSevenths);
+  }
+
+}

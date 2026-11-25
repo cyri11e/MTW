@@ -1,0 +1,71 @@
+class TheoryData {
+  // Unique source de vérité pour les 7 degrés naturels et leur Pitch Class
+  static NATURAL_PC = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+
+  // Correspondance nom anglais -> nom latin
+  static LATIN_NAMES = { C: 'Do', D: 'Ré', E: 'Mi', F: 'Fa', G: 'Sol', A: 'La', B: 'Si' };
+
+  // Gammes de référence définies en degrés humains (index 0 = mode 1)
+  static SCALES = {
+    major: {
+      degrees: ['1', '2', '3', '4', '5', '6', '7'],
+      modes: ['Ionien (Majeur)', 'Dorien', 'Phrygien', 'Lydien', 'Mixolydien', 'Éolien (Mineur naturel)', 'Locrien']
+    },
+    harmonic_minor: {
+      degrees: ['1', '2', 'b3', '4', '5', 'b6', '7'],
+      modes: ['Mineur harmonique', 'Locrien ♮6', 'Ionien augmenté', 'Dorien #4', 'Phrygien dominant', 'Lydien #2', 'Super-locrien bb7']
+    },
+    melodic_minor: {
+      degrees: ['1', '2', 'b3', '4', '5', '6', '7'],
+      modes: ['Mineur mélodique', 'Dorien b2', 'Lydien augmenté', 'Lydien dominant', 'Mixolydien b6', 'Locrien ♮2', 'Altéré (Super-locrien)']
+    },
+    pentatonic: {
+      degrees: ['1', '2', '3', '5', '6'],
+      modes: ['Pentatonique majeure', 'Mode 2', 'Mode 3', 'Mode 4', 'Pentatonique mineure']
+    },
+    blues: {
+      degrees: ['1', 'b3', '4', '#4', '5', 'b7'],
+      modes: ['Blues mineure', 'Blues majeure']
+    }
+  };
+
+    // Définitions des accords en degrés humains
+  static CHORDS = {
+    maj:    { degrees: ['1', '3', '5'],        label: 'Majeur',          symbol: '' },
+    min:    { degrees: ['1', 'b3', '5'],       label: 'Mineur',          symbol: 'm' },
+    dim:    { degrees: ['1', 'b3', 'b5'],      label: 'Diminué',         symbol: 'dim' },
+    aug:    { degrees: ['1', '3', '#5'],       label: 'Augmenté',        symbol: 'aug' },
+    sus2:   { degrees: ['1', '2', '5'],        label: 'Suspendu 2',      symbol: 'sus2' },
+    sus4:   { degrees: ['1', '4', '5'],        label: 'Suspendu 4',      symbol: 'sus4' },
+    maj7:   { degrees: ['1', '3', '5', '7'],   label: 'Majeur 7',        symbol: 'Maj7' },
+    min7:   { degrees: ['1', 'b3', '5', 'b7'], label: 'Mineur 7',        symbol: 'm7' },
+    dom7:   { degrees: ['1', '3', '5', 'b7'],  label: '7e de dominante', symbol: '7' },
+    m7b5:   { degrees: ['1', 'b3', 'b5', 'b7'],label: 'Demi-diminué',    symbol: 'm7b5' },
+    dim7:   { degrees: ['1', 'b3', 'b5', 'bb7'],label: 'Diminué 7',      symbol: 'dim7' }
+  };
+
+  static getLetters() {
+    return Object.keys(TheoryData.NATURAL_PC);
+  }
+
+  static normalize(str) {
+    return str
+      .trim()
+      .toLowerCase()
+      .replace(/[éèêë]/g, 'e')
+      .replace(/[àâä]/g, 'a')
+      .replace(/[îï]/g, 'i')
+      .replace(/[ôö]/g, 'o')
+      .replace(/[ùûü]/g, 'u');
+  }
+
+  static parseLetter(input) {
+    if (!input) return null;
+    const target = TheoryData.normalize(input);
+
+    return TheoryData.getLetters().find(letter =>
+      TheoryData.normalize(letter) === target ||
+      TheoryData.normalize(TheoryData.LATIN_NAMES[letter]) === target
+    ) || null;
+  }
+}

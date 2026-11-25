@@ -1,0 +1,138 @@
+class Chord {
+  constructor(root, intervals, options = {}) {
+    this.root = typeof root === 'string' ? Note.fromName(root) : root;
+
+    if (options.rootLetter) {
+      this.rootLetter = options.rootLetter;
+    } else if (typeof root === 'string') {
+      const match = root.trim().match(/^(Do|Ré|Re|Mi|Fa|Sol|La|Si|[A-Ga-g])/i);
+      this.rootLetter = match ? TheoryData.parseLetter(match.at(1)) : this.root.getSpelling().letter;
+    } else {
+      this.rootLetter = this.root.getSpelling().letter;
+    }
+
+    this.intervals = intervals;
+    this.degrees = this.intervals.map(int => int.toDegree() || '?');
+    this.notes = this._buildNotes();
+
+    const identified = options.type ? options : Chord.identifyFromIntervals(this.intervals.map(i => i.semitones));
+    this.type = identified.type || 'custom';
+    this.label = identified.label || 'Accord personnalisé';
+    this.symbol = identified.symbol ?? '';
+    this.inversion = options.inversion || 0;
+  }
+
+  static fromName(root, type = 'maj') {
+    const cleanType = TheoryData.normalize(type);
+    const chordDef = TheoryData.CHORDS[cleanType];
+    if (!chordDef) throw new Error(`Type d'accord inconnu : ${type}`);
+
+    const intervals = chordDef.degrees.map(d => Interval.fromDegree(d));
+    return new Chord(root, intervals, {
+      type: cleanType,
+      label: chordDef.label,
+      symbol: chordDef.symbol
+    });
+  }
+
+  static fromDegrees(root, degreeList) {
+    const intervals = degreeList.map(d => Interval.fromDegree(d));
+    return new Chord(root, intervals);
+  }
+
+  static detect(inputs, scaleContext = null) {
+    if (!inputs || inputs.length < 3) return [];
+
+    const notes = inputs.map(n => {
+      if (typeof n === 'number') return Note.fromPC(n);
+      if (typeof n === 'string') return Note.fromName(n);
+      return n;
+    });
+
+    const bassNote = notes.reduce((lowest, curr) => {
+      if (lowest.midi !== null && curr.midi !== null) return curr.midi < lowest.midi ? curr : lowest;
+      return lowest;
+    }, notes.at(0));
+
+    const uniquePcs = [...new Set(notes.map(n => n.pc))];
+    if (uniquePcs.length < 3) return [];
+
+    const matches = [];
+
+    for (const candidateRootPc of uniquePcs) {
+      const targetSemis = uniquePcs
+        .map(pc => (pc - candidateRootPc + 12) % 12)
+        .sort((a, b) => a - b);
+
+      for (const [type, chordDef] of Object.entries(TheoryData.CHORDS)) {
+        const refIntervals = chordDef.degrees.map(d => Interval.fromDegree(d));
+        const refSemis = [...new Set(refIntervals.map(i => ((i.semitones % 12) + 12) % 12))].sort((a, b) => a - b);
+
+        if (refSemis.length === targetSemis.length && refSemis.every((v, idx) => v === targetSemis.at(idx))) {
+          let rootLetter = null;
+          const rootNote = Note.fromPC(candidateRootPc);
+          if (scaleContext) {
+            const spelled = scaleContext.spellNote(rootNote, { latin: false });
+            const matchLetter = spelled.match(/^([A-G])/);
+            rootLetter = matchLetter ? TheoryData.parseLetter(matchLetter.at(1)) : null;
+          }
+
+          const bassInterval = (bassNote.pc - candidateRootPc + 12) % 12;
+          const inversion = Math.max(0, refSemis.indexOf(bassInterval));
+
+          matches.push(new Chord(rootNote, refIntervals, {
+            rootLetter,
+            type,
+            label: chordDef.label,
+            symbol: chordDef.symbol,
+            inversion
+          }));
+        }
+      }
+    }
+
+    return matches.sort((a, b) => a.inversion - b.inversion);
+  }
+
+  static identifyFromIntervals(semitonesList) {
+    const target = [...new Set(semitonesList.map(s => ((s % 12) + 12) % 12))].sort((a, b) => a - b);
+    for (const [type, chordDef] of Object.entries(TheoryData.CHORDS)) {
+      const ref = [...new Set(chordDef.degrees.map(d => ((Interval.fromDegree(d).semitones % 12) + 12) % 12))].sort((a, b) => a - b);
+      if (ref.length === target.length && ref.every((v, i) => v === target.at(i))) {
+        return { type, label: chordDef.label, symbol: chordDef.symbol };
+      }
+    }
+    return { type: 'custom', label: 'Accord personnalisé', symbol: '' };
+  }
+
+  _buildNotes() {
+    return this.intervals.map(interval => {
+      const { note, forcedNote } = interval.transpose(this.root, { forcedNote: this.rootLetter });
+      note.forcedNote = forcedNote;
+      return note;
+    });
+  }
+
+  spellNote(noteOrPc, { latin = true, includeOctave = false } = {}) {
+    const note = typeof noteOrPc === 'number' ? Note.fromPC(noteOrPc) : noteOrPc;
+    const inChord = this.notes.find(n => n.pc === note.pc);
+
+    if (inChord) {
+      return note.getName({
+        latin,
+        forcedNote: inChord.forcedNote,
+        includeOctave
+      });
+    }
+    return note.getName({ latin, includeOctave });
+  }
+
+  getNoteNames({ latin = true, includeOctave = false } = {}) {
+    return this.notes.map(n => this.spellNote(n, { latin, includeOctave }));
+  }
+
+  getFullName({ latin = true } = {}) {
+    const rootName = this.root.getName({ latin, forcedNote: this.rootLetter, includeOctave: false });
+    return `${rootName}${this.symbol}`;
+  }
+}
