@@ -1,0 +1,442 @@
+class ModalWheelComponent {
+  constructor(engine, { x, y, radius } = {}) {
+    this.engine = engine;
+    this.x = x;
+    this.y = y;
+    this.radius = radius;
+
+    this.rOuter = radius;
+    this.rMid = radius * (MWMidRatio / 100);
+    this.rInner = radius * (MWInnerRatio / 100);
+    this.familyButtons = [];
+
+    this.lockRotation = false;
+    this.lockRoot = false;
+    this.lockMode = false;
+
+    this.slots = Array.from({ length: 12 }, (_, slotIdx) => ({
+      slotIdx,
+      startAngle: -HALF_PI + (slotIdx - 0.5) * (TWO_PI / 12),
+      endAngle: -HALF_PI + (slotIdx + 0.5) * (TWO_PI / 12),
+      midAngle: -HALF_PI + slotIdx * (TWO_PI / 12)
+    }));
+  }
+
+  _pcToFifthIndex(pc) {
+    return (pc * 7) % 12;
+  }
+
+  _getPcAtSlot(slotIdx) {
+    const offset = this.lockRotation ? 0 : this._pcToFifthIndex(this.engine.currentScale.root.pc);
+    const fifthIdx = (offset + slotIdx) % 12;
+    return {
+      pc: (fifthIdx * 7) % 12,
+      fifthIdx,
+      preferFlats: fifthIdx >= 7
+    };
+  }
+
+  _getModeMappingBySlot() {
+    const sc = this.engine.currentScale;
+    const map = new Map();
+    if (sc.type === 'custom') return map;
+
+    const scaleDef = TheoryData.SCALES[sc.type];
+    const maxModes = scaleDef.degrees.length;
+    const baseOffset = this.lockRotation ? 0 : this._pcToFifthIndex(sc.root.pc);
+
+    sc.notes.forEach((note, degreeIdx) => {
+      const noteFifthIdx = this._pcToFifthIndex(note.pc);
+      const slotIdx = (noteFifthIdx - baseOffset + 12) % 12;
+      const modeIndex = (sc.mode - 1 + degreeIdx) % maxModes;
+
+      map.set(slotIdx, {
+        modeIndex,
+        modeNumber: modeIndex + 1,
+        label: scaleDef.modes.at(modeIndex),
+        note
+      });
+    });
+
+    return map;
+  }
+
+  handleMousePressed(mx, my, button = LEFT) {
+    const isRightClick = (button === RIGHT || button === 'right' || button === 2);
+    const sc = this.engine.currentScale;
+
+    // 1. Bouton cadenas de rotation
+    const rotW = rx(4.8);
+    const rotH = ry(3.3);
+    const rotLockX = this.x + this.radius - rotW * 0.85;
+    const rotLockY = this.y - this.radius - ry(0.8);
+    if (!isRightClick && mx >= rotLockX && mx <= rotLockX + rotW && my >= rotLockY && my <= rotLockY + rotH) {
+      this.lockRotation = !this.lockRotation;
+      if (typeof redraw === 'function') redraw();
+      return true;
+    }
+
+    // 2. Boutons de familles de gammes (sous la roue)
+    if (!isRightClick && !this.lockMode) {
+      for (let btn of this.familyButtons) {
+        if (mx >= btn.x && mx <= btn.x + btn.w && my >= btn.y && my <= btn.y + btn.h) {
+          const rootName = sc.root.getName({ latin: false, forcedNote: sc.rootLetter });
+          this.engine.setScale(rootName, btn.key, 1);
+          return true;
+        }
+      }
+    }
+
+    const dx = mx - this.x;
+    const dy = my - this.y;
+    const dist = Math.hypot(dx, dy);
+
+    if (dist > this.rOuter) return false;
+
+    // 3. Moyeu central (Cadenas Tonique/Mode & Flèches)
+    if (dist < this.rInner && !isRightClick) {
+      if (Math.abs(dx) < this.rInner * 0.58) {
+        if (dy < 0) this.lockRoot = !this.lockRoot;
+        else this.lockMode = !this.lockMode;
+        if (typeof redraw === 'function') redraw();
+        return true;
+      }
+
+      const targetType = sc.type === 'custom' ? 'major' : sc.type;
+      const maxModes = TheoryData.SCALES[targetType].degrees.length;
+      const currentMode = sc.type === 'custom' ? 1 : sc.mode;
+
+      if (Math.abs(dx) >= Math.abs(dy) && !this.lockRoot) {
+        const step = dx < 0 ? -1 : 1;
+        const newRootPc = (sc.root.pc + step + 12) % 12;
+        const newRootName = Note.fromPC(newRootPc).getName({ latin: false, preferFlats: step < 0 });
+        this.engine.setScale(newRootName, targetType, currentMode);
+        return true;
+      }
+
+      if (Math.abs(dy) > Math.abs(dx) && !this.lockMode) {
+        const modeDelta = dy < 0 ? 1 : -1;
+        const nextMode = ((currentMode - 1 + modeDelta + maxModes) % maxModes) + 1;
+        const rootName = sc.root.getName({ latin: false, forcedNote: sc.rootLetter });
+        this.engine.setScale(rootName, targetType, nextMode);
+        return true;
+      }
+      return true;
+    }
+
+    let angle = Math.atan2(dy, dx) + HALF_PI + (TWO_PI / 24);
+    angle = ((angle % TWO_PI) + TWO_PI) % TWO_PI;
+    const slotIdx = Math.floor(angle / (TWO_PI / 12));
+    const slotInfo = this._getPcAtSlot(slotIdx);
+
+    // 4. Anneau extérieur (Notes)
+    if (dist >= this.rMid) {
+      if (isRightClick) {
+        if (!this.lockMode) this._toggleNoteInScale(slotInfo.pc);
+        return true;
+      }
+      if (this.lockRoot) return true;
+
+      const modeMap = this._getModeMappingBySlot();
+      if (!this.lockMode && modeMap.has(slotIdx)) {
+        const target = modeMap.get(slotIdx);
+        const newRootName = target.note.getName({ latin: false, forcedNote: target.note.forcedNote });
+        this.engine.setScale(newRootName, sc.type, target.modeNumber);
+        return true;
+      }
+
+      const newRootName = Note.fromPC(slotInfo.pc).getName({ latin: false, preferFlats: slotInfo.preferFlats });
+      const targetType = sc.type === 'custom' ? 'major' : sc.type;
+      const targetMode = sc.type === 'custom' ? 1 : sc.mode;
+      this.engine.setScale(newRootName, targetType, targetMode);
+      return true;
+    }
+
+    // 5. Anneau intérieur (Modes)
+    if (!isRightClick && !this.lockMode) {
+      const modeMap = this._getModeMappingBySlot();
+      if (modeMap.has(slotIdx)) {
+        const target = modeMap.get(slotIdx);
+        const rootName = sc.root.getName({ latin: false, forcedNote: sc.rootLetter });
+        this.engine.setScale(rootName, sc.type, target.modeNumber);
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  _toggleNoteInScale(targetPc) {
+    const sc = this.engine.currentScale;
+    if (targetPc === sc.root.pc) return;
+
+    const currentPcs = sc.notes.map(n => n.pc);
+    const idx = currentPcs.indexOf(targetPc);
+    if (idx !== -1) currentPcs.splice(idx, 1);
+    else currentPcs.push(targetPc);
+
+    const sortedPcs = currentPcs.sort((a, b) => ((a - sc.root.pc + 12) % 12) - ((b - sc.root.pc + 12) % 12));
+    const rootName = sc.root.getName({ latin: false, forcedNote: sc.rootLetter });
+    const intervals = sortedPcs.map(pc => new Interval((pc - sc.root.pc + 12) % 12, null));
+    const updatedScale = new Scale(rootName, intervals, { rootLetter: sc.rootLetter });
+
+    if (updatedScale.type !== 'custom') {
+      this.engine.setScale(rootName, updatedScale.type, updatedScale.mode);
+    } else {
+      this.engine.setCustomScale(updatedScale);
+    }
+  }
+  _drawPadlock(cx, cy, isLocked, activeColor = MWLockActiveInk) {
+    push();
+    const col = isLocked ? activeColor : MWLockIdleInk;
+    const s = Math.max(1, rf(1.0) / 10);
+
+    noFill();
+    stroke(col);
+    strokeWeight(1.5 * s);
+    const shackleY = isLocked ? cy - 2 * s : cy - 4 * s;
+    arc(cx, shackleY, 6 * s, 6 * s, PI, TWO_PI);
+
+    if (isLocked) {
+      fill(col);
+      noStroke();
+    } else {
+      noFill();
+      stroke(col);
+      strokeWeight(1.3 * s);
+    }
+    rectMode(CENTER);
+    rect(cx, cy + 1.5 * s, 8 * s, 6.5 * s, 1.5 * s);
+    pop();
+  }
+
+  draw() {
+    push();
+
+    const sc = this.engine.currentScale;
+    const activeChord = this.engine.currentChord;
+    const activeAnalysis = this.engine.currentChordAnalysis;
+    const modeMap = this._getModeMappingBySlot();
+
+    // Bouton cadenas de rotation du cadran
+    const rotW = rx(4.8);
+    const rotH = ry(3.3);
+    const rotLockX = this.x + this.radius - rotW * 0.85;
+    const rotLockY = this.y - this.radius - ry(0.8);
+
+    fill(this.lockRotation ? '#78350f' : DGTileMinorBg);
+    stroke(this.lockRotation ? MWLockActiveInk : DGTileBorder);
+    strokeWeight(1);
+    rect(rotLockX, rotLockY, rotW, rotH, ry(0.7));
+    this._drawPadlock(rotLockX + rotW * 0.24, rotLockY + rotH / 2, this.lockRotation, MWLockActiveInk);
+
+    noStroke();
+    fill(this.lockRotation ? '#fef3c7' : AppTextSecondary);
+    textSize(rf(MWFamilyFont));
+    textStyle(BOLD);
+    textAlign(LEFT, CENTER);
+    text("Roue", rotLockX + rotW * 0.42, rotLockY + rotH / 2);
+
+    // 1. ANNEAU EXTÉRIEUR & 2. ANNEAU INTÉRIEUR
+    for (let slot of this.slots) {
+      const slotInfo = this._getPcAtSlot(slot.slotIdx);
+      const inScaleNote = sc.notes.find(n => n.pc === slotInfo.pc);
+      const isRoot = slotInfo.pc === sc.root.pc;
+      const isPlayingChordRoot = activeChord && activeChord.root.pc === slotInfo.pc;
+
+      if (isPlayingChordRoot) {
+        fill(activeAnalysis?.isDiatonic ? MWPlayingDiatBg : MWPlayingBorrowBg);
+      } else if (isRoot) {
+        fill(MWRootTileBg);
+      } else if (inScaleNote) {
+        fill(MWScaleTileBg);
+      } else {
+        fill(MWOutTileBg);
+      }
+
+      stroke(inScaleNote ? AppAccentCyan : '#263042');
+      strokeWeight(inScaleNote ? 1.8 : 1);
+      arc(this.x, this.y, this.rOuter * 2, this.rOuter * 2, slot.startAngle, slot.endAngle, PIE);
+
+      if (modeMap.has(slot.slotIdx)) {
+        const modeEntry = modeMap.get(slot.slotIdx);
+        const isCurrentMode = isRoot;
+
+        fill(isCurrentMode ? MWModeActiveBg : MWModeIdleBg);
+        stroke(isCurrentMode ? DGTileRootBorder : DGTileBorder);
+        strokeWeight(isCurrentMode ? 1.8 : 1.2);
+        arc(this.x, this.y, this.rMid * 2, this.rMid * 2, slot.startAngle, slot.endAngle, PIE);
+
+        noStroke();
+        const rMode = (this.rMid + this.rInner) / 2;
+        const mx = this.x + Math.cos(slot.midAngle) * rMode;
+        const my = this.y + Math.sin(slot.midAngle) * rMode;
+
+        fill(isCurrentMode ? AppTextPrimary : (this.lockMode ? AppTextMuted : DGRomanMinorInk));
+        textSize(rf(MWModeFont));
+        textStyle(isCurrentMode ? BOLD : NORMAL);
+        textLeading(rf(MWModeFont) * 1.1);
+        rectMode(CENTER);
+        textAlign(CENTER, CENTER);
+        text(modeEntry.label, mx, my, (this.rMid - this.rInner) * 1.35, (this.rMid - this.rInner) * 0.85);
+        rectMode(CORNER);
+      } else {
+        fill(15, 18, 25);
+        noStroke();
+        arc(this.x, this.y, this.rMid * 2, this.rMid * 2, slot.startAngle, slot.endAngle, PIE);
+      }
+
+      noStroke();
+      textAlign(CENTER, CENTER);
+      const rText = (this.rOuter + this.rMid) / 2 - ry(0.3);
+      const tx = this.x + Math.cos(slot.midAngle) * rText;
+      const ty = this.y + Math.sin(slot.midAngle) * rText;
+
+      let label;
+      if (inScaleNote) {
+        label = inScaleNote.getName({ latin: this.engine.latin, forcedNote: inScaleNote.forcedNote });
+      } else {
+        label = Note.fromPC(slotInfo.pc).getName({ latin: this.engine.latin, preferFlats: slotInfo.preferFlats });
+        if (slotInfo.fifthIdx === 6) label = this.engine.latin ? 'Fa#/Solb' : 'F#/Gb';
+      }
+
+      fill(isRoot || isPlayingChordRoot ? AppTextPrimary : (inScaleNote ? '#e0f2fe' : AppTextMuted));
+      textSize(label.length > 4 ? rf(MWNoteEnharmFont) : rf(MWNoteFont));
+      textStyle(isRoot || inScaleNote ? BOLD : NORMAL);
+      text(label, tx, ty);
+
+      if (inScaleNote) {
+        const degIdx = sc.notes.indexOf(inScaleNote);
+        const degLabel = sc.degrees.at(degIdx);
+        const rDeg = this.rOuter - ry(1.6);
+        const dx = this.x + Math.cos(slot.midAngle) * rDeg;
+        const dy = this.y + Math.sin(slot.midAngle) * rDeg;
+        textSize(rf(MWDegreeFont));
+        textStyle(BOLD);
+        fill(isRoot ? '#fecaca' : '#7dd3fc');
+        text(degLabel, dx, dy);
+      }
+    }
+    // Arc doré entre relatif majeur et relatif mineur
+    this._drawRelativeArc(modeMap);
+
+    // 3. MOYEU CENTRAL
+    fill(MWHubBg);
+    stroke('#475569');
+    strokeWeight(2);
+    circle(this.x, this.y, this.rInner * 2);
+    noStroke();
+
+    const rootName = sc.root.getName({ latin: this.engine.latin, forcedNote: sc.rootLetter });
+    const familyLabel = sc.type === 'custom' ? 'Personnalisée' : TheoryData.SCALES[sc.type].label;
+    const modeLabel = sc.type === 'custom' ? 'Libre' : sc.modeLabel;
+
+    rectMode(CENTER);
+    textAlign(CENTER, CENTER);
+
+    // Flèches Haut / Bas (Modes)
+    fill(this.lockMode ? 65 : AppAccentCyan);
+    textSize(rf(1.5));
+    text('▲', this.x, this.y - this.rInner + ry(1.3));
+    text('▼', this.x, this.y + this.rInner - ry(1.3));
+
+    // Flèches Gauche / Droite (Tonique)
+    fill(this.lockRoot ? 65 : AppAccentGold);
+    text('◀', this.x - this.rInner + rx(0.9), this.y);
+    text('▶', this.x + this.rInner - rx(0.9), this.y);
+
+    const boxW = this.rInner * 1.25;
+
+    // Ligne 1 : Cadenas Tonique + Tonique + Gamme
+    this._drawPadlock(this.x - this.rInner * 0.56, this.y - ry(1.8), this.lockRoot, MWLockActiveInk);
+    fill(this.lockRoot ? MWLockActiveInk : AppTextPrimary);
+    textSize(rf(MWHubTitleFont));
+    textStyle(BOLD);
+    textLeading(rf(MWHubTitleFont) * 1.1);
+    text(`${rootName} ${familyLabel}`, this.x + rx(0.4), this.y - ry(1.8), boxW, this.rInner * 0.55);
+
+    // Ligne 2 : Cadenas Mode + Nom du mode
+    this._drawPadlock(this.x - this.rInner * 0.56, this.y + ry(1.9), this.lockMode, AppAccentCyan);
+    fill(this.lockMode ? AppAccentCyan : DGRomanMinorInk);
+    textSize(rf(MWHubSubFont));
+    textStyle(NORMAL);
+    textLeading(rf(MWHubSubFont) * 1.1);
+    text(modeLabel, this.x + rx(0.4), this.y + ry(1.9), boxW, this.rInner * 0.48);
+
+    rectMode(CORNER);
+
+    // 4. SÉLECTEUR DE GAMMES PRÊTES À L'EMPLOI
+    this._drawFamilySelector();
+
+    fill(AppTextMuted);
+    textSize(rf(1.45));
+    textStyle(NORMAL);
+    textAlign(CENTER, CENTER);
+    text("Clic centre : verrouiller Tonique / Mode  •  Clic droit : +/- Note", this.x, this.y + this.radius + ry(7.2));
+
+    pop();
+  }
+
+  _drawRelativeArc(modeMap) {
+    const sc = this.engine.currentScale;
+    if (sc.type === 'custom') return;
+
+    const maxModes = TheoryData.SCALES[sc.type].degrees.length;
+    if (maxModes < 5) return;
+    const minorModeNum = maxModes === 7 ? 6 : 5;
+
+    let slotMaj = null;
+    let slotMin = null;
+
+    for (const [slotIdx, entry] of modeMap.entries()) {
+      if (entry.modeNumber === 1) slotMaj = this.slots.at(slotIdx);
+      if (entry.modeNumber === minorModeNum) slotMin = this.slots.at(slotIdx);
+    }
+
+    if (!slotMaj || !slotMin) return;
+
+    const rArc = this.rInner + 3.5;
+    let startA = slotMaj.midAngle;
+    let endA = slotMin.midAngle;
+    if (endA < startA) endA += TWO_PI;
+
+    noFill();
+    stroke(MWRelativeArcInk);
+    strokeWeight(2);
+    arc(this.x, this.y, rArc * 2, rArc * 2, startA, endA);
+
+    fill(MWRelativeArcInk);
+    noStroke();
+    circle(this.x + Math.cos(startA) * rArc, this.y + Math.sin(startA) * rArc, 4.5);
+    circle(this.x + Math.cos(endA) * rArc, this.y + Math.sin(endA) * rArc, 4.5);
+  }
+
+  _drawFamilySelector() {
+    const keys = Object.keys(TheoryData.SCALES);
+    const totalW = this.radius * 2 + rx(2.4);
+    const startX = this.x - totalW / 2;
+    const btnY = this.y + this.radius + ry(1.8);
+    const btnH = ry(MWFamilyBtnH);
+    const gap = rx(MWFamilyBtnGap);
+    const btnW = (totalW - gap * (keys.length - 1)) / keys.length;
+
+    this.familyButtons = keys.map((key, i) => {
+      const bx = startX + i * (btnW + gap);
+      const isSelected = this.engine.currentScale.type === key;
+
+      fill(isSelected ? MWModeActiveBg : MWModeIdleBg);
+      stroke(isSelected ? DGTileRootBorder : DGTileBorder);
+      strokeWeight(1);
+      rect(bx, btnY, btnW, btnH, ry(0.6));
+
+      noStroke();
+      fill(this.lockMode ? AppTextMuted : (isSelected ? AppTextPrimary : AppTextSecondary));
+      textSize(rf(MWFamilyFont));
+      textStyle(isSelected ? BOLD : NORMAL);
+      textAlign(CENTER, CENTER);
+      text(TheoryData.SCALES[key].label, bx + btnW / 2, btnY + btnH / 2);
+
+      return { key, x: bx, y: btnY, w: btnW, h: btnH };
+    });
+  }
+}

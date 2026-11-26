@@ -8,26 +8,32 @@ class TheoryData {
   // Gammes de référence définies en degrés humains (index 0 = mode 1)
   static SCALES = {
     major: {
+      label: 'Majeure',
       degrees: ['1', '2', '3', '4', '5', '6', '7'],
       modes: ['Ionien (Majeur)', 'Dorien', 'Phrygien', 'Lydien', 'Mixolydien', 'Éolien (Mineur naturel)', 'Locrien']
     },
     harmonic_minor: {
+      label: 'Min. Harm.',
       degrees: ['1', '2', 'b3', '4', '5', 'b6', '7'],
       modes: ['Mineur harmonique', 'Locrien ♮6', 'Ionien augmenté', 'Dorien #4', 'Phrygien dominant', 'Lydien #2', 'Super-locrien bb7']
     },
     melodic_minor: {
+      label: 'Min. Mél.',
       degrees: ['1', '2', 'b3', '4', '5', '6', '7'],
       modes: ['Mineur mélodique', 'Dorien b2', 'Lydien augmenté', 'Lydien dominant', 'Mixolydien b6', 'Locrien ♮2', 'Altéré (Super-locrien)']
     },
     pentatonic: {
+      label: 'Penta',
       degrees: ['1', '2', '3', '5', '6'],
-      modes: ['Pentatonique majeure', 'Mode 2', 'Mode 3', 'Mode 4', 'Pentatonique mineure']
+      modes: ['Majeure', 'Mode 2', 'Mode 3', 'Mode 4', 'Mineure']
     },
     blues: {
+      label: 'Blues',
       degrees: ['1', 'b3', '4', '#4', '5', 'b7'],
       modes: ['Blues mineure', 'Blues majeure']
     }
   };
+
 
     // Définitions des accords en degrés humains
   static CHORDS = {

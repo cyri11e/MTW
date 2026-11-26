@@ -5,7 +5,7 @@ class MusicEngine {
     this.detectedChords = [];
     this.detectedInterval = null;
     this.listeners = new Set();
-    this.latin = true; // Affichage Do/Ré/Mi par défaut (false = C/D/E)
+    this.latin = false; // Affichage C D E F par défaut (false = C/D/E)
   }
 
   // =========================================================================

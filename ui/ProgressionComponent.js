@@ -1,0 +1,467 @@
+class ProgressionComponent {
+  constructor(engine, { x, y, width, height, maxSlots = PGMaxSlots } = {}) {
+    this.engine = engine;
+    this.x = x;
+    this.y = y;
+    this.width = width;
+    this.height = height;
+    this.maxSlots = maxSlots;
+
+    this.steps = [];
+    this.slotRects = [];
+
+    this.bpm = PGDefaultBpm;
+    this.beatsPerChord = PGBeatsPerMeasure;
+    this.isPlaying = false;
+    this.currentStepIndex = -1;
+    this.measureStartTime = 0;
+    this._timerId = null;
+
+    this.draggedPayload = null;
+    this.statusHint = "Glissez un degré ci-dessus ou appuyez sur Espace / Sustain";
+  }
+
+  captureCurrentChord(targetIndex = null) {
+    const chord = this.engine.currentChord;
+    const analysis = this.engine.currentChordAnalysis;
+    if (!chord || !analysis) {
+      this.statusHint = "Jouez d'abord un accord (3+ notes) avant de capturer !";
+      if (typeof redraw === 'function') redraw();
+      return false;
+    }
+
+    let midiNotes = Array.from(this.engine.activeNotes.keys())
+      .filter(k => typeof k === 'number')
+      .sort((a, b) => a - b);
+
+    if (midiNotes.length === 0) {
+      midiNotes = this._buildDefaultVoicing(chord);
+    }
+
+    const entry = { chord, analysis: { ...analysis }, midiNotes };
+
+    if (targetIndex !== null && targetIndex >= 0 && targetIndex < this.steps.length) {
+      this.steps[targetIndex] = entry;
+    } else if (this.steps.length < this.maxSlots) {
+      this.steps.push(entry);
+    } else {
+      this.steps[this.maxSlots - 1] = entry;
+    }
+
+    this.statusHint = "Clic gauche : écouter  •  Clic droit : supprimer";
+    if (typeof redraw === 'function') redraw();
+    return true;
+  }
+
+  addChordObject(chord, targetIndex = null) {
+    const analysis = this.engine.currentScale.analyzeChord(chord);
+    const entry = { chord, analysis, midiNotes: this._buildDefaultVoicing(chord) };
+
+    if (targetIndex !== null && targetIndex >= 0 && targetIndex < this.steps.length) {
+      this.steps[targetIndex] = entry;
+    } else if (this.steps.length < this.maxSlots) {
+      this.steps.push(entry);
+    } else {
+      this.steps[this.maxSlots - 1] = entry;
+    }
+
+    this.statusHint = "Clic gauche : écouter  •  Clic droit : supprimer";
+    if (typeof redraw === 'function') redraw();
+  }
+
+  _buildDefaultVoicing(chord) {
+    let baseOctave = 4;
+    let prevMidi = -1;
+    return chord.notes.map(note => {
+      let midi = (baseOctave + 1) * 12 + note.pc;
+      if (midi <= prevMidi) midi += 12;
+      prevMidi = midi;
+      return midi;
+    });
+  }
+
+  removeStep(index) {
+    if (index >= 0 && index < this.steps.length) {
+      this.steps.splice(index, 1);
+      if (this.steps.length === 0) this.stop();
+      if (typeof redraw === 'function') redraw();
+    }
+  }
+
+  clear() {
+    this.stop();
+    this.steps = [];
+    this.statusHint = "Glissez un degré ci-dessus ou appuyez sur Espace / Sustain";
+    if (typeof redraw === 'function') redraw();
+  }
+
+  togglePlay() {
+    if (this.isPlaying) this.stop();
+    else this.play();
+  }
+
+  play() {
+    if (this.steps.length === 0) {
+      this.statusHint = "Ajoutez au moins 1 accord dans la timeline avant de lancer PLAY !";
+      if (typeof redraw === 'function') redraw();
+      return;
+    }
+
+    if (this._timerId) clearInterval(this._timerId);
+
+    this.isPlaying = true;
+    this.currentStepIndex = -1;
+    this._triggerNextMeasure();
+
+    const measureDurationMs = (60 / this.bpm) * 1000 * this.beatsPerChord;
+    this._timerId = setInterval(() => this._triggerNextMeasure(), measureDurationMs);
+
+    if (typeof loop === 'function') loop();
+  }
+
+  stop() {
+    this.isPlaying = false;
+    this.currentStepIndex = -1;
+    if (this._timerId) {
+      clearInterval(this._timerId);
+      this._timerId = null;
+    }
+    this.engine.clearNotes();
+    if (typeof noLoop === 'function') noLoop();
+    if (typeof redraw === 'function') redraw();
+  }
+
+  setBpm(newBpm) {
+    this.bpm = Math.max(PGMinBpm, Math.min(PGMaxBpm, Math.round(newBpm)));
+    if (this.isPlaying) {
+      clearInterval(this._timerId);
+      const measureDurationMs = (60 / this.bpm) * 1000 * this.beatsPerChord;
+      this.measureStartTime = millis();
+      this._timerId = setInterval(() => this._triggerNextMeasure(), measureDurationMs);
+    }
+    if (typeof redraw === 'function') redraw();
+  }
+
+  _triggerNextMeasure() {
+    if (this.steps.length === 0) {
+      this.stop();
+      return;
+    }
+
+    this.currentStepIndex = (this.currentStepIndex + 1) % this.steps.length;
+    this.measureStartTime = millis();
+
+    const step = this.steps.at(this.currentStepIndex);
+    this.engine.clearNotes();
+    for (let midi of step.midiNotes) {
+      this.engine.noteOn(midi);
+    }
+  }
+  startExternalDrag(chord) {
+    const analysis = this.engine.currentScale.analyzeChord(chord);
+    this.draggedPayload = { source: 'grid', chord, analysis };
+  }
+
+  handleMousePressed(mx, my, button = LEFT) {
+    if (mx < this.x || mx > this.x + this.width || my < this.y - 6 || my > this.y + this.height + 6) {
+      return false;
+    }
+
+    const isRightClick = (button === RIGHT || button === 'right' || button === 2);
+    const hy = this.y;
+    const headerH = ry(PGHeaderH);
+    const playW = rx(PGPlayBtnW);
+    const bpmW = rx(PGBpmBoxW);
+    const capW = rx(PGCaptureBtnW);
+    const clrW = rx(PGClearBtnW);
+    const gap = rx(PGSlotGap);
+
+    // 1. Bouton Play / Stop
+    if (!isRightClick && mx >= this.x && mx <= this.x + playW && my >= hy - 2 && my <= hy + headerH + 2) {
+      this.togglePlay();
+      return true;
+    }
+
+    // 2. Contrôleur BPM
+    const bpmX = this.x + playW + gap;
+    if (!isRightClick && mx >= bpmX && mx <= bpmX + bpmW && my >= hy - 2 && my <= hy + headerH + 2) {
+      if (mx < bpmX + bpmW / 2) this.setBpm(this.bpm - PGBpmStep);
+      else this.setBpm(this.bpm + PGBpmStep);
+      return true;
+    }
+
+    // 3. Bouton "+ Capturer [Espace]"
+    const capX = bpmX + bpmW + gap;
+    if (!isRightClick && mx >= capX && mx <= capX + capW && my >= hy - 2 && my <= hy + headerH + 2) {
+      this.captureCurrentChord();
+      return true;
+    }
+
+    // 4. Bouton "Vider"
+    const clrX = this.x + this.width - clrW;
+    if (!isRightClick && mx >= clrX && mx <= clrX + clrW && my >= hy - 2 && my <= hy + headerH + 2) {
+      this.clear();
+      return true;
+    }
+
+    // 5. Interaction sur les tuiles de la timeline
+    for (let slot of this.slotRects) {
+      if (mx >= slot.x && mx <= slot.x + slot.w && my >= slot.y && my <= slot.y + slot.h) {
+        if (slot.index < this.steps.length) {
+          if (isRightClick) {
+            this.removeStep(slot.index);
+            return true;
+          }
+
+          const step = this.steps.at(slot.index);
+          this.engine.clearNotes();
+          for (let midi of step.midiNotes) this.engine.noteOn(midi);
+
+          this.draggedPayload = {
+            source: 'progression',
+            chord: step.chord,
+            analysis: step.analysis,
+            fromIndex: slot.index
+          };
+          return true;
+        }
+      }
+    }
+
+    return false;
+  }
+
+  handleMouseReleased(mx, my) {
+    if (!this.draggedPayload) return false;
+
+    for (let slot of this.slotRects) {
+      if (mx >= slot.x && mx <= slot.x + slot.w && my >= slot.y && my <= slot.y + slot.h) {
+        if (this.draggedPayload.source === 'grid') {
+          this.addChordObject(this.draggedPayload.chord, slot.index < this.steps.length ? slot.index : null);
+        } else if (this.draggedPayload.source === 'progression' && slot.index !== this.draggedPayload.fromIndex) {
+          const moved = this.steps.splice(this.draggedPayload.fromIndex, 1).at(0);
+          const insertAt = Math.min(slot.index, this.steps.length);
+          this.steps.splice(insertAt, 0, moved);
+        }
+        this.draggedPayload = null;
+        if (typeof redraw === 'function') redraw();
+        return true;
+      }
+    }
+
+    this.draggedPayload = null;
+    if (typeof redraw === 'function') redraw();
+    return false;
+  }
+  draw() {
+    push();
+
+    const hy = this.y;
+    const headerH = ry(PGHeaderH);
+    const playW = rx(PGPlayBtnW);
+    const bpmW = rx(PGBpmBoxW);
+    const capW = rx(PGCaptureBtnW);
+    const clrW = rx(PGClearBtnW);
+    const gap = rx(PGSlotGap);
+    const radius = ry(PGSlotRadius);
+
+    // 1. Bouton Play / Stop
+    fill(this.isPlaying ? AppAccentRed : AppAccentGreen);
+    noStroke();
+    rect(this.x, hy, playW, headerH, radius);
+    fill(AppTextPrimary);
+    textSize(rf(PGHeaderFont));
+    textStyle(BOLD);
+    textAlign(CENTER, CENTER);
+    text(this.isPlaying ? '■ STOP' : '▶ PLAY', this.x + playW / 2, hy + headerH / 2);
+
+    // 2. Contrôleur BPM
+    const bpmX = this.x + playW + gap;
+    fill(DGTileMinorBg);
+    stroke(DGTileBorder);
+    strokeWeight(1);
+    rect(bpmX, hy, bpmW, headerH, radius);
+    noStroke();
+    fill(AppTextSecondary);
+    textSize(rf(PGHeaderFont * 1.15));
+    text('-', bpmX + bpmW * 0.14, hy + headerH / 2);
+    text('+', bpmX + bpmW * 0.86, hy + headerH / 2);
+    fill(AppAccentGold);
+    textSize(rf(PGHeaderFont));
+    text(`${this.bpm} BPM`, bpmX + bpmW / 2, hy + headerH / 2);
+
+    // 3. Bouton Capture
+    const capX = bpmX + bpmW + gap;
+    const hasChord = Boolean(this.engine.currentChord);
+    fill(hasChord ? AppAccentBlue : PGSlotEmptyBg);
+    stroke(hasChord ? DGTileRootBorder : DGTileBorder);
+    strokeWeight(1);
+    rect(capX, hy, capW, headerH, radius);
+    noStroke();
+    fill(hasChord ? AppTextPrimary : AppTextMuted);
+    textSize(rf(PGHeaderFont));
+    textStyle(BOLD);
+    text("+ Capturer [Espace]", capX + capW / 2, hy + headerH / 2);
+
+    fill(AppTextMuted);
+    textSize(rf(PGHeaderFont * 0.95));
+    textStyle(NORMAL);
+    textAlign(LEFT, CENTER);
+    text(this.statusHint, capX + capW + gap * 1.5, hy + headerH / 2);
+
+    // 4. Bouton Vider
+    const clrX = this.x + this.width - clrW;
+    fill(DGTileMinorBg);
+    stroke(DGTileBorder);
+    rect(clrX, hy, clrW, headerH, radius);
+    noStroke();
+    fill(AppTextSecondary);
+    textSize(rf(PGHeaderFont));
+    textAlign(CENTER, CENTER);
+    text("Vider", clrX + clrW / 2, hy + headerH / 2);
+
+    // 5. Timeline des emplacements d'accords
+    const slotY = hy + headerH + ry(1.0);
+    const slotH = this.height - headerH - ry(1.0);
+    const slotW = (this.width - gap * (this.maxSlots - 1)) / this.maxSlots;
+
+    this.slotRects = [];
+
+    for (let i = 0; i < this.maxSlots; i++) {
+      const sx = this.x + i * (slotW + gap);
+      this.slotRects.push({ index: i, x: sx, y: slotY, w: slotW, h: slotH });
+
+      const step = this.steps.at(i);
+      const isCurrentlyPlaying = this.isPlaying && this.currentStepIndex === i;
+
+      if (step) {
+        const liveAnalysis = this.engine.currentScale.analyzeChord(step.chord);
+        const chordName = step.chord.getFullName({ latin: this.engine.latin });
+        const isMinor = Array.of('min', 'dim', 'min7', 'm7b5', 'dim7').includes(step.chord.type);
+
+        if (isCurrentlyPlaying) {
+          fill(PGSlotPlayingBg);
+          stroke('#86efac');
+          strokeWeight(2);
+        } else if (!liveAnalysis.isDiatonic) {
+          fill(PGSlotBorrowBg);
+          stroke('#fdba74');
+          strokeWeight(1.2);
+        } else {
+          fill(isMinor ? DGTileMinorBg : DGTileMajorBg);
+          stroke(DGTileBorder);
+          strokeWeight(1.2);
+        }
+        rect(sx, slotY, slotW, slotH, radius);
+        noStroke();
+
+        fill(255, 160);
+        textSize(rf(1.3));
+        textAlign(LEFT, TOP);
+        text(`${i + 1}`, sx + 5, slotY + 4);
+
+        const yOffset = isCurrentlyPlaying ? -ry(0.6) : 0;
+
+        fill(isCurrentlyPlaying || !liveAnalysis.isDiatonic ? AppTextPrimary : (isMinor ? DGRomanMinorInk : DGRomanMajorInk));
+        textSize(rf(PGRomanFont));
+        textStyle(BOLD);
+        textAlign(CENTER, CENTER);
+        text(liveAnalysis.roman, sx + slotW / 2, slotY + slotH * 0.34 + yOffset);
+
+        fill(DGChordInk);
+        textSize(rf(PGChordFont));
+        textStyle(NORMAL);
+        text(chordName, sx + slotW / 2, slotY + slotH * 0.66 + yOffset);
+
+        // --- Balle Karaoké rebondissante sur 4 plots ---
+        if (isCurrentlyPlaying) {
+          const measureDurationMs = (60 / this.bpm) * 1000 * this.beatsPerChord;
+          const elapsed = Math.max(0, millis() - (this.measureStartTime || millis()));
+          const measurePhase = Math.min(0.999, (elapsed % measureDurationMs) / measureDurationMs);
+          const exactBeat = measurePhase * this.beatsPerChord;
+          const currentBeatIdx = Math.floor(exactBeat);
+          const beatFraction = exactBeat - currentBeatIdx;
+
+          const padX = slotW * 0.14;
+          const plotAreaW = slotW - padX * 2;
+          const plotStep = plotAreaW / (this.beatsPerChord - 1);
+          const groundY = slotY + slotH - ry(0.9);
+
+          for (let b = 0; b < this.beatsPerChord; b++) {
+            const px = sx + padX + b * plotStep;
+            const isActiveBeat = b === currentBeatIdx;
+            fill(isActiveBeat ? PGPlotActiveInk : color(255, 80));
+            circle(px, groundY, isActiveBeat ? rf(0.9) : rf(0.55));
+          }
+
+          const startPlotX = sx + padX + currentBeatIdx * plotStep;
+          const endPlotX = currentBeatIdx < this.beatsPerChord - 1
+            ? sx + padX + (currentBeatIdx + 1) * plotStep
+            : startPlotX;
+          const ballX = lerp(startPlotX, endPlotX, beatFraction);
+
+          const bounceHeight = Math.abs(Math.sin(beatFraction * PI)) * ry(PGBallBounceH);
+          const ballY = groundY - rf(0.6) - bounceHeight;
+          const ballDiam = rf(PGBallRadius);
+
+          const haloCol = color(PGBallInk);
+          haloCol.setAlpha(90);
+          fill(haloCol);
+          circle(ballX, ballY, ballDiam * 1.7);
+
+          fill(PGBallInk);
+          circle(ballX, ballY, ballDiam);
+        }
+      } else {
+        const isNextTarget = i === this.steps.length;
+        fill(isNextTarget ? '#161d29' : PGSlotEmptyBg);
+        stroke(isNextTarget ? AppAccentBlue : DGTileBorder);
+        strokeWeight(1);
+        rect(sx, slotY, slotW, slotH, radius);
+
+        noStroke();
+        fill(isNextTarget ? DGTileRootBorder : AppTextMuted);
+        textSize(rf(PGHeaderFont));
+        textAlign(CENTER, CENTER);
+        text(isNextTarget ? '+' : `${i + 1}`, sx + slotW / 2, slotY + slotH / 2);
+      }
+    }
+
+    // 6. BARRE DE PROGRESSION GÉNÉRALE
+    if (this.steps.length > 0) {
+      const totalUsedW = this.steps.length * slotW + (this.steps.length - 1) * gap;
+      const barY = slotY + slotH + ry(0.8);
+      const barH = Math.max(2, ry(PGProgressBarH));
+
+      fill(35, 43, 58);
+      noStroke();
+      rect(this.x, barY, totalUsedW, barH, barH / 2);
+
+      if (this.isPlaying && this.currentStepIndex >= 0) {
+        const measureDurationMs = (60 / this.bpm) * 1000 * this.beatsPerChord;
+        const elapsed = Math.max(0, millis() - (this.measureStartTime || millis()));
+        const measurePhase = Math.min(0.999, (elapsed % measureDurationMs) / measureDurationMs);
+        const globalProgress = (this.currentStepIndex + measurePhase) / this.steps.length;
+
+        fill(PGProgressBarInk);
+        rect(this.x, barY, totalUsedW * globalProgress, barH, barH / 2);
+      }
+    }
+
+    // 7. Aperçu flottant si Drag & Drop en cours
+    if (this.draggedPayload) {
+      const label = `${this.draggedPayload.analysis.roman} (${this.draggedPayload.chord.getFullName({ latin: this.engine.latin })})`;
+      fill(37, 99, 235, 220);
+      stroke(DGTileRootBorder);
+      rect(mouseX - 45, mouseY - 18, 90, 32, radius);
+      noStroke();
+      fill(AppTextPrimary);
+      textSize(rf(PGHeaderFont));
+      textStyle(BOLD);
+      textAlign(CENTER, CENTER);
+      text(label, mouseX, mouseY - 2);
+    }
+
+    pop();
+  }
+}
