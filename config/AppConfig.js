@@ -5,15 +5,25 @@ const rx = (pct) => Math.round(width * (pct / 100));                   // Pource
 const ry = (pct) => Math.round(height * (pct / 100));                  // Pourcentage de la hauteur du canvas (height)
 const rf = (pct) => Math.max(9, Math.round(Math.min(width, height) * (pct / 100))); // Taille de police fluide
 
+// Conversion réservée à l'affichage : le moteur utilise toujours b et #.
+const formatMusicNotation = (value) => value
+  .replace(/(Do|Ré|Re|Mi|Fa|Sol|La|Si|[A-G])(bb|b)/g, (_, note, accidental) => note + (accidental === 'bb' ? '𝄫' : '♭'))
+  .replace(/##|#/g, accidental => accidental === '##' ? '𝄪' : '♯')
+  .replace(/bb(?=\d)|b(?=\d)/g, accidental => accidental === 'bb' ? '𝄫' : '♭')
+  .replace(/(^|[^a-zA-ZÀ-ÿ])(bb|b)(?=[IViv])/g, (_, prefix, accidental) => prefix + (accidental === 'bb' ? '𝄫' : '♭'))
+  .replace(/(\d)(bb|b)(?![a-zA-Z0-9])/g, (_, count, accidental) => count + (accidental === 'bb' ? '𝄫' : '♭'));
+
+const romanTextSize = (roman, fontPct) => rf(fontPct) * (Array.from(roman).length > 4 ? 0.75 : 1);
+
 // ============================================================================
 // APP — RÉGLAGES GLOBAUX & PALETTE PARTAGÉE
 // ============================================================================
 const AppDefaultLatin    = false;         // Notation par défaut : false = Lettres (C D E), true = Latin (Do Ré Mi)
 const AppFontFamily      = 'sans-serif';  // Police globale de l'application
 const AppMinW            = 900;           // Largeur minimale du canvas en pixels
-const AppMinH            = 580;           // Hauteur minimale du canvas en pixels
+const AppMinH            = 600;           // Hauteur minimale du canvas en pixels
 
-const AppCanvasBg        = '#161920';     // Couleur de fond générale de l'écran
+const AppCanvasBg        = '#4e5057';     // Couleur de fond générale de l'écran
 const AppPanelBg         = '#1e2430';     // Couleur de fond des panneaux et conteneurs
 const AppPanelBorder     = '#323c50';     // Couleur de bordure des panneaux
 const AppPanelRadius     = 1.2;           // Rayon d'arrondi des panneaux (% de height)
@@ -22,168 +32,162 @@ const AppTextPrimary     = '#ffffff';     // Couleur du texte principal (blanc p
 const AppTextSecondary   = '#cbd5e1';     // Couleur du texte secondaire (gris clair)
 const AppTextMuted       = '#64748b';     // Couleur des textes discrets ou désactivés
 
-const AppAccentBlue      = '#2563eb';     // Couleur d'accentuation principale (sélection active)
-const AppAccentCyan      = '#38bdf8';     // Couleur d'accentuation secondaire (titres, intervalles)
-const AppAccentGold      = '#fbbf24';     // Couleur dorée (degrés majeurs, cadenas actifs, repères)
-const AppAccentGreen     = '#16a34a';     // Couleur verte (accord diatonique joué en temps réel)
-const AppAccentOrange    = '#ea580c';     // Couleur orange (accord étranger, emprunt modal, substitution)
-const AppAccentRed       = '#ef4444';     // Couleur rouge (tonique active, bouton d'effacement)
-
-const AppHeaderX         = 2.2;           // Position X de l'en-tête (% de width)
-const AppHeaderY         = 1.8;           // Position Y de l'en-tête (% de height)
-const AppHeaderTitleFont = 2.9;           // Taille de police du titre principal
-const AppLangBtnW        = 13.5;          // Largeur du bouton de bascule de notation (C D / Do Ré)
-const AppLangBtnH        = 4.2;           // Hauteur du bouton de bascule de notation
-const AppLangBtnFont     = 1.8;           // Taille de police du bouton de notation
+const AppAccentBlue      = '#2563eb';     // Couleur d'accentuation principale
+const AppAccentCyan      = '#38bdf8';     // Couleur d'accentuation secondaire
+const AppAccentGold      = '#fbbf24';     // Couleur dorée
+const AppAccentGreen     = '#16a34a';     // Couleur verte
+const AppAccentOrange    = '#ea580c';     // Couleur orange (emprunts)
+const AppAccentRed       = '#ef4444';     // Couleur rouge (tonique)
 
 // ============================================================================
-// DG — GRILLE DES 12 DEGRÉS (DegreesGridComponent)
+// DG — GRILLE DES 12 DEGRÉS (En haut, pleine largeur)
 // ============================================================================
-const DGX                = 2.2;           // Position X de la grille des degrés (% de width)
-const DGY                = 8.8;           // Position Y de la grille des degrés (% de height)
-const DGW                = 95.6;          // Largeur totale de la grille (% de width)
-const DGH                = 16.2;          // Hauteur totale de la grille (% de height)
+const DGX                = 2.2;           // Position X (% width)
+const DGY                = 2.2;           // Position Y (% height) — tout en haut !
+const DGW                = 95.6;          // Largeur totale (% width)
+const DGH                = 16.5;          // Hauteur totale (% height)
 
-const DGOrderDefault     = 'fifths';      // Ordre d'affichage par défaut : 'fifths' (quintes) ou 'chromatic'
-const DGSeventhsDefault  = false;         // Affichage par défaut : false = triades, true = accords de 7e
+const DGOrderDefault     = 'fifths';      // 'fifths' | 'chromatic'
+const DGSeventhsDefault  = false;         // false = triades, true = accords de 7e
 
-const DGHeaderH          = 3.6;           // Hauteur de la barre d'en-tête de la grille
-const DGOrderBtnW        = 15.0;          // Largeur du bouton de bascule Quintes / Chromatique
-const DGHarmonyBtnW      = 13.5;          // Largeur du bouton de bascule Triades / Accords 7e
-const DGBtnFont          = 1.65;          // Taille de police des boutons d'option de la grille
+const DGHeaderH          = 3.6;           // Hauteur barre titre/boutons
+const DGOrderBtnW        = 15.0;          // Largeur bouton Quintes / Chromatique
+const DGHarmonyBtnW      = 13.5;          // Largeur bouton Triades / Accords 7e
+const DGBtnFont          = 2;          // Police boutons grille
 
-const DGTileGap          = 0.55;          // Espacement horizontal entre les 12 tuiles d'accords
-const DGTileRadius       = 0.9;           // Arrondi des coins des tuiles d'accords
-const DGTileMajorBg      = '#26334d';     // Fond d'une tuile d'accord diatonique majeur / dominante
-const DGTileMinorBg      = '#1e293b';     // Fond d'une tuile d'accord diatonique mineur / diminué
-const DGTileEmptyBg      = '#12161d';     // Fond d'un emplacement chromatique vide (hors gamme)
-const DGTilePlayingBg    = '#16a34a';     // Fond d'une tuile diatonique en cours de lecture
-const DGTileBorrowBg     = '#ea580c';     // Fond d'une tuile remplacée à la volée par un emprunt
-const DGTileBorder       = '#334155';     // Bordure standard des tuiles
-const DGTileRootBorder   = '#fa6060';     // Bordure mise en valeur de la tuile du degré I (tonique)
+const DGTileGap          = 0.55;          // Espacement entre les 12 tuiles
+const DGTileRadius       = 0.9;           // Arrondi des tuiles
+const DGZoomFactor       = 1.5;             // Facteur de zoom de la tuile active (1 = taille normale)
+const DGTileMajorBg      = '#26334d';     // Fond tuile majeure
+const DGTileMinorBg      = '#1e293b';     // Fond tuile mineure
+const DGTileEmptyBg      = '#12161d';     // Fond emplacement vide
+const DGTilePlayingBg    = '#16a34a';     // Fond tuile en lecture
+const DGTileBorrowBg     = '#ea580c';     // Fond tuile emprunt
+const DGTileBorder       = '#334155';     // Bordure standard
+const DGTileRootBorder   = '#60a5fa';     // Bordure tonique I
 
-const DGRomanFont        = 2.6;           // Taille de police du chiffre romain (I, ii, bVII...)
-const DGRomanMajorInk    = '#fbbf24';     // Couleur du chiffre romain pour un accord majeur/dominante
-const DGRomanMinorInk    = '#93c5fd';     // Couleur du chiffre romain pour un accord mineur/diminué
-const DGChordFont        = 1.85;          // Taille de police du nom de l'accord sous le chiffre romain
-const DGChordInk         = '#e2e8f0';     // Couleur du texte du nom de l'accord
-const DGHintFont         = 1.65;          // Taille de police de l'indice sur les cases vides (b2, #4...)
-const DGHintInk          = '#4b5563';     // Couleur de l'indice sur les cases vides
-
-// ============================================================================
-// MW — ROUE MODALE (ModalWheelComponent)
-// ============================================================================
-const MWCenterX          = 16.5;          // Position X du centre de la roue (% de width)
-const MWCenterY          = 59.0;          // Position Y du centre de la roue (% de height)
-const MWRadius           = 23.0;          // Rayon extérieur de la roue (% de height)
-
-const MWMidRatio         = 64;            // Rayon de séparation notes / modes (% du rayon extérieur)
-const MWInnerRatio       = 37;            // Rayon du moyeu central (% du rayon extérieur)
-
-const MWRootTileBg       = '#1e3a5f';     // Fond de la part de la tonique active (en rouge)
-const MWScaleTileBg      = '#1e3a5f';     // Fond des parts appartenant à la gamme active
-const MWOutTileBg        = '#11161f';     // Fond des parts hors gamme (masquées)
-const MWPlayingDiatBg    = '#16a34a';     // Fond de la fondamentale d'un accord diatonique joué
-const MWPlayingBorrowBg  = '#ea580c';     // Fond de la fondamentale d'un accord étranger joué
-const MWModeActiveBg     = '#2563eb';     // Fond du mode actif dans l'anneau intérieur
-const MWModeIdleBg       = '#182438';     // Fond des modes relatifs disponibles dans l'anneau intérieur
-const MWHubBg            = '#141821';     // Fond du moyeu central (croix directionnelle + cadenas)
-
-const MWNoteFont         = 4;           // Taille de police des noms de notes sur l'anneau extérieur
-const MWNoteEnharmFont   = 1.75;          // Taille de police réduite pour les enharmonies (F#/Gb)
-const MWDegreeFont       = 1.6;           // Taille de police des degrés (1, b3, 5...) au bord du cercle
-const MWModeFont         = 1.55;          // Taille de police des noms de modes dans l'anneau intérieur
-const MWHubTitleFont     = 1.85;          // Taille de police de la tonique + gamme au centre
-const MWHubSubFont       = 1.65;          // Taille de police du mode actif au centre
-
-const MWRelativeArcInk   = '#fbbf24';     // Couleur de l'arc reliant le mode Majeur et le Relatif mineur
-const MWLockActiveInk    = '#fbbf24';     // Couleur d'un cadenas verrouillé
-const MWLockIdleInk      = '#64748b';     // Couleur d'un cadenas déverrouillé
-const MWFamilyBtnH       = 3.9;           // Hauteur des boutons de familles de gammes sous la roue
-const MWFamilyBtnGap     = 0.35;          // Espacement entre les boutons de familles de gammes
-const MWFamilyFont       = 1.55;          // Taille de police des boutons de familles de gammes
+const DGRomanFont        = 5;           // Police chiffre romain
+const DGRomanMajorInk    = '#fbbf24';     // Couleur chiffre romain majeur
+const DGRomanMinorInk    = '#93c5fd';     // Couleur chiffre romain mineur
+const DGChordFont        = 3;          // Police nom d'accord
+const DGChordInk         = '#e2e8f0';     // Couleur nom d'accord
+const DGHintFont         = 1.65;          // Police indice case vide
+const DGHintInk          = '#4b5563';     // Couleur indice case vide
 
 // ============================================================================
-// PG — SÉQUENCEUR DE PROGRESSION (ProgressionComponent)
+// MW — ROUE MODALE / COF (Milieu gauche)
 // ============================================================================
-const PGX                = 33.0;          // Position X du séquenceur (% de width)
-const PGY                = 29.0;          // Position Y du séquenceur (% de height)
-const PGW                = 64.8;          // Largeur totale du séquenceur (% de width)
-const PGH                = 15.5;          // Hauteur totale du séquenceur (% de height)
+const MWCenterX          = 16.8;          // Centre X de la roue (% width)
+const MWCenterY          = 40.5;          // Centre Y de la roue (% height)
+const MWRadius           = 17.5;          // Rayon extérieur (% height)
 
-const PGDefaultBpm       = 100;           // Tempo par défaut au démarrage (battements par minute)
-const PGMinBpm           = 40;            // Tempo minimum autorisé
-const PGMaxBpm           = 240;           // Tempo maximum autorisé
-const PGBpmStep          = 5;             // Incrément/décrément du BPM au clic ou au clavier (+/-)
-const PGBeatsPerMeasure  = 4;             // Signature rythmique par tuile (4 temps par mesure)
-const PGMaxSlots         = 8;             // Nombre maximal d'emplacements d'accords dans la timeline
+const MWMidRatio         = 64;            // Rayon anneau modes (% rayon ext)
+const MWInnerRatio       = 38;            // Rayon moyeu central (% rayon ext)
 
-const PGHeaderH          = 3.6;           // Hauteur de la barre de contrôle (Play, BPM, Capture)
-const PGPlayBtnW         = 7.4;           // Largeur du bouton Play / Stop
-const PGBpmBoxW          = 9.8;           // Largeur du contrôleur de tempo (- BPM +)
-const PGCaptureBtnW      = 12.8;          // Largeur du bouton "+ Capturer [Espace]"
-const PGClearBtnW        = 5.8;           // Largeur du bouton "Vider"
-const PGHeaderFont       = 1.65;          // Taille de police des contrôles du séquenceur
+const MWScaleTileBg      = '#1e3a5f';     // Fond notes de la gamme
+const MWOutTileBg        = '#11161f';     // Fond notes hors gamme
+const MWPlayingDiatBg    = '#16a34a';     // Fond accord diatonique joué
+const MWPlayingBorrowBg  = '#ea580c';     // Fond accord emprunt joué
+const MWModeActiveBg     = '#2563eb';     // Fond mode actif
+const MWModeIdleBg       = '#182438';     // Fond modes relatifs
+const MWHubBg            = '#141821';     // Fond moyeu central
 
-const PGSlotGap          = 0.55;          // Espacement horizontal entre les tuiles de la timeline
-const PGSlotRadius       = 0.9;           // Arrondi des coins des tuiles de la timeline
-const PGSlotPlayingBg    = '#15803d';     // Fond de la tuile en cours de lecture
-const PGSlotBorrowBg     = '#ea580c';     // Fond d'une tuile contenant un accord étranger/emprunt
-const PGSlotEmptyBg      = '#11161f';     // Fond d'un emplacement vide de la timeline
+const MWNoteFont         = 3.5;          // Police notes extérieures
+const MWNoteEnharmFont   = 1.6;           // Police enharmonies
+const MWDegreeFont       = 1.45;          // Police degrés sur le bord
+const MWModeFont         = 1.1;          // Police modes intérieurs
+const MWHubTitleFont     = 1.7;           // Police tonique + gamme au centre
+const MWHubSubFont       = 1.5;           // Police mode au centre
 
-const PGRomanFont        = 2.4;           // Taille de police du chiffre romain sur la timeline
-const PGChordFont        = 3;           // Taille de police du nom de l'accord sur la timeline
+const MWRelativeArcInk   = '#fbbf24';     // Couleur arc relatif majeur/mineur
+const MWLockActiveInk    = '#fbbf24';     // Couleur cadenas verrouillé
+const MWLockIdleInk      = '#64748b';     // Couleur cadenas ouvert
+const MWFamilyBtnH       = 3.6;           // Hauteur boutons familles sous la roue
+const MWFamilyBtnGap     = 0.35;          // Espacement boutons familles
+const MWFamilyFont       = 1.45;          // Police boutons familles
+// ============================================================================
+// PG — SÉQUENCEUR DE PROGRESSION (Milieu droite - Haut)
+// ============================================================================
+const PGX                = 33.5;          // Position X (% width)
+const PGY                = 21.5;          // Position Y (% height)
+const PGW                = 64.3;          // Largeur totale (% width)
+const PGH                = 17.5;          // Hauteur totale (% height)
 
-const PGBallInk          = '#ee14d1';     // Couleur de la balle rebondissante façon karaoké
-const PGBallRadius       = 2.0;           // Diamètre de la balle karaoké (% de min(width, height))
-const PGBallBounceH      = 2.7;           // Hauteur maximale du rebond parabolique de la balle
-const PGPlotActiveInk    = '#fbbf24';     // Couleur du plot de temps frappé par la balle
-const PGProgressBarH     = 0.6;           // Épaisseur de la barre de progression générale sous les tuiles
-const PGProgressBarInk   = '#38bdf8';     // Couleur de remplissage de la barre de progression générale
+const PGDefaultBpm       = 100;           // Tempo par défaut
+const PGMinBpm           = 40;            // Tempo min
+const PGMaxBpm           = 240;           // Tempo max
+const PGBpmStep          = 2;             // Pas +/- BPM
+const PGBeatsPerMeasure  = 4;             // 4 temps par mesure
+const PGMaxSlots         = 8;             // 8 mesures max
+
+const PGHeaderH          = 3.6;           // Hauteur barre Play/BPM/Capture
+const PGPlayBtnW         = 7.4;           // Largeur bouton Play
+const PGBpmBoxW          = 9.8;           // Largeur bloc BPM
+const PGCaptureBtnW      = 12.8;          // Largeur bouton Capture
+const PGClearBtnW        = 5.8;           // Largeur bouton Vider
+const PGHeaderFont       = 1.6;           // Police contrôles
+
+const PGSlotGap          = 0.55;          // Espacement entre tuiles
+const PGSlotRadius       = 0.9;           // Arrondi des tuiles
+const PGSlotPlayingBg    = '#15803d';     // Fond tuile en lecture
+const PGSlotBorrowBg     = '#ea580c';     // Fond tuile emprunt
+const PGSlotEmptyBg      = '#11161f';     // Fond emplacement vide
+
+const PGRomanFont        = 3;           // Police chiffre romain
+const PGChordFont        = 3;           // Police nom accord
+
+const PGBallInk          = '#fef08a';     // Couleur balle karaoké
+const PGBallRadius       = 1.1;           // Diamètre balle karaoké
+const PGBallBounceH      = 2.6;           // Hauteur rebond balle
+const PGPlotActiveInk    = '#fbbf24';     // Couleur plot temps actif
+const PGProgressBarH     = 0.6;           // Épaisseur barre progression globale
+const PGProgressBarInk   = '#38bdf8';     // Couleur barre progression globale
 
 // ============================================================================
-// PN — PIANO MIDI (PianoComponent)
+// HM — MONITEUR INFOS / NOTES (Milieu droite - Sous Progression)
 // ============================================================================
-const PNX                = 33.0;          // Position X du piano (% de width)
-const PNY                = 51.5;          // Position Y du piano (% de height)
-const PNW                = 64.8;          // Largeur totale du clavier (% de width)
-const PNH                = 28.0;          // Hauteur totale du clavier (% de height)
+const HMX                = 33.5;          // Position X (% width)
+const HMY                = 42.5;          // Position Y (% height)
+const HMW                = 64.3;          // Largeur totale (% width)
+const HMH                = 18.0;          // Hauteur totale (% height)
 
-const PNStartMidi        = 48;            // Note MIDI de départ à gauche du clavier (48 = C3)
-const PNOctaves          = 3;             // Nombre d'octaves affichées
-const PNBlackWidthPct    = 62;            // Largeur d'une touche noire (% d'une touche blanche)
-const PNBlackHeightPct   = 60;            // Hauteur d'une touche noire (% d'une touche blanche)
+const HMPanelRadius      = 1.2;           // Arrondi panneau
+const HMNotesFont        = 1.85;          // Police liste notes jouées
+const HMChordFont        = 2.3;           // Police accord/intervalle
+const HMFunctionFont     = 1.85;          // Police fonction harmonique
 
-const PNWhiteScaleBg     = '#f8fafc';     // Couleur d'une touche blanche appartenant à la gamme
-const PNWhiteOutBg       = '#cbd5e1';     // Couleur d'une touche blanche hors gamme
-const PNWhitePressedBg   = '#3b82f6';     // Couleur d'une touche blanche enfoncée
-const PNBlackScaleBg     = '#1e293b';     // Couleur d'une touche noire appartenant à la gamme
-const PNBlackOutBg       = '#0f172a';     // Couleur d'une touche noire hors gamme
-const PNBlackPressedBg   = '#2563eb';     // Couleur d'une touche noire enfoncée
-
-const PNRootDotInk       = '#ef4444';     // Couleur du point repère de la tonique sur les touches
-const PNScaleDotInk      = '#0284c7';     // Couleur du point repère des notes de la gamme
-const PNWhiteLabelFont   = 1.9;           // Taille de police des noms de notes sur touches blanches
-const PNBlackLabelFont   = 1.55;          // Taille de police des noms de notes sur touches noires
-const PNHoldBtnW         = 13.6;          // Largeur du bouton "Maintien (Hold)"
-const PNHoldBtnH         = 3.8;           // Hauteur du bouton "Maintien (Hold)"
+const HMDiatonicInk      = '#4ade80';     // Couleur accord diatonique
+const HMBorrowInk        = '#fb923c';     // Couleur accord emprunt
+const HMIntervalInk      = '#38bdf8';     // Couleur intervalle
 
 // ============================================================================
-// HM — MONITEUR HARMONIQUE (HarmonyMonitorComponent)
+// PN — PIANO MIDI (Tout le bas, pleine largeur + sélecteur d'octaves)
 // ============================================================================
-const HMX                = 33.0;          // Position X du moniteur harmonique (% de width)
-const HMY                = 82.0;          // Position Y du moniteur harmonique (% de height)
-const HMW                = 64.8;          // Largeur totale du moniteur (% de width)
-const HMH                = 14.8;          // Hauteur totale du moniteur (% de height)
+const PNX                = 2.2;           // Position X (% width) — pleine largeur !
+const PNY                = 67.5;          // Position Y (% height)
+const PNW                = 95.6;          // Largeur totale (% width)
+const PNH                = 30.0;          // Hauteur totale (% height)
 
-const HMPanelRadius      = 1.2;           // Arrondi des coins du panneau moniteur
-const HMNotesFont        = 1.85;          // Taille de police de la liste des notes jouées
-const HMChordFont        = 2.3;           // Taille de police de l'accord ou intervalle détecté
-const HMFunctionFont     = 1.85;          // Taille de police de la fonction harmonique (emprunt, substitution...)
+const PNStartMidi        = 36;            // Note MIDI de départ (36 = C2)
+const PNOctaves          = 4;             // Nombre d'octaves par défaut (4 octaves sur pleine largeur)
+const PNMinOctaves       = 2;             // Minimum d'octaves affichables
+const PNMaxOctaves       = 6;             // Maximum d'octaves affichables
+const PNBlackWidthPct    = 62;            // Largeur touche noire (% blanche)
+const PNBlackHeightPct   = 60;            // Hauteur touche noire (% blanche)
 
-const HMDiatonicInk      = '#4ade80';     // Couleur du texte pour un accord diatonique
-const HMBorrowInk        = '#fb923c';     // Couleur du texte pour un accord étranger / emprunt
-const HMIntervalInk      = '#38bdf8';     // Couleur du texte pour un intervalle seul (2 notes)
-const HMClearBtnW        = 8.8;           // Largeur du bouton "Effacer notes"
-const HMClearBtnH        = 3.9;           // Hauteur du bouton "Effacer notes"
-const HMClearBtnBg       = '#ef4444';     // Couleur de fond du bouton "Effacer notes"
+const PNWhiteScaleBg     = '#f8fafc';     // Touche blanche dans la gamme
+const PNWhiteOutBg       = '#cbd5e1';     // Touche blanche hors gamme
+const PNWhitePressedBg   = '#3b82f6';     // Touche blanche enfoncée
+const PNBlackScaleBg     = '#1e293b';     // Touche noire dans la gamme
+const PNBlackOutBg       = '#0f172a';     // Touche noire hors gamme
+const PNBlackPressedBg   = '#2563eb';     // Touche noire enfoncée
+
+const PNRootDotInk       = '#ef4444';     // Point tonique
+const PNScaleDotInk      = '#0284c7';     // Point gamme
+const PNWhiteLabelFont   = 1.85;          // Police étiquette blanche
+const PNBlackLabelFont   = 1.45;          // Police étiquette noire
+const PNHoldBtnW         = 13.0;          // Largeur bouton Maintien (Hold)
+const PNHoldBtnH         = 3.6;           // Hauteur bouton Maintien (Hold)
+const PNClearBtnW        = 8.8;           // Largeur bouton Effacer notes
+const PNClearBtnBg       = '#ef4444';     // Fond bouton Effacer notes
+const PNOctBoxW          = 9.5;           // Largeur mini-sélecteur d'octaves (- Oct +)

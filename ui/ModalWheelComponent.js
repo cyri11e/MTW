@@ -42,18 +42,19 @@ class ModalWheelComponent {
     if (sc.type === 'custom') return map;
 
     const scaleDef = TheoryData.SCALES[sc.type];
-    const maxModes = scaleDef.degrees.length;
+    const numModes = scaleDef.modes.length;
     const baseOffset = this.lockRotation ? 0 : this._pcToFifthIndex(sc.root.pc);
 
     sc.notes.forEach((note, degreeIdx) => {
+      if (degreeIdx >= numModes) return; // Ignore les degrés sans mode associé (ex: Blues)
       const noteFifthIdx = this._pcToFifthIndex(note.pc);
       const slotIdx = (noteFifthIdx - baseOffset + 12) % 12;
-      const modeIndex = (sc.mode - 1 + degreeIdx) % maxModes;
+      const modeIndex = (sc.mode - 1 + degreeIdx) % numModes;
 
       map.set(slotIdx, {
         modeIndex,
         modeNumber: modeIndex + 1,
-        label: scaleDef.modes.at(modeIndex),
+        label: scaleDef.modes.at(modeIndex) || '',
         note
       });
     });
@@ -61,9 +62,20 @@ class ModalWheelComponent {
     return map;
   }
 
+
   handleMousePressed(mx, my, button = LEFT) {
     const isRightClick = (button === RIGHT || button === 'right' || button === 2);
     const sc = this.engine.currentScale;
+
+    // 0. Mini-bouton drapeau Notation (coin haut-gauche du COF)
+    const flagW = rx(4.2);
+    const flagH = ry(3.3);
+    const flagX = this.x - this.radius - rx(0.6);
+    const flagY = this.y - this.radius - ry(0.8);
+    if (!isRightClick && mx >= flagX && mx <= flagX + flagW && my >= flagY && my <= flagY + flagH) {
+      this.engine.setLatin(!this.engine.latin);
+      return true;
+    }
 
     // 1. Bouton cadenas de rotation
     const rotW = rx(4.8);
@@ -206,7 +218,7 @@ class ModalWheelComponent {
       strokeWeight(1.3 * s);
     }
     rectMode(CENTER);
-    rect(cx, cy + 1.5 * s, 8 * s, 6.5 * s, 1.5 * s);
+    rect(cx, cy + 1.5 * s, 8 * s, 6.5 * s);
     pop();
   }
 
@@ -218,6 +230,39 @@ class ModalWheelComponent {
     const activeAnalysis = this.engine.currentChordAnalysis;
     const modeMap = this._getModeMappingBySlot();
 
+    // Mini-bouton drapeau Notation (coin haut-gauche du COF)
+    const flagW = rx(4.2);
+    const flagH = ry(3.3);
+    const flagX = this.x - this.radius - rx(0.6);
+    const flagY = this.y - this.radius - ry(0.8);
+
+    fill(DGTileMinorBg);
+    stroke(DGTileBorder);
+    strokeWeight(1);
+    rect(flagX, flagY, flagW, flagH, ry(0.7));
+
+    // Dessin vectoriel minimaliste du drapeau FR (Do Ré Mi) ou EN/INT (C D E)
+    const fx = flagX + 6;
+    const fy = flagY + 5;
+    const fw = 14;
+    const fh = flagH - 10;
+    noStroke();
+    if (this.engine.latin) {
+      fill('#2563eb'); rect(fx, fy, fw / 3, fh);
+      fill('#ffffff'); rect(fx + fw / 3, fy, fw / 3, fh);
+      fill('#ef4444'); rect(fx + (2 * fw) / 3, fy, fw / 3, fh);
+    } else {
+      fill('#1e3a8a'); rect(fx, fy, fw, fh);
+      stroke('#ffffff'); strokeWeight(2); line(fx, fy, fx + fw, fy + fh); line(fx + fw, fy, fx, fy + fh);
+      stroke('#ef4444'); strokeWeight(1.2); line(fx + fw / 2, fy, fx + fw / 2, fy + fh); line(fx, fy + fh / 2, fx + fw, fy + fh / 2);
+      noStroke();
+    }
+    fill(AppTextSecondary);
+    textSize(rf(1.35));
+    textStyle(BOLD);
+    textAlign(LEFT, CENTER);
+    text(this.engine.latin ? 'Do' : 'C', fx + fw + 4, flagY + flagH / 2);
+
     // Bouton cadenas de rotation du cadran
     const rotW = rx(4.8);
     const rotH = ry(3.3);
@@ -227,13 +272,13 @@ class ModalWheelComponent {
     fill(this.lockRotation ? '#78350f' : DGTileMinorBg);
     stroke(this.lockRotation ? MWLockActiveInk : DGTileBorder);
     strokeWeight(1);
-    rect(rotLockX, rotLockY, rotW, rotH, ry(0.7));
+    rect(rotLockX, rotLockY, rotW, rotH);
     this._drawPadlock(rotLockX + rotW * 0.24, rotLockY + rotH / 2, this.lockRotation, MWLockActiveInk);
 
     noStroke();
     fill(this.lockRotation ? '#fef3c7' : AppTextSecondary);
     textSize(rf(MWFamilyFont));
-    textStyle(BOLD);
+    textStyle(NORMAL);
     textAlign(LEFT, CENTER);
     text("Roue", rotLockX + rotW * 0.42, rotLockY + rotH / 2);
 
@@ -246,8 +291,6 @@ class ModalWheelComponent {
 
       if (isPlayingChordRoot) {
         fill(activeAnalysis?.isDiatonic ? MWPlayingDiatBg : MWPlayingBorrowBg);
-      } else if (isRoot) {
-        fill(MWRootTileBg);
       } else if (inScaleNote) {
         fill(MWScaleTileBg);
       } else {
@@ -278,7 +321,7 @@ class ModalWheelComponent {
         textLeading(rf(MWModeFont) * 1.1);
         rectMode(CENTER);
         textAlign(CENTER, CENTER);
-        text(modeEntry.label, mx, my, (this.rMid - this.rInner) * 1.35, (this.rMid - this.rInner) * 0.85);
+        text(formatMusicNotation(modeEntry.label), mx, my, (this.rMid - this.rInner) * 1.35, (this.rMid - this.rInner) * 0.85);
         rectMode(CORNER);
       } else {
         fill(15, 18, 25);
@@ -288,7 +331,7 @@ class ModalWheelComponent {
 
       noStroke();
       textAlign(CENTER, CENTER);
-      const rText = (this.rOuter + this.rMid) / 2 - ry(0.3);
+      const rText = (this.rOuter + this.rMid) / 2 - ry(0.8);
       const tx = this.x + Math.cos(slot.midAngle) * rText;
       const ty = this.y + Math.sin(slot.midAngle) * rText;
 
@@ -300,21 +343,25 @@ class ModalWheelComponent {
         if (slotInfo.fifthIdx === 6) label = this.engine.latin ? 'Fa#/Solb' : 'F#/Gb';
       }
 
-      fill(isRoot || isPlayingChordRoot ? AppTextPrimary : (inScaleNote ? '#e0f2fe' : AppTextMuted));
+      fill(isPlayingChordRoot ? AppTextPrimary : (inScaleNote ? '#e0f2fe' : AppTextMuted));
       textSize(label.length > 4 ? rf(MWNoteEnharmFont) : rf(MWNoteFont));
-      textStyle(isRoot || inScaleNote ? BOLD : NORMAL);
-      text(label, tx, ty);
+      textStyle(isRoot || inScaleNote ? NORMAL : NORMAL);
+      text(formatMusicNotation(label), tx, ty);
 
       if (inScaleNote) {
         const degIdx = sc.notes.indexOf(inScaleNote);
         const degLabel = sc.degrees.at(degIdx);
-        const rDeg = this.rOuter - ry(1.6);
+        const rDeg = this.rOuter - ry(1.2);
         const dx = this.x + Math.cos(slot.midAngle) * rDeg;
         const dy = this.y + Math.sin(slot.midAngle) * rDeg;
         textSize(rf(MWDegreeFont));
-        textStyle(BOLD);
-        fill(isRoot ? '#fecaca' : '#7dd3fc');
-        text(degLabel, dx, dy);
+        textStyle(NORMAL);
+        if (isRoot) {
+          fill(AppAccentRed);
+          circle(dx, dy, rf(MWDegreeFont) * 1.6);
+        }
+        fill(isRoot ? AppTextPrimary : '#7dd3fc');
+        text(formatMusicNotation(degLabel), dx, dy);
       }
     }
     // Arc doré entre relatif majeur et relatif mineur
@@ -351,9 +398,9 @@ class ModalWheelComponent {
     this._drawPadlock(this.x - this.rInner * 0.56, this.y - ry(1.8), this.lockRoot, MWLockActiveInk);
     fill(this.lockRoot ? MWLockActiveInk : AppTextPrimary);
     textSize(rf(MWHubTitleFont));
-    textStyle(BOLD);
+    textStyle(NORMAL);
     textLeading(rf(MWHubTitleFont) * 1.1);
-    text(`${rootName} ${familyLabel}`, this.x + rx(0.4), this.y - ry(1.8), boxW, this.rInner * 0.55);
+    text(formatMusicNotation(`${rootName} ${familyLabel}`), this.x + rx(0.4), this.y - ry(1.8), boxW, this.rInner * 0.55);
 
     // Ligne 2 : Cadenas Mode + Nom du mode
     this._drawPadlock(this.x - this.rInner * 0.56, this.y + ry(1.9), this.lockMode, AppAccentCyan);
@@ -361,7 +408,7 @@ class ModalWheelComponent {
     textSize(rf(MWHubSubFont));
     textStyle(NORMAL);
     textLeading(rf(MWHubSubFont) * 1.1);
-    text(modeLabel, this.x + rx(0.4), this.y + ry(1.9), boxW, this.rInner * 0.48);
+    text(formatMusicNotation(modeLabel), this.x + rx(0.4), this.y + ry(1.9), boxW, this.rInner * 0.48);
 
     rectMode(CORNER);
 

@@ -152,7 +152,7 @@ class CircleOfFifthsComponent {
       fill(isMajRoot || isMajPlaying ? 255 : (isMajDiatonic ? '#fbbf24' : 165));
       textSize(step.index === 6 ? 10 : 13);
       textStyle(isMajRoot || isMajDiatonic ? BOLD : NORMAL);
-      text(majLabel, mx, my);
+      text(formatMusicNotation(majLabel), mx, my);
 
       // Texte Mineur (anneau interne)
       const rTextMin = (this.rMid + this.rInner) / 2;
@@ -163,7 +163,7 @@ class CircleOfFifthsComponent {
       fill(isMinRoot || isMinPlaying ? 255 : (isMinDiatonic ? '#93c5fd' : 130));
       textSize(10);
       textStyle(isMinRoot || isMinDiatonic ? BOLD : NORMAL);
-      text(minLabel, nx, ny);
+      text(formatMusicNotation(minLabel), nx, ny);
     }
 
     // 2. Moyeu central (Armure & Tonalité active)
@@ -180,17 +180,17 @@ class CircleOfFifthsComponent {
     textSize(15);
     textStyle(BOLD);
     textAlign(CENTER, CENTER);
-    text(rootName, this.x, this.y - 16);
+    text(formatMusicNotation(rootName), this.x, this.y - 16);
 
     fill('#38bdf8');
     textSize(10);
     textStyle(NORMAL);
-    text(sc.modeLabel.split(' ').at(0), this.x, this.y + 1);
+    text(formatMusicNotation(sc.modeLabel.split(' ').at(0)), this.x, this.y + 1);
 
     fill('#fbbf24');
     textSize(11);
     textStyle(BOLD);
-    text(`Armure : ${sig}`, this.x, this.y + 18);
+    text(formatMusicNotation(`Armure : ${sig}`), this.x, this.y + 18);
 
     pop();
   }

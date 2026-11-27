@@ -337,6 +337,7 @@ class ProgressionComponent {
       if (step) {
         const liveAnalysis = this.engine.currentScale.analyzeChord(step.chord);
         const chordName = step.chord.getFullName({ latin: this.engine.latin });
+        const roman = formatMusicNotation(liveAnalysis.roman);
         const isMinor = Array.of('min', 'dim', 'min7', 'm7b5', 'dim7').includes(step.chord.type);
 
         if (isCurrentlyPlaying) {
@@ -363,15 +364,15 @@ class ProgressionComponent {
         const yOffset = isCurrentlyPlaying ? -ry(0.6) : 0;
 
         fill(isCurrentlyPlaying || !liveAnalysis.isDiatonic ? AppTextPrimary : (isMinor ? DGRomanMinorInk : DGRomanMajorInk));
-        textSize(rf(PGRomanFont));
+        textSize(romanTextSize(roman, PGRomanFont));
         textStyle(BOLD);
         textAlign(CENTER, CENTER);
-        text(liveAnalysis.roman, sx + slotW / 2, slotY + slotH * 0.34 + yOffset);
+        text(roman, sx + slotW / 2, slotY + slotH * 0.34 + yOffset);
 
         fill(DGChordInk);
         textSize(rf(PGChordFont));
         textStyle(NORMAL);
-        text(chordName, sx + slotW / 2, slotY + slotH * 0.66 + yOffset);
+        text(formatMusicNotation(chordName), sx + slotW / 2, slotY + slotH * 0.66 + yOffset);
 
         // --- Balle Karaoké rebondissante sur 4 plots ---
         if (isCurrentlyPlaying) {
@@ -448,6 +449,15 @@ class ProgressionComponent {
       }
     }
 
+    if (!this.engine.currentChord && !this.engine.currentInterval) {
+      noStroke();
+      fill(AppTextMuted);
+      textSize(rf(HMFunctionFont));
+      textStyle(ITALIC);
+      textAlign(LEFT, BASELINE);
+      text("Glissez un degré dans la timeline ou appuyez sur Espace / Sustain après avoir joué un accord...", this.x, slotY + slotH + ry(2.6));
+    }
+
     // 7. Aperçu flottant si Drag & Drop en cours
     if (this.draggedPayload) {
       const label = `${this.draggedPayload.analysis.roman} (${this.draggedPayload.chord.getFullName({ latin: this.engine.latin })})`;
@@ -459,7 +469,7 @@ class ProgressionComponent {
       textSize(rf(PGHeaderFont));
       textStyle(BOLD);
       textAlign(CENTER, CENTER);
-      text(label, mouseX, mouseY - 2);
+      text(formatMusicNotation(label), mouseX, mouseY - 2);
     }
 
     pop();

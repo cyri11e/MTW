@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>Test pédale sustain</title></head>
+<body>
+<pre id="result">Test en cours...</pre>
+<script src="../config/AppConfig.js"></script>
+<script src="../ui/ProgressionComponent.js"></script>
+<script src="../ui/PianoComponent.js"></script>
+<script>
+  (async () => { try {
+    const chord = { notes: [] };
+    const engine = {
+      currentChord: chord,
+      currentChordAnalysis: { roman: 'I' },
+      activeNotes: new Map([[60, {}], [64, {}], [67, {}]]),
+      noteOn(midi) { this.activeNotes.set(midi, {}); },
+      noteOff(midi) { this.activeNotes.delete(midi); }
+    };
+    const progression = new ProgressionComponent(engine, { x: 0, y: 0, width: 0, height: 0, maxSlots: 8 });
+    const piano = Object.create(PianoComponent.prototype);
+    piano.engine = engine;
+    piano.velocities = new Map();
+    piano.sustainPedals = new WeakMap();
+    piano.onSustainPedal = () => progression.captureCurrentChord();
+    const inputA = {};
+    const inputB = {};
+    const send = (input, status, controller, value) =>
+      piano._handleMIDIMessage({ data: [status, controller, value] }, input);
+    const expect = (condition, message) => { if (!condition) throw new Error(message); };
+
+    send(inputA, 0xb0, 64, 63);
+    expect(progression.steps.length === 0, 'Relâchement sans appui');
+    send(inputA, 0xb0, 64, 64);
+    for (let i = 0; i < 20; i++) send(inputA, 0xb0, 64, 127);
+    expect(progression.steps.length === 1, 'Messages répétés pendant un appui');
+    send(inputA, 0xb0, 64, 0);
+    send(inputA, 0xb0, 64, 127);
+    expect(progression.steps.length === 2, 'Nouvel appui après relâchement');
+    send(inputA, 0xb1, 64, 127);
+    send(inputB, 0xb0, 64, 127);
+    expect(progression.steps.length === 4, 'Canaux et entrées indépendants');
+    send(inputA, 0xb0, 65, 127);
+    expect(progression.steps.length === 4, 'Autre contrôleur MIDI');
+    send(inputA, 0x91, 72, 100);
+    expect(engine.activeNotes.has(72), 'Note MIDI enfoncée');
+    send(inputA, 0x81, 72, 0);
+    expect(!engine.activeNotes.has(72), 'Note MIDI relâchée');
+
+    const port = { type: 'input', state: 'connected', name: 'Test' };
+    const access = { inputs: new Map([['test', port]]) };
+    Object.defineProperty(navigator, 'requestMIDIAccess', {
+      configurable: true, value: () => Promise.resolve(access)
+    });
+    piano._initWebMIDI();
+    await Promise.resolve();
+    port.onmidimessage({ data: [0xb0, 64, 127] });
+    expect(progression.steps.length === 5, 'Appui reçu par Web MIDI');
+    port.state = 'disconnected';
+    access.inputs.delete('test');
+    access.onstatechange({ port });
+    port.state = 'connected';
+    access.inputs.set('test', port);
+    access.onstatechange({ port });
+    port.onmidimessage({ data: [0xb0, 64, 127] });
+    expect(progression.steps.length === 6, 'Réinitialisation après reconnexion MIDI');
+
+    document.getElementById('result').textContent = 'Tous les tests sustain ont réussi.';
+  } catch (error) {
+    document.getElementById('result').textContent = `ÉCHEC : ${error.stack}`;
+  } })();
+</script>
+</body>
+</html>

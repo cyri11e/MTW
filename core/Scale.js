@@ -241,7 +241,7 @@ class Scale {
 
     /**
    * Harmonise la gamme en empilant les tierces diatoniques (triades ou 7e)
-   * @param {boolean} includeSevenths - false = triades (I, ii, iii...), true = tétrades (IMaj7, iim7, V7...)
+   * @param {boolean} includeSevenths - false = triades (I, ii, iii...), true = tétrades (IΔ7, ii7, V7...)
    * @returns {Array<{ degreeNumber: number, degreeLabel: string, roman: string, chord: Chord }>}
    */
   harmonize(includeSevenths = false) {
@@ -301,7 +301,7 @@ class Scale {
       aug: '+',
       sus2: 'sus2',
       sus4: 'sus4',
-      maj7: 'Maj7',
+      maj7: 'Δ7',
       min7: '7',   // ii7 en minuscule = mineur 7
       dom7: '7',   // V7 en majuscule = dominante 7
       m7b5: 'ø7',

@@ -4,6 +4,7 @@ class DegreesGridComponent {
     this.showSevenths = DGSeventhsDefault;
     this.gridOrderMode = DGOrderDefault;
     this.degreeCards = [];
+    this.zoomedCard = null;
   }
 
   handleMousePressed(mx, my) {
@@ -12,7 +13,18 @@ class DegreesGridComponent {
     const w = rx(DGW);
     const h = ry(DGH);
 
-    if (mx < x || mx > x + w || my < y || my > y + h) return null;
+    const zoom = DGZoomFactor;
+    const zoomedBounds = this.zoomedCard && {
+      x: this.zoomedCard.x - this.zoomedCard.w * (zoom - 1) / 2,
+      y: this.zoomedCard.y - this.zoomedCard.h * (zoom - 1) / 2,
+      w: this.zoomedCard.w * zoom,
+      h: this.zoomedCard.h * zoom
+    };
+    const inGrid = mx >= x && mx <= x + w && my >= y && my <= y + h;
+    const inZoomedCard = zoomedBounds &&
+      mx >= zoomedBounds.x && mx <= zoomedBounds.x + zoomedBounds.w &&
+      my >= zoomedBounds.y && my <= zoomedBounds.y + zoomedBounds.h;
+    if (!inGrid && !inZoomedCard) return null;
 
     const btnH = ry(DGHeaderH);
     const harmW = rx(DGHarmonyBtnW);
@@ -36,6 +48,10 @@ class DegreesGridComponent {
     }
 
     // 3. Clic sur une tuile de degré -> retourne l'accord cliqué
+    if (inZoomedCard) {
+      return { handled: true, chord: this.zoomedCard.chord };
+    }
+
     for (let card of this.degreeCards) {
       if (mx >= card.x && mx <= card.x + card.w && my >= card.y && my <= card.y + card.h) {
         return { handled: true, chord: card.chord };
@@ -66,7 +82,7 @@ class DegreesGridComponent {
     textSize(rf(DGRomanFont));
     textStyle(BOLD);
     textAlign(LEFT, CENTER);
-    text(`${rootName} ${sc.modeLabel}`, x, y + btnH / 2);
+    text(formatMusicNotation(`${rootName} ${sc.modeLabel}`), x, y + btnH / 2);
 
     // Bouton Ordre
     const ordX = x + w - harmW - gap - ordW;
@@ -78,7 +94,7 @@ class DegreesGridComponent {
     textSize(rf(DGBtnFont));
     textStyle(NORMAL);
     textAlign(CENTER, CENTER);
-    text(`Ordre : ${this.gridOrderMode === 'fifths' ? 'Quintes' : 'Chromatique'}`, ordX + ordW / 2, y + btnH / 2);
+    text(`Ordre : ${this.gridOrderMode === 'fifths' ? 'Harmonique' : 'Mélodique'}`, ordX + ordW / 2, y + btnH / 2);
 
     // Bouton Harmonie
     const harmX = x + w - harmW;
@@ -102,6 +118,7 @@ class DegreesGridComponent {
     const activeAnalysis = this.engine.currentChordAnalysis;
 
     this.degreeCards = [];
+    this.zoomedCard = null;
     const cardW = (w - gap * 11) / 12;
     const cardY = y + btnH + ry(1.0);
     const cardH = h - btnH - ry(1.0);
@@ -119,55 +136,28 @@ class DegreesGridComponent {
 
       // CAS 1 : Accord ÉTRANGER / EMPRUNT en ORANGE
       if (isTargetSlot && !activeAnalysis.isDiatonic) {
-        const chordName = activeChord.getFullName({ latin: this.engine.latin });
-
-        fill(DGTileBorrowBg);
-        stroke('#fdba74');
-        rect(cx, cardY, cardW, cardH, radius);
-        noStroke();
-
-        fill('#ffedd5');
-        textSize(rf(1.3));
-        textStyle(BOLD);
-        textAlign(CENTER, CENTER);
-        text("EMPRUNT", cx + cardW / 2, cardY + cardH * 0.16);
-
-        fill(AppTextPrimary);
-        textSize(rf(DGRomanFont));
-        text(activeAnalysis.roman, cx + cardW / 2, cardY + cardH * 0.48);
-
-        fill(DGChordInk);
-        textSize(rf(DGChordFont));
-        textStyle(NORMAL);
-        text(chordName, cx + cardW / 2, cardY + cardH * 0.78);
-
-        this.degreeCards.push({ x: cx, y: cardY, w: cardW, h: cardH, chord: activeChord });
+        const card = {
+          x: cx, y: cardY, w: cardW, h: cardH, chord: activeChord,
+          roman: activeAnalysis.roman, borrowed: true
+        };
+        this.degreeCards.push(card);
+        this.zoomedCard = card;
+        this._drawChordCard(card, radius);
         return;
       }
 
       // CAS 2 : Accord DIATONIQUE
       if (diatonicItem) {
-        const chordName = diatonicItem.chord.getFullName({ latin: this.engine.latin });
         const isPlaying = isTargetSlot && activeAnalysis.isDiatonic;
         const isMinor = Array.of('min', 'dim', 'min7', 'm7b5', 'dim7').includes(diatonicItem.chord.type);
 
-        this.degreeCards.push({ x: cx, y: cardY, w: cardW, h: cardH, chord: diatonicItem.chord });
-
-        fill(isPlaying ? DGTilePlayingBg : (isMinor ? DGTileMinorBg : DGTileMajorBg));
-        stroke(isPlaying ? '#86efac' : (slot === 0 ? DGTileRootBorder : DGTileBorder));
-        rect(cx, cardY, cardW, cardH, radius);
-        noStroke();
-
-        fill(isPlaying ? AppTextPrimary : (isMinor ? DGRomanMinorInk : DGRomanMajorInk));
-        textSize(rf(DGRomanFont));
-        textStyle(BOLD);
-        textAlign(CENTER, CENTER);
-        text(diatonicItem.roman, cx + cardW / 2, cardY + cardH * 0.36);
-
-        fill(isPlaying ? AppTextPrimary : DGChordInk);
-        textSize(rf(DGChordFont));
-        textStyle(NORMAL);
-        text(chordName, cx + cardW / 2, cardY + cardH * 0.70);
+        const card = {
+          x: cx, y: cardY, w: cardW, h: cardH, chord: diatonicItem.chord,
+          roman: diatonicItem.roman, isPlaying, isMinor, isRoot: slot === 0
+        };
+        this.degreeCards.push(card);
+        this._drawChordCard(card, radius);
+        if (isPlaying) this.zoomedCard = card;
       } else {
         fill(DGTileEmptyBg);
         stroke(DGTileBorder);
@@ -177,10 +167,70 @@ class DegreesGridComponent {
         fill(DGHintInk);
         textSize(rf(DGHintFont));
         textAlign(CENTER, CENTER);
-        text(slotHints.at(slot), cx + cardW / 2, cardY + cardH / 2);
+        text(formatMusicNotation(slotHints.at(slot)), cx + cardW / 2, cardY + cardH / 2);
       }
     });
 
+    pop();
+  }
+
+  _drawChordCard(card, radius) {
+    const { x, y, w, h, chord } = card;
+    const chordName = chord.getFullName({ latin: this.engine.latin });
+    const roman = formatMusicNotation(card.roman);
+
+    if (card.borrowed) {
+      fill(DGTileBorrowBg);
+      stroke('#fdba74');
+      rect(x, y, w, h, radius);
+      noStroke();
+
+      fill('#ffedd5');
+      textSize(rf(1.3));
+      textStyle(NORMAL);
+      textAlign(CENTER, CENTER);
+      text("EMPRUNT", x + w / 2, y + h * 0.12);
+
+      fill(AppTextPrimary);
+      textSize(romanTextSize(roman, DGRomanFont));
+      text(roman, x + w / 2, y + h * 0.48);
+
+      fill(DGChordInk);
+      textSize(rf(DGChordFont));
+      textStyle(NORMAL);
+      text(formatMusicNotation(chordName), x + w / 2, y + h * 0.78);
+      return;
+    }
+
+    fill(card.isPlaying ? DGTilePlayingBg : (card.isMinor ? DGTileMinorBg : DGTileMajorBg));
+    stroke(card.isPlaying ? '#86efac' : (card.isRoot ? DGTileRootBorder : DGTileBorder));
+    rect(x, y, w, h, radius);
+    noStroke();
+
+    fill(card.isPlaying ? AppTextPrimary : (card.isMinor ? DGRomanMinorInk : DGRomanMajorInk));
+    textSize(romanTextSize(roman, DGRomanFont));
+    textStyle(BOLD);
+    textAlign(CENTER, CENTER);
+    text(roman, x + w / 2, y + h * 0.36);
+
+    fill(card.isPlaying ? AppTextPrimary : DGChordInk);
+    textSize(rf(DGChordFont));
+    textStyle(NORMAL);
+    text(formatMusicNotation(chordName), x + w / 2, y + h * 0.70);
+  }
+
+  drawZoomedCard() {
+    if (!this.zoomedCard) return;
+
+    const zoom = DGZoomFactor;
+    const { x, y, w, h } = this.zoomedCard;
+    const radius = ry(DGTileRadius);
+
+    push();
+    translate(x + w / 2, y + h / 2);
+    scale(zoom);
+    translate(-(x + w / 2), -(y + h / 2));
+    this._drawChordCard(this.zoomedCard, radius);
     pop();
   }
 }
