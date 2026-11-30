@@ -129,6 +129,12 @@ class DegreesGridComponent {
       diatonicBySlot.set(slotIdx, item);
     }
 
+    // Harmonisation de l'autre famille (tétrades en mode triades et inversement)
+    const otherBySlot = new Map();
+    for (let item of this.engine.getDiatonicChords(!this.showSevenths)) {
+      otherBySlot.set((item.chord.root.pc - sc.root.pc + 12) % 12, item);
+    }
+
     const activeChord = this.engine.currentChord;
     const activeAnalysis = this.engine.currentChordAnalysis;
 
@@ -146,8 +152,14 @@ class DegreesGridComponent {
 
     slotOrder.forEach((slot, visualCol) => {
       const cx = x + visualCol * (cardW + gap);
-      const diatonicItem = diatonicBySlot.get(slot);
+      let diatonicItem = diatonicBySlot.get(slot);
       const isTargetSlot = activeAnalysis && activeAnalysis.chromaticIndex === slot;
+
+      // Accord prévu de l'autre famille (ex. tétrade jouée en mode triades) : la tuile affiche cet accord
+      if (isTargetSlot && activeAnalysis.isDiatonic && (!diatonicItem || diatonicItem.chord.type !== activeChord.type)) {
+        const alt = otherBySlot.get(slot);
+        if (alt && alt.chord.type === activeChord.type) diatonicItem = alt;
+      }
 
       // CAS 1 : Accord ÉTRANGER / EMPRUNT en ORANGE
       if (isTargetSlot && !activeAnalysis.isDiatonic) {
