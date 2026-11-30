@@ -160,6 +160,10 @@ class DegreesGridComponent {
         const alt = otherBySlot.get(slot);
         if (alt && alt.chord.type === activeChord.type) diatonicItem = alt;
       }
+      // Accord diatonique non harmonisé (sus2, sus4, add9...) : la tuile affiche l'accord joué
+      if (isTargetSlot && activeAnalysis.isDiatonic && (!diatonicItem || diatonicItem.chord.type !== activeChord.type)) {
+        diatonicItem = { chord: activeChord, roman: activeAnalysis.roman };
+      }
 
       // CAS 1 : Accord ÉTRANGER / EMPRUNT en ORANGE
       if (isTargetSlot && !activeAnalysis.isDiatonic) {

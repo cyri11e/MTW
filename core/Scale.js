@@ -334,6 +334,20 @@ class Scale {
       };
     }
 
+    // Accord non harmonisé (sus2, sus4, add9, 6...) dont toutes les notes sont dans la gamme : pas un emprunt
+    const scalePcs = new Set(this.notes.map(n => n.pc));
+    const rootIdx = this.notes.findIndex(n => n.pc === chord.root.pc);
+    if (rootIdx !== -1 && chord.notes.every(n => scalePcs.has(n.pc))) {
+      const label = this.degrees.at(rootIdx);
+      return {
+        roman: this._formatRoman(label, chord),
+        degreeLabel: label,
+        chromaticIndex: intervalFromRoot,
+        isDiatonic: true,
+        functionName: 'Accord diatonique'
+      };
+    }
+
     // 2. Accord ÉTRANGER : détermine son degré par rapport à la tonique
     let degreeLabel;
     const scaleIndex = this.notes.findIndex(n => n.pc === chord.root.pc);
