@@ -18,7 +18,8 @@ class ProgressionComponent {
     this._timerId = null;
 
     this.draggedPayload = null;
-    this.title = ''; = "Glissez un degré ci-dessus ou appuyez sur Espace / Sustain";
+    this.title = '';
+    this.statusHint = "Glissez un degré ci-dessus ou appuyez sur Espace / Sustain";
   }
 
   captureCurrentChord(targetIndex = null) {
