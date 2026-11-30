@@ -31,7 +31,7 @@ function drawRomanText(str, x, y) {
 // ============================================================================
 const AppDefaultLatin    = false;         // Notation par défaut : false = Lettres (C D E), true = Latin (Do Ré Mi)
 const AppDebugFonts      = true;          // Logs console du chargement des polices
-const AppRomanFontFamily = "'Noto Serif', serif";  // Chiffres romains (degrés)
+const AppRomanFontFamily = "'PT Serif', 'Noto Serif', serif";  // Chiffres romains (degrés), serif étroite
 const AppFontFamily      = "'Noto Sans', 'Noto Sans Symbols', 'Noto Sans Symbols 2', 'Noto Music', sans-serif";  // Police globale (identique Mac / PC)
 const AppMinW            = 900;           // Largeur minimale du canvas en pixels
 const AppMinH            = 600;           // Hauteur minimale du canvas en pixels

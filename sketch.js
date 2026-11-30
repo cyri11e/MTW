@@ -60,8 +60,8 @@ async function setup() {
     const results = await Promise.all([
       document.fonts.load('400 16px "Noto Sans"'),
       document.fonts.load('700 16px "Noto Sans"'),
-      document.fonts.load('400 16px "Noto Serif"'),
-      document.fonts.load('700 16px "Noto Serif"'),
+      document.fonts.load('400 16px "PT Serif"'),
+      document.fonts.load('700 16px "PT Serif"'),
       document.fonts.load('16px "Noto Sans Symbols"', '♯♭♮'),
       document.fonts.load('16px "Noto Sans Symbols 2"', '♯♭♮'),
       document.fonts.load('16px "Noto Music"', '♯♭♮')
