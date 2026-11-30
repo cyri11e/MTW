@@ -38,6 +38,8 @@ function _buildResponsiveComponents() {
   }
 
   piano.onSustainPedal = () => progression.captureCurrentChord();
+  progression.getFretboardState = () => piano.getFretboardState();
+  progression.applyFretboardState = (state) => piano.applyFretboardState(state);
 }
 
 function setup() {
@@ -69,9 +71,11 @@ function windowResized() {
   const savedBpm = progression.bpm;
   const savedOctaves = piano.octaves;
   const savedLocks = { r: modalWheel.lockRotation, k: modalWheel.lockRoot, m: modalWheel.lockMode };
+  const savedFocus = modalWheel.focus;
 
   _buildResponsiveComponents();
 
+  modalWheel.setFocus(savedFocus);
   progression.steps = savedSteps;
   progression.bpm = savedBpm;
   piano.octaves = savedOctaves;
@@ -85,6 +89,7 @@ function windowResized() {
 
 function draw() {
   background(AppCanvasBg);
+  degreesGrid.compact = modalWheel.focus;
   degreesGrid.draw();
   modalWheel.draw();
   progression.draw();
@@ -94,6 +99,7 @@ function draw() {
 }
 
 function mousePressed() {
+  degreesGrid.compact = modalWheel.focus;
   const gridAction = degreesGrid.handleMousePressed(mouseX, mouseY);
   if (gridAction) {
     if (gridAction.chord) {

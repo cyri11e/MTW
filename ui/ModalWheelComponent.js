@@ -1,13 +1,57 @@
+// Mini-bouton drapeau Notation : FR (Do Ré Mi) ou EN/INT (C D E)
+function drawNotationFlag(engine, flagX, flagY, flagW, flagH) {
+  push();
+  fill(DGTileMinorBg);
+  stroke(DGTileBorder);
+  strokeWeight(1);
+  rect(flagX, flagY, flagW, flagH, ry(0.7));
+
+  const fx = flagX + 6;
+  const fy = flagY + 5;
+  const fh = flagH - 10;
+  const fw = Math.round(fh * 1.6);
+  noStroke();
+  if (engine.latin) {
+    fill('#2563eb'); rect(fx, fy, fw / 3, fh);
+    fill('#ffffff'); rect(fx + fw / 3, fy, fw / 3, fh);
+    fill('#ef4444'); rect(fx + (2 * fw) / 3, fy, fw / 3, fh);
+  } else {
+    // Union Jack : fond bleu, diagonales blanche puis rouge, croix orthogonale blanche puis rouge
+    drawingContext.save();
+    drawingContext.beginPath();
+    drawingContext.rect(fx, fy, fw, fh);
+    drawingContext.clip();
+    fill('#1e3a8a'); rect(fx, fy, fw, fh);
+    noFill();
+    strokeCap(SQUARE);
+    stroke('#ffffff'); strokeWeight(fh * 0.22);
+    line(fx, fy, fx + fw, fy + fh); line(fx + fw, fy, fx, fy + fh);
+    stroke('#ef4444'); strokeWeight(fh * 0.08);
+    line(fx, fy, fx + fw, fy + fh); line(fx + fw, fy, fx, fy + fh);
+    stroke('#ffffff'); strokeWeight(fh * 0.36);
+    line(fx + fw / 2, fy, fx + fw / 2, fy + fh); line(fx, fy + fh / 2, fx + fw, fy + fh / 2);
+    stroke('#ef4444'); strokeWeight(fh * 0.2);
+    line(fx + fw / 2, fy, fx + fw / 2, fy + fh); line(fx, fy + fh / 2, fx + fw, fy + fh / 2);
+    drawingContext.restore();
+    noStroke();
+  }
+  fill(AppTextSecondary);
+  textSize(rf(1.35));
+  textStyle(BOLD);
+  textAlign(LEFT, CENTER);
+  text(engine.latin ? 'Do' : 'C', fx + fw + 4, flagY + flagH / 2);
+  pop();
+}
+
 class ModalWheelComponent {
   constructor(engine, { x, y, radius } = {}) {
     this.engine = engine;
     this.x = x;
     this.y = y;
     this.radius = radius;
+    this.focus = false;
 
-    this.rOuter = radius;
-    this.rMid = radius * (MWMidRatio / 100);
-    this.rInner = radius * (MWInnerRatio / 100);
+    this._applyRadii();
     this.familyButtons = [];
 
     this.lockRotation = false;
@@ -20,6 +64,42 @@ class ModalWheelComponent {
       endAngle: -HALF_PI + (slotIdx + 0.5) * (TWO_PI / 12),
       midAngle: -HALF_PI + slotIdx * (TWO_PI / 12)
     }));
+  }
+
+  _applyRadii() {
+    this.fontScale = this.radius / ry(MWRadius);
+    this.rOuter = this.radius;
+    this.rMid = this.radius * (MWMidRatio / 100);
+    this.rInner = this.radius * (MWInnerRatio / 100);
+  }
+
+  _rf(pct) {
+    return rf(pct) * this.fontScale;
+  }
+
+  // Mode agrandi : la roue occupe l'espace libéré à gauche de la grille des accords
+  setFocus(focus) {
+    this.focus = focus;
+    if (focus) {
+      this.radius = Math.min(ry(MWFocusRadius), rx(MWFocusMaxRadiusW));
+      this.x = rx(DGX) + this.radius;
+      this.y = ry(DGY) + ry(0.8) + this.radius;
+    } else {
+      this.x = rx(MWCenterX);
+      this.y = ry(MWCenterY);
+      this.radius = ry(MWRadius);
+    }
+    this._applyRadii();
+  }
+
+  _focusBtnRect() {
+    const s = ry(3.3);
+    return { x: this.x + this.radius - s * 0.85, y: this.y - this.radius - ry(0.8), w: s, h: s };
+  }
+
+  _lockBtnRect() {
+    const s = ry(3.3);
+    return { x: this._focusBtnRect().x - rx(0.4) - s, y: this.y - this.radius - ry(0.8), w: s, h: s };
   }
 
   _pcToFifthIndex(pc) {
@@ -67,22 +147,17 @@ class ModalWheelComponent {
     const isRightClick = (button === RIGHT || button === 'right' || button === 2);
     const sc = this.engine.currentScale;
 
-    // 0. Mini-bouton drapeau Notation (coin haut-gauche du COF)
-    const flagW = rx(4.2);
-    const flagH = ry(3.3);
-    const flagX = this.x - this.radius - rx(0.6);
-    const flagY = this.y - this.radius - ry(0.8);
-    if (!isRightClick && mx >= flagX && mx <= flagX + flagW && my >= flagY && my <= flagY + flagH) {
-      this.engine.setLatin(!this.engine.latin);
+    // 0. Bouton d'agrandissement de la roue
+    const fb = this._focusBtnRect();
+    if (!isRightClick && mx >= fb.x && mx <= fb.x + fb.w && my >= fb.y && my <= fb.y + fb.h) {
+      this.setFocus(!this.focus);
+      if (typeof redraw === 'function') redraw();
       return true;
     }
 
     // 1. Bouton cadenas de rotation
-    const rotW = rx(4.8);
-    const rotH = ry(3.3);
-    const rotLockX = this.x + this.radius - rotW * 0.85;
-    const rotLockY = this.y - this.radius - ry(0.8);
-    if (!isRightClick && mx >= rotLockX && mx <= rotLockX + rotW && my >= rotLockY && my <= rotLockY + rotH) {
+    const lb = this._lockBtnRect();
+    if (!isRightClick && mx >= lb.x && mx <= lb.x + lb.w && my >= lb.y && my <= lb.y + lb.h) {
       this.lockRotation = !this.lockRotation;
       if (typeof redraw === 'function') redraw();
       return true;
@@ -229,58 +304,37 @@ class ModalWheelComponent {
     const activeChord = this.engine.currentChord;
     const activeAnalysis = this.engine.currentChordAnalysis;
     const modeMap = this._getModeMappingBySlot();
+    const soundingPcs = new Set(Array.from(this.engine.activeNotes.keys())
+      .filter(k => typeof k === 'number')
+      .map(k => k % 12));
 
-    // Mini-bouton drapeau Notation (coin haut-gauche du COF)
-    const flagW = rx(4.2);
-    const flagH = ry(3.3);
-    const flagX = this.x - this.radius - rx(0.6);
-    const flagY = this.y - this.radius - ry(0.8);
-
-    fill(DGTileMinorBg);
-    stroke(DGTileBorder);
+    // Bouton agrandir / réduire (icône double carré / petit rectangle)
+    const fb = this._focusBtnRect();
+    fill(this.focus ? AppAccentBlue : DGTileMinorBg);
+    stroke(this.focus ? DGTileRootBorder : DGTileBorder);
     strokeWeight(1);
-    rect(flagX, flagY, flagW, flagH, ry(0.7));
-
-    // Dessin vectoriel minimaliste du drapeau FR (Do Ré Mi) ou EN/INT (C D E)
-    const fx = flagX + 6;
-    const fy = flagY + 5;
-    const fw = 14;
-    const fh = flagH - 10;
-    noStroke();
-    if (this.engine.latin) {
-      fill('#2563eb'); rect(fx, fy, fw / 3, fh);
-      fill('#ffffff'); rect(fx + fw / 3, fy, fw / 3, fh);
-      fill('#ef4444'); rect(fx + (2 * fw) / 3, fy, fw / 3, fh);
+    rect(fb.x, fb.y, fb.w, fb.h);
+    noFill();
+    stroke(AppTextPrimary);
+    strokeWeight(1.5);
+    const ic = Math.min(fb.w, fb.h) * 0.32;
+    const icx = fb.x + fb.w / 2;
+    const icy = fb.y + fb.h / 2;
+    if (this.focus) {
+      rect(icx - ic * 0.8, icy - ic * 0.4, ic * 1.6, ic * 0.8);
     } else {
-      fill('#1e3a8a'); rect(fx, fy, fw, fh);
-      stroke('#ffffff'); strokeWeight(2); line(fx, fy, fx + fw, fy + fh); line(fx + fw, fy, fx, fy + fh);
-      stroke('#ef4444'); strokeWeight(1.2); line(fx + fw / 2, fy, fx + fw / 2, fy + fh); line(fx, fy + fh / 2, fx + fw, fy + fh / 2);
-      noStroke();
+      rect(icx - ic * 0.5, icy - ic * 0.2, ic, ic);
+      rect(icx - ic * 0.2, icy - ic * 0.5, ic, ic);
     }
-    fill(AppTextSecondary);
-    textSize(rf(1.35));
-    textStyle(BOLD);
-    textAlign(LEFT, CENTER);
-    text(this.engine.latin ? 'Do' : 'C', fx + fw + 4, flagY + flagH / 2);
 
     // Bouton cadenas de rotation du cadran
-    const rotW = rx(4.8);
-    const rotH = ry(3.3);
-    const rotLockX = this.x + this.radius - rotW * 0.85;
-    const rotLockY = this.y - this.radius - ry(0.8);
-
+    const lb = this._lockBtnRect();
     fill(this.lockRotation ? '#78350f' : DGTileMinorBg);
     stroke(this.lockRotation ? MWLockActiveInk : DGTileBorder);
     strokeWeight(1);
-    rect(rotLockX, rotLockY, rotW, rotH);
-    this._drawPadlock(rotLockX + rotW * 0.24, rotLockY + rotH / 2, this.lockRotation, MWLockActiveInk);
-
+    rect(lb.x, lb.y, lb.w, lb.h);
+    this._drawPadlock(lb.x + lb.w / 2, lb.y + lb.h / 2, this.lockRotation, MWLockActiveInk);
     noStroke();
-    fill(this.lockRotation ? '#fef3c7' : AppTextSecondary);
-    textSize(rf(MWFamilyFont));
-    textStyle(NORMAL);
-    textAlign(LEFT, CENTER);
-    text("Roue", rotLockX + rotW * 0.42, rotLockY + rotH / 2);
 
     // 1. ANNEAU EXTÉRIEUR & 2. ANNEAU INTÉRIEUR
     for (let slot of this.slots) {
@@ -288,9 +342,12 @@ class ModalWheelComponent {
       const inScaleNote = sc.notes.find(n => n.pc === slotInfo.pc);
       const isRoot = slotInfo.pc === sc.root.pc;
       const isPlayingChordRoot = activeChord && activeChord.root.pc === slotInfo.pc;
+      const isSounding = !activeChord && soundingPcs.has(slotInfo.pc);
 
       if (isPlayingChordRoot) {
         fill(activeAnalysis?.isDiatonic ? MWPlayingDiatBg : MWPlayingBorrowBg);
+      } else if (isSounding) {
+        fill(inScaleNote ? '#e0f2fe' : '#cbd5e1');
       } else if (inScaleNote) {
         fill(MWScaleTileBg);
       } else {
@@ -316,9 +373,9 @@ class ModalWheelComponent {
         const my = this.y + Math.sin(slot.midAngle) * rMode;
 
         fill(isCurrentMode ? AppTextPrimary : (this.lockMode ? AppTextMuted : DGRomanMinorInk));
-        textSize(rf(MWModeFont));
+        textSize(this._rf(MWModeFont));
         textStyle(isCurrentMode ? BOLD : NORMAL);
-        textLeading(rf(MWModeFont) * 1.1);
+        textLeading(this._rf(MWModeFont) * 1.1);
         rectMode(CENTER);
         textAlign(CENTER, CENTER);
         text(formatMusicNotation(modeEntry.label), mx, my, (this.rMid - this.rInner) * 1.35, (this.rMid - this.rInner) * 0.85);
@@ -343,8 +400,8 @@ class ModalWheelComponent {
         if (slotInfo.fifthIdx === 6) label = this.engine.latin ? 'Fa#/Solb' : 'F#/Gb';
       }
 
-      fill(isPlayingChordRoot ? AppTextPrimary : (inScaleNote ? '#e0f2fe' : AppTextMuted));
-      textSize(label.length > 4 ? rf(MWNoteEnharmFont) : rf(MWNoteFont));
+      fill(isPlayingChordRoot ? AppTextPrimary : (isSounding ? '#0f172a' : (inScaleNote ? '#e0f2fe' : AppTextMuted)));
+      textSize(label.length > 4 ? this._rf(MWNoteEnharmFont) : this._rf(MWNoteFont));
       textStyle(isRoot || inScaleNote ? NORMAL : NORMAL);
       text(formatMusicNotation(label), tx, ty);
 
@@ -354,13 +411,13 @@ class ModalWheelComponent {
         const rDeg = this.rOuter - ry(1.2);
         const dx = this.x + Math.cos(slot.midAngle) * rDeg;
         const dy = this.y + Math.sin(slot.midAngle) * rDeg;
-        textSize(rf(MWDegreeFont));
+        textSize(this._rf(MWDegreeFont));
         textStyle(NORMAL);
         if (isRoot) {
           fill(AppAccentRed);
-          circle(dx, dy, rf(MWDegreeFont) * 1.6);
+          circle(dx, dy, this._rf(MWDegreeFont) * 1.6);
         }
-        fill(isRoot ? AppTextPrimary : '#7dd3fc');
+        fill(isRoot ? AppTextPrimary : (isSounding ? '#0369a1' : '#7dd3fc'));
         text(formatMusicNotation(degLabel), dx, dy);
       }
     }
@@ -383,7 +440,7 @@ class ModalWheelComponent {
 
     // Flèches Haut / Bas (Modes)
     fill(this.lockMode ? 65 : AppAccentCyan);
-    textSize(rf(1.5));
+    textSize(this._rf(1.5));
     text('▲', this.x, this.y - this.rInner + ry(1.3));
     text('▼', this.x, this.y + this.rInner - ry(1.3));
 
@@ -397,17 +454,17 @@ class ModalWheelComponent {
     // Ligne 1 : Cadenas Tonique + Tonique + Gamme
     this._drawPadlock(this.x - this.rInner * 0.56, this.y - ry(1.8), this.lockRoot, MWLockActiveInk);
     fill(this.lockRoot ? MWLockActiveInk : AppTextPrimary);
-    textSize(rf(MWHubTitleFont));
+    textSize(this._rf(MWHubTitleFont));
     textStyle(NORMAL);
-    textLeading(rf(MWHubTitleFont) * 1.1);
+    textLeading(this._rf(MWHubTitleFont) * 1.1);
     text(formatMusicNotation(`${rootName} ${familyLabel}`), this.x + rx(0.4), this.y - ry(1.8), boxW, this.rInner * 0.55);
 
     // Ligne 2 : Cadenas Mode + Nom du mode
     this._drawPadlock(this.x - this.rInner * 0.56, this.y + ry(1.9), this.lockMode, AppAccentCyan);
     fill(this.lockMode ? AppAccentCyan : DGRomanMinorInk);
-    textSize(rf(MWHubSubFont));
+    textSize(this._rf(MWHubSubFont));
     textStyle(NORMAL);
-    textLeading(rf(MWHubSubFont) * 1.1);
+    textLeading(this._rf(MWHubSubFont) * 1.1);
     text(formatMusicNotation(modeLabel), this.x + rx(0.4), this.y + ry(1.9), boxW, this.rInner * 0.48);
 
     rectMode(CORNER);
@@ -458,32 +515,58 @@ class ModalWheelComponent {
     circle(this.x + Math.cos(endA) * rArc, this.y + Math.sin(endA) * rArc, 4.5);
   }
 
+  // Boutons de familles empilés dans les coins libres sous la roue : 3 à gauche, le reste à droite
   _drawFamilySelector() {
     const keys = Object.keys(TheoryData.SCALES);
-    const totalW = this.radius * 2 + rx(2.4);
-    const startX = this.x - totalW / 2;
-    const btnY = this.y + this.radius + ry(1.8);
     const btnH = ry(MWFamilyBtnH);
-    const gap = rx(MWFamilyBtnGap);
-    const btnW = (totalW - gap * (keys.length - 1)) / keys.length;
+    const gap = ry(0.6);
+    const margin = rx(0.6);
+    const bottomY = this.y + this.radius + ry(1.8) + btnH;
 
-    this.familyButtons = keys.map((key, i) => {
-      const bx = startX + i * (btnW + gap);
-      const isSelected = this.engine.currentScale.type === key;
+    const halfWidthAt = (yTop) => {
+      const dy = Math.max(0, yTop - this.y);
+      return dy >= this.radius ? 0 : Math.sqrt(this.radius * this.radius - dy * dy);
+    };
+    const stackTop = (n) => bottomY - n * btnH - (n - 1) * gap;
 
-      fill(isSelected ? MWModeActiveBg : MWModeIdleBg);
-      stroke(isSelected ? DGTileRootBorder : DGTileBorder);
-      strokeWeight(1);
-      rect(bx, btnY, btnW, btnH, ry(0.6));
+    const groups = [
+      { list: keys.slice(0, 3), side: 'left' },
+      { list: keys.slice(3), side: 'right' }
+    ];
 
-      noStroke();
-      fill(this.lockMode ? AppTextMuted : (isSelected ? AppTextPrimary : AppTextSecondary));
-      textSize(rf(MWFamilyFont));
-      textStyle(isSelected ? BOLD : NORMAL);
-      textAlign(CENTER, CENTER);
-      text(TheoryData.SCALES[key].label, bx + btnW / 2, btnY + btnH / 2);
+    this.familyButtons = [];
+    for (const { list, side } of groups) {
+      if (list.length === 0) continue;
+      const top = stackTop(list.length);
+      const half = halfWidthAt(top);
+      let bx;
+      let btnW;
+      if (side === 'left') {
+        bx = rx(DGX);
+        btnW = Math.max(rx(5), this.x - half - margin - bx);
+      } else {
+        bx = this.x + half + margin;
+        btnW = Math.max(rx(5), rx(PGX) - margin - bx);
+      }
 
-      return { key, x: bx, y: btnY, w: btnW, h: btnH };
-    });
+      list.forEach((key, i) => {
+        const by = top + i * (btnH + gap);
+        const isSelected = this.engine.currentScale.type === key;
+
+        fill(isSelected ? MWModeActiveBg : MWModeIdleBg);
+        stroke(isSelected ? DGTileRootBorder : DGTileBorder);
+        strokeWeight(1);
+        rect(bx, by, btnW, btnH, ry(0.6));
+
+        noStroke();
+        fill(this.lockMode ? AppTextMuted : (isSelected ? AppTextPrimary : AppTextSecondary));
+        textSize(rf(MWFamilyFont));
+        textStyle(isSelected ? BOLD : NORMAL);
+        textAlign(CENTER, CENTER);
+        text(TheoryData.SCALES[key].label, bx + btnW / 2, by + btnH / 2);
+
+        this.familyButtons.push({ key, x: bx, y: by, w: btnW, h: btnH });
+      });
+    }
   }
 }

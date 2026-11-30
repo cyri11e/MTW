@@ -5,13 +5,21 @@ class DegreesGridComponent {
     this.gridOrderMode = DGOrderDefault;
     this.degreeCards = [];
     this.zoomedCard = null;
+    this.compact = false;
+  }
+
+  _fontScale() {
+    return this.compact ? PGW / DGW : 1;
+  }
+
+  _bounds() {
+    return this.compact
+      ? { x: rx(PGX), y: ry(DGY), w: rx(PGW), h: ry(DGH) }
+      : { x: rx(DGX), y: ry(DGY), w: rx(DGW), h: ry(DGH) };
   }
 
   handleMousePressed(mx, my) {
-    const x = rx(DGX);
-    const y = ry(DGY);
-    const w = rx(DGW);
-    const h = ry(DGH);
+    const { x, y, w, h } = this._bounds();
 
     const zoom = DGZoomFactor;
     const zoomedBounds = this.zoomedCard && {
@@ -30,6 +38,14 @@ class DegreesGridComponent {
     const harmW = rx(DGHarmonyBtnW);
     const ordW = rx(DGOrderBtnW);
     const gap = rx(DGTileGap);
+
+    // 0. Bouton drapeau Notation (à gauche des boutons Ordre / Accords)
+    const flagW = rx(4.2);
+    const flagX = x + w - harmW - gap - ordW - gap - flagW;
+    if (mx >= flagX && mx <= flagX + flagW && my >= y && my <= y + btnH) {
+      this.engine.setLatin(!this.engine.latin);
+      return { handled: true };
+    }
 
     // 1. Bouton Ordre : Cycle des quintes vs Chromatique
     const ordX = x + w - harmW - gap - ordW;
@@ -63,10 +79,7 @@ class DegreesGridComponent {
 
   draw() {
     push();
-    const x = rx(DGX);
-    const y = ry(DGY);
-    const w = rx(DGW);
-    const h = ry(DGH);
+    const { x, y, w, h } = this._bounds();
 
     const btnH = ry(DGHeaderH);
     const harmW = rx(DGHarmonyBtnW);
@@ -84,7 +97,9 @@ class DegreesGridComponent {
     textAlign(LEFT, CENTER);
     text(formatMusicNotation(`${rootName} ${sc.modeLabel}`), x, y + btnH / 2);
 
-    // Bouton Ordre
+    // Drapeau Notation + bouton Ordre
+    const flagW = rx(4.2);
+    drawNotationFlag(this.engine, x + w - harmW - gap - ordW - gap - flagW, y, flagW, btnH);
     const ordX = x + w - harmW - gap - ordW;
     fill(DGTileMinorBg);
     stroke(DGTileBorder);
@@ -96,7 +111,7 @@ class DegreesGridComponent {
     textAlign(CENTER, CENTER);
     text(`Ordre : ${this.gridOrderMode === 'fifths' ? 'Harmonique' : 'Mélodique'}`, ordX + ordW / 2, y + btnH / 2);
 
-    // Bouton Harmonie
+    // Bouton Accords
     const harmX = x + w - harmW;
     fill(this.showSevenths ? AppAccentBlue : DGTileMinorBg);
     stroke(this.showSevenths ? DGTileRootBorder : DGTileBorder);
@@ -104,7 +119,7 @@ class DegreesGridComponent {
     noStroke();
     fill(AppTextPrimary);
     textSize(rf(DGBtnFont));
-    text(`Harmonie : ${this.showSevenths ? 'Accords 7e' : 'Triades'}`, harmX + harmW / 2, y + btnH / 2);
+    text(`Accords : ${this.showSevenths ? '7ème' : 'Triades'}`, harmX + harmW / 2, y + btnH / 2);
 
     // Indexation des 7 accords diatoniques
     const diatonic = this.engine.getDiatonicChords(this.showSevenths);
@@ -165,7 +180,7 @@ class DegreesGridComponent {
         noStroke();
 
         fill(DGHintInk);
-        textSize(rf(DGHintFont));
+        textSize(rf(DGHintFont * this._fontScale()));
         textAlign(CENTER, CENTER);
         text(formatMusicNotation(slotHints.at(slot)), cx + cardW / 2, cardY + cardH / 2);
       }
@@ -186,17 +201,17 @@ class DegreesGridComponent {
       noStroke();
 
       fill('#ffedd5');
-      textSize(rf(1.3));
+      textSize(rf(1.3 * this._fontScale()));
       textStyle(NORMAL);
       textAlign(CENTER, CENTER);
       text("EMPRUNT", x + w / 2, y + h * 0.12);
 
       fill(AppTextPrimary);
-      textSize(romanTextSize(roman, DGRomanFont));
+      textSize(romanTextSize(roman, DGRomanFont * this._fontScale()));
       text(roman, x + w / 2, y + h * 0.48);
 
       fill(DGChordInk);
-      textSize(rf(DGChordFont));
+      textSize(rf(DGChordFont * this._fontScale()));
       textStyle(NORMAL);
       text(formatMusicNotation(chordName), x + w / 2, y + h * 0.78);
       return;
@@ -208,13 +223,13 @@ class DegreesGridComponent {
     noStroke();
 
     fill(card.isPlaying ? AppTextPrimary : (card.isMinor ? DGRomanMinorInk : DGRomanMajorInk));
-    textSize(romanTextSize(roman, DGRomanFont));
+    textSize(romanTextSize(roman, DGRomanFont * this._fontScale()));
     textStyle(BOLD);
     textAlign(CENTER, CENTER);
     text(roman, x + w / 2, y + h * 0.36);
 
     fill(card.isPlaying ? AppTextPrimary : DGChordInk);
-    textSize(rf(DGChordFont));
+    textSize(rf(DGChordFont * this._fontScale()));
     textStyle(NORMAL);
     text(formatMusicNotation(chordName), x + w / 2, y + h * 0.70);
   }

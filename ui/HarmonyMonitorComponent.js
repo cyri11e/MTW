@@ -27,7 +27,7 @@ class HarmonyMonitorComponent {
     if (activeLabels.length > 0) {
       fill(AppTextSecondary);
       textSize(rf(HMNotesFont));
-      text(formatMusicNotation(`Notes (${activeLabels.length}) : ${activeLabels.join(' , ')}`), x + padX, y + h * 0.29);
+      text(formatMusicNotation(`${activeLabels.join(' , ')}`), x + padX, y + h * 0.29);
     }
 
     // Ligne 2 & 3 : Accord / Intervalle & Fonction harmonique

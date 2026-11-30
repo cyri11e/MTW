@@ -39,6 +39,7 @@ class ProgressionComponent {
     }
 
     const entry = { chord, analysis: { ...analysis }, midiNotes };
+    if (typeof this.getFretboardState === 'function') entry.fretboard = this.getFretboardState();
 
     if (targetIndex !== null && targetIndex >= 0 && targetIndex < this.steps.length) {
       this.steps[targetIndex] = entry;
@@ -153,6 +154,7 @@ class ProgressionComponent {
 
     const step = this.steps.at(this.currentStepIndex);
     this.engine.clearNotes();
+    if (step.fretboard && typeof this.applyFretboardState === 'function') this.applyFretboardState(step.fretboard);
     for (let midi of step.midiNotes) {
       this.engine.noteOn(midi);
     }
@@ -215,6 +217,7 @@ class ProgressionComponent {
 
           const step = this.steps.at(slot.index);
           this.engine.clearNotes();
+          if (step.fretboard && typeof this.applyFretboardState === 'function') this.applyFretboardState(step.fretboard);
           for (let midi of step.midiNotes) this.engine.noteOn(midi);
 
           this.draggedPayload = {

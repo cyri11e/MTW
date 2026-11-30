@@ -22,10 +22,127 @@ class PianoComponent {
     this.onSustainPedal = null;
     this.sustainPedals = new WeakMap();
 
+    this.mode = 'piano';
+    this.guitarOpenMidi = [64, 59, 55, 50, 45, 40]; // E4 B3 G3 D3 A2 E2 (haut → bas)
+    this.guitarFrets = 24;
+    this.guitarZoneSize = 13;
+    this.guitarZoneStart = 0;
+    this.guitarActiveLo = 0;
+    this.guitarActiveHi = 24;
+    this._pendingFret = null;
+    this._draggingZone = false;
+    this._lastActiveSig = '';
+
     this.whiteKeys = [];
     this.blackKeys = [];
     this._buildKeys();
     this._initWebMIDI();
+  }
+
+  _guitarGeom() {
+    const sliderH = ry(3.2);
+    const stripH = ry(3);
+    const gap = ry(0.8);
+    const nh = this.height - sliderH - stripH - gap;
+    return {
+      nx: this.x, ny: this.y, nw: this.width, nh,
+      cellW: this.width / this.guitarZoneSize,
+      rowH: nh / this.guitarOpenMidi.length,
+      fy: this.y + nh, fh: stripH,
+      sx: this.x, sy: this.y + nh + stripH + gap, sw: this.width, sh: sliderH,
+      trackCellW: this.width / (this.guitarFrets + 1)
+    };
+  }
+
+  _isFretActive(fret) {
+    return fret >= this.guitarActiveLo && fret <= this.guitarActiveHi;
+  }
+
+  _fretMarkerDots(fret) {
+    if (fret === 12 || fret === 24) return 2;
+    return [3, 5, 7, 9, 15, 17, 19, 21].includes(fret) ? 1 : 0;
+  }
+
+  // Clic sur un numéro de frette : 1er clic = début, 2e clic = fin de la zone active
+  _handleFretStripClick(mx) {
+    const g = this._guitarGeom();
+    const fret = this.guitarZoneStart + Math.floor((mx - g.nx) / g.cellW);
+    if (this._pendingFret === null) {
+      this._pendingFret = fret;
+    } else if (this._pendingFret === fret) {
+      this.guitarActiveLo = 0;
+      this.guitarActiveHi = this.guitarFrets;
+      this._pendingFret = null;
+    } else {
+      this.guitarActiveLo = Math.min(this._pendingFret, fret);
+      this.guitarActiveHi = Math.max(this._pendingFret, fret);
+      this._pendingFret = null;
+    }
+  }
+
+  getFretboardState() {
+    return {
+      mode: this.mode,
+      zoneStart: this.guitarZoneStart,
+      lo: this.guitarActiveLo,
+      hi: this.guitarActiveHi
+    };
+  }
+
+  applyFretboardState(state) {
+    if (!state) return;
+    this.mode = state.mode;
+    this.guitarZoneStart = state.zoneStart;
+    this.guitarActiveLo = state.lo;
+    this.guitarActiveHi = state.hi;
+    this._pendingFret = null;
+    this._lastActiveSig = '';
+  }
+
+  _maxZoneStart() {
+    return this.guitarFrets + 1 - this.guitarZoneSize;
+  }
+
+  _setZoneFromX(mx) {
+    const g = this._guitarGeom();
+    const start = Math.round((mx - g.sx) / g.trackCellW - this.guitarZoneSize / 2);
+    this.guitarZoneStart = Math.max(0, Math.min(this._maxZoneStart(), start));
+  }
+
+  _guitarCellAt(mx, my) {
+    const g = this._guitarGeom();
+    if (mx < g.nx || mx >= g.nx + g.nw || my < g.ny || my >= g.ny + g.nh) return null;
+    const col = Math.floor((mx - g.nx) / g.cellW);
+    const row = Math.floor((my - g.ny) / g.rowH);
+    const fret = this.guitarZoneStart + col;
+    if (!this._isFretActive(fret)) return null;
+    return { midi: this.guitarOpenMidi[row] + fret, row, fret };
+  }
+
+  // Recentre la zone quand les notes jouées (MIDI/clavier) sortent de la fenêtre visible
+  _autoFollowNotes() {
+    const active = Array.from(this.engine.activeNotes.keys()).sort((a, b) => a - b);
+    const sig = active.join(',');
+    if (sig === this._lastActiveSig) return;
+    this._lastActiveSig = sig;
+    if (active.length === 0) return;
+
+    const lo = this.guitarZoneStart;
+    const hi = lo + this.guitarZoneSize - 1;
+    const frets = [];
+    for (const midi of active) {
+      for (const open of this.guitarOpenMidi) {
+        const f = midi - open;
+        if (f >= 0 && f <= this.guitarFrets) frets.push(f);
+      }
+    }
+    if (frets.length === 0) return;
+    const visible = active.every(midi =>
+      this.guitarOpenMidi.some(open => midi - open >= lo && midi - open <= hi));
+    if (visible) return;
+
+    const target = Math.min(...frets);
+    this.guitarZoneStart = Math.max(0, Math.min(this._maxZoneStart(), target - 1));
   }
 
   _buildKeys() {
@@ -136,10 +253,34 @@ class PianoComponent {
       return true;
     }
 
-    // Mini-sélecteur nombre d'octaves (- Oct +)
     const octW = rx(PNOctBoxW);
     const octX = clearX - octW - rx(0.6);
-    if (mx >= octX && mx <= octX + octW && my >= btnY && my <= btnY + btnH) {
+    const swW = rx(PNOctBoxW);
+    const swX = octX - swW - rx(0.6);
+    if (mx >= swX && mx <= swX + swW && my >= btnY && my <= btnY + btnH) {
+      this.mode = this.mode === 'piano' ? 'guitar' : 'piano';
+      this._lastActiveSig = '';
+      if (typeof redraw === 'function') redraw();
+      return true;
+    }
+
+    if (this.mode === 'guitar') {
+      const g = this._guitarGeom();
+      if (mx >= g.nx && mx < g.nx + g.nw && my >= g.fy && my < g.fy + g.fh) {
+        this._handleFretStripClick(mx);
+        if (typeof redraw === 'function') redraw();
+        return true;
+      }
+      if (mx >= g.sx && mx <= g.sx + g.sw && my >= g.sy && my <= g.sy + g.sh) {
+        this._draggingZone = true;
+        this._setZoneFromX(mx);
+        if (typeof redraw === 'function') redraw();
+        return true;
+      }
+    }
+
+    // Mini-sélecteur nombre d'octaves (- Oct +)
+    if (this.mode === 'piano' && mx >= octX && mx <= octX + octW && my >= btnY && my <= btnY + btnH) {
       if (mx < octX + octW / 2) {
         this.octaves = Math.max(PNMinOctaves, this.octaves - 1);
       } else {
@@ -183,6 +324,11 @@ class PianoComponent {
   }
 
   handleMouseDragged(mx, my) {
+    if (this._draggingZone) {
+      this._setZoneFromX(mx);
+      if (typeof redraw === 'function') redraw();
+      return;
+    }
     if (this.holdMode) return;
     const hitKey = this._getKeyAt(mx, my);
     if (hitKey && hitKey.midi !== this._lastDraggedMidi) {
@@ -195,6 +341,10 @@ class PianoComponent {
   }
 
   handleMouseReleased() {
+    if (this._draggingZone) {
+      this._draggingZone = false;
+      return;
+    }
     if (!this.holdMode && this._lastDraggedMidi !== undefined) {
       this.velocities.clear();
       this.engine.clearNotes();
@@ -203,6 +353,7 @@ class PianoComponent {
   }
 
   _getKeyAt(mx, my) {
+    if (this.mode === 'guitar') return this._guitarCellAt(mx, my);
     for (let k of this.blackKeys) {
       if (mx >= k.x && mx <= k.x + k.w && my >= k.y && my <= k.y + k.h) return k;
     }
@@ -244,6 +395,141 @@ class PianoComponent {
     };
     return (k in map) ? (this.baseKeyboardOctave + 1) * 12 + map[k] : null;
   }
+  _drawGuitar(radius, scalePCs, rootPC) {
+    this._autoFollowNotes();
+    const g = this._guitarGeom();
+    const n = this.guitarOpenMidi.length;
+
+    fill(GTWoodBg);
+    stroke('#000000');
+    strokeWeight(1);
+    rect(g.nx, g.ny, g.nw, g.nh);
+
+    // Frettes (la frette 0 = corde à vide, séparée par le sabot)
+    for (let c = 1; c < this.guitarZoneSize; c++) {
+      const isNut = this.guitarZoneStart === 0 && c === 1;
+      stroke(isNut ? '#000000' : '#6b7280');
+      strokeWeight(isNut ? 7 : 3);
+      line(g.nx + c * g.cellW, g.ny, g.nx + c * g.cellW, g.ny + g.nh);
+    }
+
+    // Cordes
+    stroke('#000000');
+    for (let r = 0; r < n; r++) {
+      strokeWeight(1 + r * 0.35);
+      const yy = g.ny + (r + 0.5) * g.rowH;
+      line(g.nx, yy, g.nx + g.nw, yy);
+    }
+
+    const dia = Math.min(g.rowH * 0.86, g.cellW * 0.72);
+    for (let r = 0; r < n; r++) {
+      for (let c = 0; c < this.guitarZoneSize; c++) {
+        const fret = this.guitarZoneStart + c;
+        const midi = this.guitarOpenMidi[r] + fret;
+        const cx = g.nx + (c + 0.5) * g.cellW;
+        const cy = g.ny + (r + 0.5) * g.rowH;
+        const active = this._isFretActive(fret);
+        const pressed = active && this.engine.activeNotes.has(midi);
+        const pc = midi % 12;
+        const inScale = scalePCs.has(pc);
+        const isRoot = pc === rootPC;
+        const label = formatMusicNotation(this.engine.spellNote(midi));
+
+        if (pressed) {
+          noStroke();
+          fill(AppAccentBlue);
+          circle(cx, cy, dia);
+          fill('#ffffff');
+          textStyle(BOLD);
+        } else if (inScale) {
+          fill(GTWoodBg);
+          stroke(isRoot ? PNRootDotInk : PNScaleDotInk);
+          strokeWeight(2.5);
+          circle(cx, cy, dia);
+          noStroke();
+          fill('#111827');
+          textStyle(BOLD);
+        } else if (fret === 0) {
+          fill(GTWoodBg);
+          stroke('#000000');
+          strokeWeight(1);
+          circle(cx, cy, dia);
+          noStroke();
+          fill('#6b5b3a');
+          textStyle(NORMAL);
+        } else {
+          noStroke();
+          fill('#6b5b3a');
+          textStyle(NORMAL);
+        }
+        textSize(rf(1.5));
+        textAlign(CENTER, CENTER);
+        text(label, cx, cy);
+      }
+    }
+
+    // Frettes désactivées : assombries
+    noStroke();
+    fill(0, 0, 0, 70);
+    for (let c = 0; c < this.guitarZoneSize; c++) {
+      if (!this._isFretActive(this.guitarZoneStart + c)) rect(g.nx + c * g.cellW, g.ny, g.cellW, g.nh);
+    }
+
+    // Bandeau des numéros de frettes (cliquables) : pastilles repères à la place des numéros
+    fill('#ffffff');
+    stroke('#000000');
+    strokeWeight(1);
+    rect(g.nx, g.fy, g.nw, g.fh, 0, 0, radius, radius);
+    for (let c = 0; c < this.guitarZoneSize; c++) {
+      const fret = this.guitarZoneStart + c;
+      const cx = g.nx + (c + 0.5) * g.cellW;
+      const cy = g.fy + g.fh / 2;
+      noStroke();
+      if (this._pendingFret === fret) {
+        fill('#bfdbfe');
+        rect(g.nx + c * g.cellW, g.fy, g.cellW, g.fh);
+      }
+      fill(this._isFretActive(fret) ? '#000000' : '#9ca3af');
+      const dots = this._fretMarkerDots(fret);
+      const dd = Math.min(g.fh * 0.4, g.cellW * 0.3);
+      if (dots === 1) {
+        circle(cx, cy, dd);
+      } else if (dots === 2) {
+        circle(cx - dd * 0.8, cy, dd);
+        circle(cx + dd * 0.8, cy, dd);
+      } else {
+        textSize(rf(1.4));
+        textStyle(NORMAL);
+        textAlign(CENTER, CENTER);
+        text(fret, cx, cy);
+      }
+    }
+
+    // Ascenseur horizontal : piste de 25 cases + rectangle de zone
+    fill('#ffffff');
+    stroke('#000000');
+    strokeWeight(1);
+    rect(g.sx, g.sy, g.sw, g.sh, radius * 0.5);
+    noStroke();
+    for (let f = 0; f <= this.guitarFrets; f++) {
+      const cx = g.sx + (f + 0.5) * g.trackCellW;
+      const cy = g.sy + g.sh / 2;
+      const dots = this._fretMarkerDots(f);
+      const dd = g.sh * 0.22;
+      fill(0, 0, 0, this._isFretActive(f) ? 130 : 50);
+      if (dots === 1) circle(cx, cy, dd);
+      else if (dots === 2) { circle(cx - dd * 0.8, cy, dd); circle(cx + dd * 0.8, cy, dd); }
+      if (!this._isFretActive(f)) {
+        fill(0, 0, 0, 45);
+        rect(g.sx + f * g.trackCellW, g.sy, g.trackCellW, g.sh);
+      }
+    }
+    fill(0, 0, 0, 25);
+    stroke('#000000');
+    strokeWeight(2);
+    rect(g.sx + this.guitarZoneStart * g.trackCellW, g.sy, this.guitarZoneSize * g.trackCellW, g.sh, radius * 0.5);
+  }
+
   draw() {
     push();
 
@@ -253,12 +539,12 @@ class PianoComponent {
     const btnY = this.y - btnH - ry(0.8);
     const radius = ry(0.7);
 
-    // 1. Barre d'état supérieure (Statut MIDI + Octaves + Bouton Hold)
+    // 1. Statut MIDI / clavier PC sous l'instrument
     fill(AppTextMuted);
     textSize(rf(1.55));
     textStyle(NORMAL);
     textAlign(LEFT, CENTER);
-    text(`${this.midiStatus}  |  Clavier PC : Q-M / Z-P (Octave ${this.baseKeyboardOctave}, W/X : +/-)`, this.x, btnY + btnH / 2);
+    text(`${this.midiStatus}  |  Clavier PC : Q-M / Z-P (Octave ${this.baseKeyboardOctave}, W/X : +/-)`, this.x, this.y + this.height + ry(1.4));
 
     fill(this.holdMode ? AppAccentOrange : DGTileMinorBg);
     stroke(this.holdMode ? '#fdba74' : DGTileBorder);
@@ -282,6 +568,20 @@ class PianoComponent {
         // Mini-sélecteur nombre d'octaves (- 4 Oct +)
     const octW = rx(PNOctBoxW);
     const octX = clearX - octW - rx(0.6);
+    const swW = octW;
+    const swX = octX - swW - rx(0.6);
+    fill(DGTileMinorBg);
+    stroke(DGTileBorder);
+    strokeWeight(1);
+    rect(swX, btnY, swW, btnH, radius);
+    noStroke();
+    fill(AppTextPrimary);
+    textSize(rf(1.5));
+    textStyle(BOLD);
+    textAlign(CENTER, CENTER);
+    text(this.mode === 'piano' ? 'Piano ⇄' : 'Guitare ⇄', swX + swW / 2, btnY + btnH / 2);
+
+    if (this.mode === 'piano') {
     fill(DGTileMinorBg);
     stroke(DGTileBorder);
     strokeWeight(1);
@@ -296,9 +596,16 @@ class PianoComponent {
     fill(AppAccentCyan);
     textSize(rf(1.5));
     text(`${this.octaves} Oct`, octX + octW / 2, btnY + btnH / 2);
+    }
 
     const scalePCs = new Set(this.engine.currentScale.notes.map(n => n.pc));
     const rootPC = this.engine.currentScale.root.pc;
+
+    if (this.mode === 'guitar') {
+      this._drawGuitar(radius, scalePCs, rootPC);
+      pop();
+      return;
+    }
 
     // 2. Touches Blanches
     for (let k of this.whiteKeys) {

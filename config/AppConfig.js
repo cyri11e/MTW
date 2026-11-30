@@ -51,8 +51,8 @@ const DGOrderDefault     = 'fifths';      // 'fifths' | 'chromatic'
 const DGSeventhsDefault  = false;         // false = triades, true = accords de 7e
 
 const DGHeaderH          = 3.6;           // Hauteur barre titre/boutons
-const DGOrderBtnW        = 15.0;          // Largeur bouton Quintes / Chromatique
-const DGHarmonyBtnW      = 13.5;          // Largeur bouton Triades / Accords 7e
+const DGOrderBtnW        = 11.5;          // Largeur bouton Quintes / Chromatique
+const DGHarmonyBtnW      = 12.5;          // Largeur bouton Triades / Accords 7e
 const DGBtnFont          = 2;          // Police boutons grille
 
 const DGTileGap          = 0.55;          // Espacement entre les 12 tuiles
@@ -103,8 +103,10 @@ const MWRelativeArcInk   = '#fbbf24';     // Couleur arc relatif majeur/mineur
 const MWLockActiveInk    = '#fbbf24';     // Couleur cadenas verrouillé
 const MWLockIdleInk      = '#64748b';     // Couleur cadenas ouvert
 const MWFamilyBtnH       = 3.6;           // Hauteur boutons familles sous la roue
-const MWFamilyBtnGap     = 0.35;          // Espacement boutons familles
+const MWFamilyBtnGap     = 0.35;          // (inutilisé) espacement boutons familles
 const MWFamilyFont       = 1.45;          // Police boutons familles
+const MWFocusRadius      = 26;            // Rayon de la roue agrandie (% height)
+const MWFocusMaxRadiusW  = 14.6;          // Rayon max de la roue agrandie (% width)
 // ============================================================================
 // PG — SÉQUENCEUR DE PROGRESSION (Milieu droite - Haut)
 // ============================================================================
@@ -153,8 +155,8 @@ const HMH                = 18.0;          // Hauteur totale (% height)
 
 const HMPanelRadius      = 1.2;           // Arrondi panneau
 const HMNotesFont        = 1.85;          // Police liste notes jouées
-const HMChordFont        = 2.3;           // Police accord/intervalle
-const HMFunctionFont     = 1.85;          // Police fonction harmonique
+const HMChordFont        = 5.0;           // Police accord/intervalle
+const HMFunctionFont     = 3;          // Police fonction harmonique
 
 const HMDiatonicInk      = '#4ade80';     // Couleur accord diatonique
 const HMBorrowInk        = '#fb923c';     // Couleur accord emprunt
@@ -183,6 +185,7 @@ const PNBlackOutBg       = '#0f172a';     // Touche noire hors gamme
 const PNBlackPressedBg   = '#2563eb';     // Touche noire enfoncée
 
 const PNRootDotInk       = '#ef4444';     // Point tonique
+const GTWoodBg           = '#e6c98e';     // Manche guitare (érable)
 const PNScaleDotInk      = '#0284c7';     // Point gamme
 const PNWhiteLabelFont   = 1.85;          // Police étiquette blanche
 const PNBlackLabelFont   = 1.45;          // Police étiquette noire
