@@ -140,6 +140,10 @@ const PGPlayBtnW         = 7.4;           // Largeur bouton Play
 const PGBpmBoxW          = 9.8;           // Largeur bloc BPM
 const PGCaptureBtnW      = 12.8;          // Largeur bouton Capture
 const PGClearBtnW        = 5.8;           // Largeur bouton Vider
+const PGIconBtnW         = 2.8;           // Largeur boutons Charger / Enregistrer
+const PGIconInk          = '#e2e8f0';     // Couleur des icônes Charger / Enregistrer
+const PGTitleFont        = 3;             // Police du titre de la séquence
+const PGTitleInk         = '#e2e8f0';     // Couleur du titre de la séquence
 const PGHeaderFont       = 1.6;           // Police contrôles
 
 const PGSlotGap          = 0.55;          // Espacement entre tuiles

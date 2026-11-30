@@ -18,7 +18,7 @@ class ProgressionComponent {
     this._timerId = null;
 
     this.draggedPayload = null;
-    this.statusHint = "Glissez un degré ci-dessus ou appuyez sur Espace / Sustain";
+    this.title = ''; = "Glissez un degré ci-dessus ou appuyez sur Espace / Sustain";
   }
 
   captureCurrentChord(targetIndex = null) {
@@ -95,6 +95,7 @@ class ProgressionComponent {
   clear() {
     this.stop();
     this.steps = [];
+    this.title = '';
     this.statusHint = "Glissez un degré ci-dessus ou appuyez sur Espace / Sustain";
     if (typeof redraw === 'function') redraw();
   }
@@ -203,6 +204,16 @@ class ProgressionComponent {
       return true;
     }
 
+    // 3b. Boutons Enregistrer / Charger
+    const icons = this._iconButtonRects();
+    for (const [key, r] of [['save', icons.save], ['load', icons.load]]) {
+      if (!isRightClick && mx >= r.x && mx <= r.x + r.w && my >= hy - 2 && my <= hy + headerH + 2) {
+        if (key === 'save') this.saveSequence();
+        else this.loadSequence();
+        return true;
+      }
+    }
+
     // 4. Bouton "Vider"
     const clrX = this.x + this.width - clrW;
     if (!isRightClick && mx >= clrX && mx <= clrX + clrW && my >= hy - 2 && my <= hy + headerH + 2) {
@@ -264,6 +275,149 @@ class ProgressionComponent {
     if (typeof redraw === 'function') redraw();
     return false;
   }
+  // --- Sauvegarde / chargement JSON ---
+  _serializeChord(chord) {
+    return {
+      root: chord.root.getName({ latin: false, forcedNote: chord.rootLetter, includeOctave: false }),
+      degrees: chord.degrees,
+      inversion: chord.inversion || 0
+    };
+  }
+
+  _deserializeChord(data) {
+    const intervals = data.degrees.map(d => Interval.fromDegree(d));
+    return new Chord(data.root, intervals, { inversion: data.inversion || 0 });
+  }
+
+  saveSequence() {
+    const input = window.prompt('Titre de la séquence :', this.title || '');
+    if (input === null) return;
+    const title = input.trim();
+    if (!title) {
+      window.alert("Titre obligatoire pour enregistrer la séquence");
+      return;
+    }
+
+    const sc = this.engine.currentScale;
+    const data = {
+      version: 1,
+      title,
+      bpm: this.bpm,
+      scale: {
+        root: sc.root.getName({ latin: false, forcedNote: sc.rootLetter, includeOctave: false }),
+        type: sc.type,
+        mode: sc.mode
+      },
+      steps: this.steps.map(step => step && {
+        chord: this._serializeChord(step.chord),
+        midiNotes: step.midiNotes,
+        fretboard: step.fretboard || null
+      })
+    };
+
+    this.title = title;
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${title.replace(/[\\/:*?"<>|]+/g, '_')}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+
+    if (typeof redraw === 'function') redraw();
+  }
+
+  loadSequence() {
+    const picker = document.createElement('input');
+    picker.type = 'file';
+    picker.accept = 'application/json,.json';
+    picker.onchange = () => {
+      const file = picker.files && picker.files[0];
+      if (!file) return;
+      file.text().then(text => this._applySequence(JSON.parse(text))).catch(err => {
+        window.alert(`Fichier invalide : ${err.message}`);
+      });
+    };
+    picker.click();
+  }
+
+  _applySequence(data) {
+    if (!data || !Array.isArray(data.steps)) throw new Error("pas de séquence");
+
+    this.stop();
+    if (data.scale && data.scale.type && data.scale.type !== 'custom') {
+      this.engine.setScale(data.scale.root, data.scale.type, data.scale.mode || 1);
+    }
+
+    this.steps = data.steps.slice(0, this.maxSlots).map(s => {
+      if (!s) return null;
+      const chord = this._deserializeChord(s.chord);
+      const entry = {
+        chord,
+        analysis: this.engine.currentScale.analyzeChord(chord),
+        midiNotes: s.midiNotes && s.midiNotes.length ? s.midiNotes : this._buildDefaultVoicing(chord)
+      };
+      if (s.fretboard) entry.fretboard = s.fretboard;
+      return entry;
+    });
+    this._trimTrailingGaps();
+
+    if (data.bpm) this.setBpm(data.bpm);
+    this.title = data.title || '';
+    this.statusHint = "Clic gauche : écouter  •  Clic droit : supprimer";
+    if (typeof redraw === 'function') redraw();
+  }
+
+  _iconButtonRects() {
+    const hy = this.y;
+    const headerH = ry(PGHeaderH);
+    const gap = rx(PGSlotGap);
+    const iconW = rx(PGIconBtnW);
+    const capX = this.x + rx(PGPlayBtnW) + gap + rx(PGBpmBoxW) + gap;
+    const saveX = capX + rx(PGCaptureBtnW) + gap;
+    const loadX = saveX + iconW + gap;
+    return {
+      save: { x: saveX, y: hy, w: iconW, h: headerH },
+      load: { x: loadX, y: hy, w: iconW, h: headerH },
+      end: loadX + iconW
+    };
+  }
+
+  // Icônes classiques : disquette (enregistrer) et dossier (charger)
+  _drawIconButton(r, kind, radius) {
+    fill(DGTileMinorBg);
+    stroke(DGTileBorder);
+    strokeWeight(1);
+    rect(r.x, r.y, r.w, r.h, radius);
+
+    const s = Math.min(r.w, r.h) * 0.5;
+    const cx = r.x + r.w / 2;
+    const cy = r.y + r.h / 2;
+    const x0 = cx - s / 2;
+    const y0 = cy - s / 2;
+    stroke(PGIconInk);
+    strokeWeight(1.5);
+    noFill();
+
+    if (kind === 'save') {
+      rect(x0, y0, s, s, s * 0.1);
+      rect(x0 + s * 0.2, y0, s * 0.5, s * 0.3);
+      rect(x0 + s * 0.2, y0 + s * 0.55, s * 0.6, s * 0.45);
+    } else {
+      beginShape();
+      vertex(x0, y0 + s * 0.15);
+      vertex(x0 + s * 0.4, y0 + s * 0.15);
+      vertex(x0 + s * 0.5, y0 + s * 0.3);
+      vertex(x0 + s, y0 + s * 0.3);
+      vertex(x0 + s, y0 + s * 0.9);
+      vertex(x0, y0 + s * 0.9);
+      endShape(CLOSE);
+    }
+    noStroke();
+  }
+
   // Balle karaoké rebondissante sur les plots d'une mesure
   _drawKaraokeBall(sx, slotY, slotW, slotH) {
     noStroke();
@@ -355,11 +509,23 @@ class ProgressionComponent {
     textStyle(BOLD);
     text("+ Capturer [Espace]", capX + capW / 2, hy + headerH / 2);
 
-    fill(AppTextMuted);
-    textSize(rf(PGHeaderFont * 0.95));
-    textStyle(NORMAL);
+    // 3b. Boutons Enregistrer / Charger
+    const icons = this._iconButtonRects();
+    this._drawIconButton(icons.save, 'save', radius);
+    this._drawIconButton(icons.load, 'load', radius);
+
     textAlign(LEFT, CENTER);
-    text(this.statusHint, capX + capW + gap * 1.5, hy + headerH / 2);
+    if (this.title) {
+      fill(PGTitleInk);
+      textSize(rf(PGTitleFont));
+      textStyle(BOLD);
+      text(this.title, icons.end + gap * 1.5, hy + headerH / 2);
+    } else {
+      fill(AppTextMuted);
+      textSize(rf(PGHeaderFont * 0.95));
+      textStyle(NORMAL);
+      text(this.statusHint, icons.end + gap * 1.5, hy + headerH / 2);
+    }
 
     // 4. Bouton Vider
     const clrX = this.x + this.width - clrW;
@@ -468,7 +634,7 @@ class ProgressionComponent {
     if (!this.engine.currentChord && !this.engine.currentInterval) {
       noStroke();
       fill(AppTextMuted);
-      textSize(rf(HMFunctionFont));
+      textSize(rf(HMFunctionFont/2));
       textStyle(ITALIC);
       textAlign(LEFT, BASELINE);
       text("Glissez un degré dans la timeline ou appuyez sur Espace / Sustain après avoir joué un accord...", this.x, slotY + slotH + ry(2.6));
