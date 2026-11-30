@@ -41,14 +41,7 @@ class ProgressionComponent {
     const entry = { chord, analysis: { ...analysis }, midiNotes };
     if (typeof this.getFretboardState === 'function') entry.fretboard = this.getFretboardState();
 
-    if (targetIndex !== null && targetIndex >= 0 && targetIndex < this.steps.length) {
-      this.steps[targetIndex] = entry;
-    } else if (this.steps.length < this.maxSlots) {
-      this.steps.push(entry);
-    } else {
-      this.steps[this.maxSlots - 1] = entry;
-    }
-
+    this._placeEntry(entry, targetIndex);
     this.statusHint = "Clic gauche : écouter  •  Clic droit : supprimer";
     if (typeof redraw === 'function') redraw();
     return true;
@@ -58,16 +51,25 @@ class ProgressionComponent {
     const analysis = this.engine.currentScale.analyzeChord(chord);
     const entry = { chord, analysis, midiNotes: this._buildDefaultVoicing(chord) };
 
-    if (targetIndex !== null && targetIndex >= 0 && targetIndex < this.steps.length) {
-      this.steps[targetIndex] = entry;
-    } else if (this.steps.length < this.maxSlots) {
-      this.steps.push(entry);
-    } else {
-      this.steps[this.maxSlots - 1] = entry;
-    }
+    this._placeEntry(entry, targetIndex);
 
     this.statusHint = "Clic gauche : écouter  •  Clic droit : supprimer";
     if (typeof redraw === 'function') redraw();
+  }
+
+  // Place l'accord dans l'emplacement voulu (même vide, avec des silences avant) ; sans cible : premier trou ou fin
+  _placeEntry(entry, targetIndex = null) {
+    let idx = targetIndex;
+    if (idx === null || idx < 0 || idx >= this.maxSlots) {
+      const hole = this.steps.findIndex(s => !s);
+      idx = hole >= 0 ? hole : Math.min(this.steps.length, this.maxSlots - 1);
+    }
+    while (this.steps.length < idx) this.steps.push(null);
+    this.steps[idx] = entry;
+  }
+
+  _trimTrailingGaps() {
+    while (this.steps.length > 0 && !this.steps[this.steps.length - 1]) this.steps.pop();
   }
 
   _buildDefaultVoicing(chord) {
@@ -83,7 +85,8 @@ class ProgressionComponent {
 
   removeStep(index) {
     if (index >= 0 && index < this.steps.length) {
-      this.steps.splice(index, 1);
+      this.steps[index] = null;
+      this._trimTrailingGaps();
       if (this.steps.length === 0) this.stop();
       if (typeof redraw === 'function') redraw();
     }
@@ -154,6 +157,7 @@ class ProgressionComponent {
 
     const step = this.steps.at(this.currentStepIndex);
     this.engine.clearNotes();
+    if (!step) return;
     if (step.fretboard && typeof this.applyFretboardState === 'function') this.applyFretboardState(step.fretboard);
     for (let midi of step.midiNotes) {
       this.engine.noteOn(midi);
@@ -209,7 +213,7 @@ class ProgressionComponent {
     // 5. Interaction sur les tuiles de la timeline
     for (let slot of this.slotRects) {
       if (mx >= slot.x && mx <= slot.x + slot.w && my >= slot.y && my <= slot.y + slot.h) {
-        if (slot.index < this.steps.length) {
+        if (slot.index < this.steps.length && this.steps[slot.index]) {
           if (isRightClick) {
             this.removeStep(slot.index);
             return true;
@@ -240,11 +244,15 @@ class ProgressionComponent {
     for (let slot of this.slotRects) {
       if (mx >= slot.x && mx <= slot.x + slot.w && my >= slot.y && my <= slot.y + slot.h) {
         if (this.draggedPayload.source === 'grid') {
-          this.addChordObject(this.draggedPayload.chord, slot.index < this.steps.length ? slot.index : null);
+          this.addChordObject(this.draggedPayload.chord, slot.index);
         } else if (this.draggedPayload.source === 'progression' && slot.index !== this.draggedPayload.fromIndex) {
-          const moved = this.steps.splice(this.draggedPayload.fromIndex, 1).at(0);
-          const insertAt = Math.min(slot.index, this.steps.length);
-          this.steps.splice(insertAt, 0, moved);
+          const from = this.draggedPayload.fromIndex;
+          const moved = this.steps[from];
+          const target = this.steps[slot.index] || null;
+          this.steps[from] = target;
+          while (this.steps.length <= slot.index) this.steps.push(null);
+          this.steps[slot.index] = moved;
+          this._trimTrailingGaps();
         }
         this.draggedPayload = null;
         if (typeof redraw === 'function') redraw();
@@ -256,6 +264,47 @@ class ProgressionComponent {
     if (typeof redraw === 'function') redraw();
     return false;
   }
+  // Balle karaoké rebondissante sur les plots d'une mesure
+  _drawKaraokeBall(sx, slotY, slotW, slotH) {
+    noStroke();
+    const measureDurationMs = (60 / this.bpm) * 1000 * this.beatsPerChord;
+    const elapsed = Math.max(0, millis() - (this.measureStartTime || millis()));
+    const measurePhase = Math.min(0.999, (elapsed % measureDurationMs) / measureDurationMs);
+    const exactBeat = measurePhase * this.beatsPerChord;
+    const currentBeatIdx = Math.floor(exactBeat);
+    const beatFraction = exactBeat - currentBeatIdx;
+
+    const padX = slotW * 0.14;
+    const plotAreaW = slotW - padX * 2;
+    const plotStep = plotAreaW / (this.beatsPerChord - 1);
+    const groundY = slotY + slotH - ry(0.9);
+
+    for (let b = 0; b < this.beatsPerChord; b++) {
+      const px = sx + padX + b * plotStep;
+      const isActiveBeat = b === currentBeatIdx;
+      fill(isActiveBeat ? PGPlotActiveInk : color(255, 80));
+      circle(px, groundY, isActiveBeat ? rf(0.9) : rf(0.55));
+    }
+
+    const startPlotX = sx + padX + currentBeatIdx * plotStep;
+    const endPlotX = currentBeatIdx < this.beatsPerChord - 1
+      ? sx + padX + (currentBeatIdx + 1) * plotStep
+      : startPlotX;
+    const ballX = lerp(startPlotX, endPlotX, beatFraction);
+
+    const bounceHeight = Math.abs(Math.sin(beatFraction * PI)) * ry(PGBallBounceH);
+    const ballY = groundY - rf(0.6) - bounceHeight;
+    const ballDiam = rf(PGBallRadius);
+
+    const haloCol = color(PGBallInk);
+    haloCol.setAlpha(90);
+    fill(haloCol);
+    circle(ballX, ballY, ballDiam * 1.7);
+
+    fill(PGBallInk);
+    circle(ballX, ballY, ballDiam);
+  }
+
   draw() {
     push();
 
@@ -377,57 +426,21 @@ class ProgressionComponent {
         textStyle(NORMAL);
         text(formatMusicNotation(chordName), sx + slotW / 2, slotY + slotH * 0.66 + yOffset);
 
-        // --- Balle Karaoké rebondissante sur 4 plots ---
-        if (isCurrentlyPlaying) {
-          const measureDurationMs = (60 / this.bpm) * 1000 * this.beatsPerChord;
-          const elapsed = Math.max(0, millis() - (this.measureStartTime || millis()));
-          const measurePhase = Math.min(0.999, (elapsed % measureDurationMs) / measureDurationMs);
-          const exactBeat = measurePhase * this.beatsPerChord;
-          const currentBeatIdx = Math.floor(exactBeat);
-          const beatFraction = exactBeat - currentBeatIdx;
-
-          const padX = slotW * 0.14;
-          const plotAreaW = slotW - padX * 2;
-          const plotStep = plotAreaW / (this.beatsPerChord - 1);
-          const groundY = slotY + slotH - ry(0.9);
-
-          for (let b = 0; b < this.beatsPerChord; b++) {
-            const px = sx + padX + b * plotStep;
-            const isActiveBeat = b === currentBeatIdx;
-            fill(isActiveBeat ? PGPlotActiveInk : color(255, 80));
-            circle(px, groundY, isActiveBeat ? rf(0.9) : rf(0.55));
-          }
-
-          const startPlotX = sx + padX + currentBeatIdx * plotStep;
-          const endPlotX = currentBeatIdx < this.beatsPerChord - 1
-            ? sx + padX + (currentBeatIdx + 1) * plotStep
-            : startPlotX;
-          const ballX = lerp(startPlotX, endPlotX, beatFraction);
-
-          const bounceHeight = Math.abs(Math.sin(beatFraction * PI)) * ry(PGBallBounceH);
-          const ballY = groundY - rf(0.6) - bounceHeight;
-          const ballDiam = rf(PGBallRadius);
-
-          const haloCol = color(PGBallInk);
-          haloCol.setAlpha(90);
-          fill(haloCol);
-          circle(ballX, ballY, ballDiam * 1.7);
-
-          fill(PGBallInk);
-          circle(ballX, ballY, ballDiam);
-        }
+        if (isCurrentlyPlaying) this._drawKaraokeBall(sx, slotY, slotW, slotH);
       } else {
         const isNextTarget = i === this.steps.length;
-        fill(isNextTarget ? '#161d29' : PGSlotEmptyBg);
-        stroke(isNextTarget ? AppAccentBlue : DGTileBorder);
-        strokeWeight(1);
+        fill(isCurrentlyPlaying ? PGSlotPlayingBg : (isNextTarget ? '#161d29' : PGSlotEmptyBg));
+        stroke(isCurrentlyPlaying ? '#86efac' : (isNextTarget ? AppAccentBlue : DGTileBorder));
+        strokeWeight(isCurrentlyPlaying ? 2 : 1);
         rect(sx, slotY, slotW, slotH, radius);
 
         noStroke();
         fill(isNextTarget ? DGTileRootBorder : AppTextMuted);
         textSize(rf(PGHeaderFont));
         textAlign(CENTER, CENTER);
-        text(isNextTarget ? '+' : `${i + 1}`, sx + slotW / 2, slotY + slotH / 2);
+        text(isNextTarget ? '+' : `${i + 1}`, sx + slotW / 2, slotY + slotH / 2 - (isCurrentlyPlaying ? ry(0.6) : 0));
+
+        if (isCurrentlyPlaying) this._drawKaraokeBall(sx, slotY, slotW, slotH);
       }
     }
 
