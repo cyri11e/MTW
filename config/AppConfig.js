@@ -171,7 +171,7 @@ const HMW                = 64.3;          // Largeur totale (% width)
 const HMH                = 18.0;          // Hauteur totale (% height)
 
 const HMPanelRadius      = 1.2;           // Arrondi panneau
-const HMNotesFont        = 1.85;          // Police liste notes jouées
+const HMNotesFont        = 2.85;          // Police liste notes jouées
 const HMChordFont        = 5.0;           // Police accord/intervalle
 const HMFunctionFont     = 3;          // Police fonction harmonique
 
@@ -227,7 +227,7 @@ const GTOutlineInk       = '#000000';     // Contours (manche, notes à vide, ba
 const GTNoteInk          = '#111827';     // Texte note de la gamme
 const GTNoteDimInk       = '#6b5b3a';     // Texte note hors gamme
 const GTPressedInk       = '#ffffff';     // Texte note jouée
-const GTDisabledAlpha    = 70;            // Opacité du voile sur frettes désactivées (0-255)
+const GTDisabledAlpha    = 150;            // Opacité du voile sur frettes désactivées (0-255)
 const GTStripBg          = '#ffffff';     // Fond bandeau des numéros
 const GTStripPendingBg   = '#bfdbfe';     // Fond de la frette de départ en attente
 const GTStripInk         = '#000000';     // Numéros / pastilles du bandeau
