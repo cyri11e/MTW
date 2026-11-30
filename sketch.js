@@ -5,6 +5,7 @@ let progression;
 let piano;
 let monitor;
 
+
 function _buildResponsiveComponents() {
   modalWheel = new ModalWheelComponent(engine, {
     x: rx(MWCenterX),
@@ -42,13 +43,41 @@ function _buildResponsiveComponents() {
   progression.applyFretboardState = (state) => piano.applyFretboardState(state);
 }
 
-function setup() {
+function _debugFonts() {
+  const checks = [['400 16px "Noto Sans"'], ['700 16px "Noto Sans"'], ['400 16px "Noto Serif"'], ['700 16px "Noto Serif"'],
+    ['16px "Noto Sans Symbols"', '♯♭♮'], ['16px "Noto Sans Symbols 2"', '♯♭♮'], ['16px "Noto Music"', '♯♭♮']];
+  checks.forEach(([f, txt]) => console.log('[fonts] check', f, txt || '', '=', document.fonts.check(f, txt)));
+  console.log('[fonts] faces chargées :', [...document.fonts].filter(f => f.status === 'loaded').map(f => `${f.family} ${f.weight}`));
+  console.log('[fonts] faces en erreur :', [...document.fonts].filter(f => f.status === 'error').map(f => f.family));
+  console.log('[fonts] AppFontFamily =', AppFontFamily);
+  console.log('[fonts] ctx.font après textFont =', drawingContext.font);
+}
+
+async function setup() {
+  if (AppDebugFonts) console.log('[fonts] avant chargement, statut :', document.fonts.status);
+  // Attendre le chargement des polices Noto avant de dessiner (rendu identique Mac / PC)
+  try {
+    const results = await Promise.all([
+      document.fonts.load('400 16px "Noto Sans"'),
+      document.fonts.load('700 16px "Noto Sans"'),
+      document.fonts.load('400 16px "Noto Serif"'),
+      document.fonts.load('700 16px "Noto Serif"'),
+      document.fonts.load('16px "Noto Sans Symbols"', '♯♭♮'),
+      document.fonts.load('16px "Noto Sans Symbols 2"', '♯♭♮'),
+      document.fonts.load('16px "Noto Music"', '♯♭♮')
+    ]);
+    if (AppDebugFonts) console.log('[fonts] load() ->', results.map(r => r.length + ' face(s)'));
+  } catch (e) {
+    console.error('[fonts] échec du chargement :', e);
+  }
+
   const w = Math.max(AppMinW, windowWidth);
   const h = Math.max(AppMinH, windowHeight);
   const cnv = createCanvas(w, h);
   cnv.elt.oncontextmenu = () => false;
   textFont(AppFontFamily);
 
+  if (AppDebugFonts) _debugFonts();
   engine = new MusicEngine();
   engine.latin = AppDefaultLatin;
 

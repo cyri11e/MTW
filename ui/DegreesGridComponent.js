@@ -208,7 +208,7 @@ class DegreesGridComponent {
 
       fill(AppTextPrimary);
       textSize(romanTextSize(roman, DGRomanFont * this._fontScale()));
-      text(roman, x + w / 2, y + h * 0.48);
+      drawRomanText(roman, x + w / 2, y + h * 0.48);
 
       fill(DGChordInk);
       textSize(rf(DGChordFont * this._fontScale()));
@@ -226,7 +226,7 @@ class DegreesGridComponent {
     textSize(romanTextSize(roman, DGRomanFont * this._fontScale()));
     textStyle(BOLD);
     textAlign(CENTER, CENTER);
-    text(roman, x + w / 2, y + h * 0.36);
+    drawRomanText(roman, x + w / 2, y + h * 0.36);
 
     fill(card.isPlaying ? AppTextPrimary : DGChordInk);
     textSize(rf(DGChordFont * this._fontScale()));

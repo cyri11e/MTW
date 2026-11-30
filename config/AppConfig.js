@@ -15,11 +15,24 @@ const formatMusicNotation = (value) => value
 
 const romanTextSize = (roman, fontPct) => rf(fontPct) * (Array.from(roman).length > 4 ? 0.75 : 1);
 
+// Dessine un chiffre romain avec sa propre police, directement sur le contexte 2D (couleur et taille courantes de p5)
+function drawRomanText(str, x, y) {
+  const ctx = drawingContext;
+  ctx.save();
+  ctx.font = `bold ${textSize()}px ${AppRomanFontFamily}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(str, x, y);
+  ctx.restore();
+}
+
 // ============================================================================
 // APP — RÉGLAGES GLOBAUX & PALETTE PARTAGÉE
 // ============================================================================
 const AppDefaultLatin    = false;         // Notation par défaut : false = Lettres (C D E), true = Latin (Do Ré Mi)
-const AppFontFamily      = 'sans-serif';  // Police globale de l'application
+const AppDebugFonts      = true;          // Logs console du chargement des polices
+const AppRomanFontFamily = "'Noto Serif', serif";  // Chiffres romains (degrés)
+const AppFontFamily      = "'Noto Sans', 'Noto Sans Symbols', 'Noto Sans Symbols 2', 'Noto Music', sans-serif";  // Police globale (identique Mac / PC)
 const AppMinW            = 900;           // Largeur minimale du canvas en pixels
 const AppMinH            = 600;           // Hauteur minimale du canvas en pixels
 

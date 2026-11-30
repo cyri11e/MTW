@@ -370,7 +370,7 @@ class ProgressionComponent {
         textSize(romanTextSize(roman, PGRomanFont));
         textStyle(BOLD);
         textAlign(CENTER, CENTER);
-        text(roman, sx + slotW / 2, slotY + slotH * 0.34 + yOffset);
+        drawRomanText(roman, sx + slotW / 2, slotY + slotH * 0.34 + yOffset);
 
         fill(DGChordInk);
         textSize(rf(PGChordFont));
