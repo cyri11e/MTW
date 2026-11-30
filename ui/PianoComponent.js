@@ -23,12 +23,12 @@ class PianoComponent {
     this.sustainPedals = new WeakMap();
 
     this.mode = 'piano';
-    this.guitarOpenMidi = [64, 59, 55, 50, 45, 40]; // E4 B3 G3 D3 A2 E2 (haut → bas)
-    this.guitarFrets = 24;
-    this.guitarZoneSize = 13;
+    this.guitarOpenMidi = GTOpenMidi;
+    this.guitarFrets = GTFrets;
+    this.guitarZoneSize = GTZoneSize;
     this.guitarZoneStart = 0;
     this.guitarActiveLo = 0;
-    this.guitarActiveHi = 24;
+    this.guitarActiveHi = GTFrets;
     this._pendingFret = null;
     this._draggingZone = false;
     this._lastActiveSig = '';
@@ -40,9 +40,9 @@ class PianoComponent {
   }
 
   _guitarGeom() {
-    const sliderH = ry(3.2);
-    const stripH = ry(3);
-    const gap = ry(0.8);
+    const sliderH = ry(GTSliderH);
+    const stripH = ry(GTStripH);
+    const gap = ry(GTGap);
     const nh = this.height - sliderH - stripH - gap;
     return {
       nx: this.x, ny: this.y, nw: this.width, nh,
@@ -59,8 +59,8 @@ class PianoComponent {
   }
 
   _fretMarkerDots(fret) {
-    if (fret === 12 || fret === 24) return 2;
-    return [3, 5, 7, 9, 15, 17, 19, 21].includes(fret) ? 1 : 0;
+    if (GTDoubleMarkerFrets.includes(fret)) return 2;
+    return GTSingleMarkerFrets.includes(fret) ? 1 : 0;
   }
 
   // Clic sur un numéro de frette : 1er clic = début, 2e clic = fin de la zone active
@@ -401,27 +401,27 @@ class PianoComponent {
     const n = this.guitarOpenMidi.length;
 
     fill(GTWoodBg);
-    stroke('#000000');
+    stroke(GTOutlineInk);
     strokeWeight(1);
     rect(g.nx, g.ny, g.nw, g.nh);
 
     // Frettes (la frette 0 = corde à vide, séparée par le sabot)
     for (let c = 1; c < this.guitarZoneSize; c++) {
       const isNut = this.guitarZoneStart === 0 && c === 1;
-      stroke(isNut ? '#000000' : '#6b7280');
-      strokeWeight(isNut ? 7 : 3);
+      stroke(isNut ? GTNutInk : GTFretInk);
+      strokeWeight(isNut ? GTNutWeight : GTFretWeight);
       line(g.nx + c * g.cellW, g.ny, g.nx + c * g.cellW, g.ny + g.nh);
     }
 
     // Cordes
-    stroke('#000000');
+    stroke(GTStringInk);
     for (let r = 0; r < n; r++) {
-      strokeWeight(1 + r * 0.35);
+      strokeWeight(GTStringBaseWeight + r * GTStringStepWeight);
       const yy = g.ny + (r + 0.5) * g.rowH;
       line(g.nx, yy, g.nx + g.nw, yy);
     }
 
-    const dia = Math.min(g.rowH * 0.86, g.cellW * 0.72);
+    const dia = Math.min(g.rowH * GTNoteDiaRowPct, g.cellW * GTNoteDiaColPct);
     for (let r = 0; r < n; r++) {
       for (let c = 0; c < this.guitarZoneSize; c++) {
         const fret = this.guitarZoneStart + c;
@@ -439,30 +439,30 @@ class PianoComponent {
           noStroke();
           fill(AppAccentBlue);
           circle(cx, cy, dia);
-          fill('#ffffff');
+          fill(GTPressedInk);
           textStyle(BOLD);
         } else if (inScale) {
           fill(GTWoodBg);
           stroke(isRoot ? PNRootDotInk : PNScaleDotInk);
-          strokeWeight(2.5);
+          strokeWeight(GTRingWeight);
           circle(cx, cy, dia);
           noStroke();
-          fill('#111827');
+          fill(GTNoteInk);
           textStyle(BOLD);
         } else if (fret === 0) {
           fill(GTWoodBg);
-          stroke('#000000');
+          stroke(GTOutlineInk);
           strokeWeight(1);
           circle(cx, cy, dia);
           noStroke();
-          fill('#6b5b3a');
+          fill(GTNoteDimInk);
           textStyle(NORMAL);
         } else {
           noStroke();
-          fill('#6b5b3a');
+          fill(GTNoteDimInk);
           textStyle(NORMAL);
         }
-        textSize(rf(1.5));
+        textSize(rf(GTNoteFont));
         textAlign(CENTER, CENTER);
         text(label, cx, cy);
       }
@@ -470,14 +470,14 @@ class PianoComponent {
 
     // Frettes désactivées : assombries
     noStroke();
-    fill(0, 0, 0, 70);
+    fill(0, 0, 0, GTDisabledAlpha);
     for (let c = 0; c < this.guitarZoneSize; c++) {
       if (!this._isFretActive(this.guitarZoneStart + c)) rect(g.nx + c * g.cellW, g.ny, g.cellW, g.nh);
     }
 
     // Bandeau des numéros de frettes (cliquables) : pastilles repères à la place des numéros
-    fill('#ffffff');
-    stroke('#000000');
+    fill(GTStripBg);
+    stroke(GTOutlineInk);
     strokeWeight(1);
     rect(g.nx, g.fy, g.nw, g.fh, 0, 0, radius, radius);
     for (let c = 0; c < this.guitarZoneSize; c++) {
@@ -486,19 +486,19 @@ class PianoComponent {
       const cy = g.fy + g.fh / 2;
       noStroke();
       if (this._pendingFret === fret) {
-        fill('#bfdbfe');
+        fill(GTStripPendingBg);
         rect(g.nx + c * g.cellW, g.fy, g.cellW, g.fh);
       }
-      fill(this._isFretActive(fret) ? '#000000' : '#9ca3af');
+      fill(this._isFretActive(fret) ? GTStripInk : GTStripDisabledInk);
       const dots = this._fretMarkerDots(fret);
-      const dd = Math.min(g.fh * 0.4, g.cellW * 0.3);
+      const dd = Math.min(g.fh * GTMarkerDotPct, g.cellW * GTMarkerDotColPct);
       if (dots === 1) {
         circle(cx, cy, dd);
       } else if (dots === 2) {
-        circle(cx - dd * 0.8, cy, dd);
-        circle(cx + dd * 0.8, cy, dd);
+        circle(cx - dd * GTMarkerDoubleGap, cy, dd);
+        circle(cx + dd * GTMarkerDoubleGap, cy, dd);
       } else {
-        textSize(rf(1.4));
+        textSize(rf(GTFretNumFont));
         textStyle(NORMAL);
         textAlign(CENTER, CENTER);
         text(fret, cx, cy);
@@ -506,8 +506,8 @@ class PianoComponent {
     }
 
     // Ascenseur horizontal : piste de 25 cases + rectangle de zone
-    fill('#ffffff');
-    stroke('#000000');
+    fill(GTSliderBg);
+    stroke(GTOutlineInk);
     strokeWeight(1);
     rect(g.sx, g.sy, g.sw, g.sh, radius * 0.5);
     noStroke();
@@ -515,18 +515,18 @@ class PianoComponent {
       const cx = g.sx + (f + 0.5) * g.trackCellW;
       const cy = g.sy + g.sh / 2;
       const dots = this._fretMarkerDots(f);
-      const dd = g.sh * 0.22;
+      const dd = g.sh * GTSliderMarkerPct;
       fill(0, 0, 0, this._isFretActive(f) ? 130 : 50);
       if (dots === 1) circle(cx, cy, dd);
-      else if (dots === 2) { circle(cx - dd * 0.8, cy, dd); circle(cx + dd * 0.8, cy, dd); }
+      else if (dots === 2) { circle(cx - dd * GTMarkerDoubleGap, cy, dd); circle(cx + dd * GTMarkerDoubleGap, cy, dd); }
       if (!this._isFretActive(f)) {
         fill(0, 0, 0, 45);
         rect(g.sx + f * g.trackCellW, g.sy, g.trackCellW, g.sh);
       }
     }
-    fill(0, 0, 0, 25);
-    stroke('#000000');
-    strokeWeight(2);
+    fill(0, 0, 0, GTSliderZoneAlpha);
+    stroke(GTOutlineInk);
+    strokeWeight(GTSliderZoneWeight);
     rect(g.sx + this.guitarZoneStart * g.trackCellW, g.sy, this.guitarZoneSize * g.trackCellW, g.sh, radius * 0.5);
   }
 
@@ -541,7 +541,7 @@ class PianoComponent {
 
     // 1. Statut MIDI / clavier PC sous l'instrument
     fill(AppTextMuted);
-    textSize(rf(1.55));
+    textSize(rf(PNStatusFont));
     textStyle(NORMAL);
     textAlign(LEFT, CENTER);
     text(`${this.midiStatus}  |  Clavier PC : Q-M / Z-P (Octave ${this.baseKeyboardOctave}, W/X : +/-)`, this.x, this.y + this.height + ry(1.4));
@@ -552,7 +552,7 @@ class PianoComponent {
     rect(btnX, btnY, btnW, btnH, radius);
     noStroke();
     fill(AppTextPrimary);
-    textSize(rf(1.55));
+    textSize(rf(PNHoldFont));
     textStyle(BOLD);
     textAlign(CENTER, CENTER);
     text(`Maintien (Hold) : ${this.holdMode ? 'ON' : 'OFF'}`, btnX + btnW / 2, btnY + btnH / 2);
@@ -562,7 +562,7 @@ class PianoComponent {
     fill(PNClearBtnBg);
     rect(clearX, btnY, clearW, btnH, radius);
     fill(AppTextPrimary);
-    textSize(rf(1.65));
+    textSize(rf(PNClearFont));
     text("Effacer notes", clearX + clearW / 2, btnY + btnH / 2);
 
         // Mini-sélecteur nombre d'octaves (- 4 Oct +)
@@ -576,7 +576,7 @@ class PianoComponent {
     rect(swX, btnY, swW, btnH, radius);
     noStroke();
     fill(AppTextPrimary);
-    textSize(rf(1.5));
+    textSize(rf(PNSwitchFont));
     textStyle(BOLD);
     textAlign(CENTER, CENTER);
     text(this.mode === 'piano' ? 'Piano ⇄' : 'Guitare ⇄', swX + swW / 2, btnY + btnH / 2);
@@ -588,13 +588,13 @@ class PianoComponent {
     rect(octX, btnY, octW, btnH, radius);
     noStroke();
     fill(AppTextSecondary);
-    textSize(rf(1.7));
+    textSize(rf(PNOctSignFont));
     textStyle(BOLD);
     textAlign(CENTER, CENTER);
     text('-', octX + octW * 0.15, btnY + btnH / 2);
     text('+', octX + octW * 0.85, btnY + btnH / 2);
     fill(AppAccentCyan);
-    textSize(rf(1.5));
+    textSize(rf(PNOctLabelFont));
     text(`${this.octaves} Oct`, octX + octW / 2, btnY + btnH / 2);
     }
 
