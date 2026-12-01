@@ -6,7 +6,7 @@
 <script src="../config/AppConfig.js"></script>
 <script src="../ui/PianoComponent.js"></script>
 <script>
-  const width = 1000;
+  const width = 1200;
   const height = 800;
   try {
     const piano = Object.create(PianoComponent.prototype);
@@ -17,6 +17,7 @@
     piano.width = rx(PNW);
     piano.height = ry(PNH);
     piano.startMidi = PNStartMidi;
+    piano.mode = 'piano';
     piano.holdMode = false;
     piano.octaves = PNOctaves;
     piano.velocities = new Map();

@@ -8,7 +8,7 @@ function drawNotationFlag(engine, flagX, flagY, flagW, flagH) {
 
   const fx = flagX + 6;
   const fy = flagY + 5;
-  const fh = flagH - 10;
+  const fh = appIsCompact() ? Math.max(0, Math.min(flagH - 10, (flagW - 12) / 2.3)) : flagH - 10;
   const fw = Math.round(fh * 1.6);
   noStroke();
   if (engine.latin) {

@@ -234,6 +234,21 @@ class ProgressionComponent {
     ]);
   }
 
+  _headerLayout() {
+    const gap = rx(PGSlotGap);
+    const playW = rx(PGPlayBtnW);
+    const bpmW = this._bpmWidth();
+    const capW = rx(PGCaptureBtnW);
+    const iconW = rx(PGIconBtnW);
+    const clrW = rx(PGClearBtnW);
+    const required = playW * 2 + bpmW + capW + iconW * 2 + clrW + gap * 6;
+    const scale = appIsCompact() ? Math.min(1, this.width / required) : 1;
+    return {
+      scale, gap: gap * scale, playW: playW * scale, bpmW: bpmW * scale,
+      capW: capW * scale, iconW: iconW * scale, clrW: clrW * scale
+    };
+  }
+
   _triggerNextMeasure() {
     if (this.steps.length === 0) {
       this.stop();
@@ -275,11 +290,7 @@ class ProgressionComponent {
     const isRightClick = (button === RIGHT || button === 'right' || button === 2);
     const hy = this.y;
     const headerH = ry(PGHeaderH);
-    const playW = rx(PGPlayBtnW);
-    const bpmW = this._bpmWidth();
-    const capW = rx(PGCaptureBtnW);
-    const clrW = rx(PGClearBtnW);
-    const gap = rx(PGSlotGap);
+    const { playW, bpmW, capW, clrW, gap } = this._headerLayout();
 
     // 1. Lecture de la section ou de toutes les sections
     if (!isRightClick && mx >= this.x && mx <= this.x + playW && my >= hy - 2 && my <= hy + headerH + 2) {
@@ -523,10 +534,9 @@ class ProgressionComponent {
   _iconButtonRects() {
     const hy = this.y;
     const headerH = ry(PGHeaderH);
-    const gap = rx(PGSlotGap);
-    const iconW = rx(PGIconBtnW);
-    const capX = this.x + 2 * (rx(PGPlayBtnW) + gap) + this._bpmWidth() + gap;
-    const saveX = capX + rx(PGCaptureBtnW) + gap;
+    const { gap, playW, bpmW, capW, iconW } = this._headerLayout();
+    const capX = this.x + 2 * (playW + gap) + bpmW + gap;
+    const saveX = capX + capW + gap;
     const loadX = saveX + iconW + gap;
     return {
       save: { x: saveX, y: hy, w: iconW, h: headerH },
@@ -668,29 +678,26 @@ class ProgressionComponent {
 
     const hy = this.y;
     const headerH = ry(PGHeaderH);
-    const playW = rx(PGPlayBtnW);
-    const bpmW = this._bpmWidth();
-    const capW = rx(PGCaptureBtnW);
-    const clrW = rx(PGClearBtnW);
+    const { playW, bpmW, capW, clrW, gap: headerGap, scale: headerScale } = this._headerLayout();
     const gap = rx(PGSlotGap);
     const radius = ry(PGSlotRadius);
 
     // 1. Boutons lecture de la section et de toutes les sections
     for (const [index, label] of ['1', '↻'].entries()) {
       const active = this.isPlaying && this.playAll === (index === 1);
-      const bx = this.x + index * (playW + gap);
+      const bx = this.x + index * (playW + headerGap);
       fill(active ? AppAccentRed : AppAccentGreen);
       noStroke();
       rect(bx, hy, playW, headerH, radius);
       fill(AppTextPrimary);
-      textSize(rf(PGHeaderFont));
+      textSize(rf(PGHeaderFont) * headerScale);
       textStyle(BOLD);
       textAlign(CENTER, CENTER);
       text(`${active ? '■' : '▶'} ${label}`, bx + playW / 2, hy + headerH / 2);
     }
 
     // 2. Contrôleur BPM
-    const bpmX = this.x + 2 * (playW + gap);
+    const bpmX = this.x + 2 * (playW + headerGap);
     fill(DGTileMinorBg);
     stroke(DGTileBorder);
     strokeWeight(1);
@@ -698,16 +705,16 @@ class ProgressionComponent {
     const bpmCenterX = bpmX + bpmW / 2;
     noStroke();
     fill(AppTextSecondary);
-    textSize(rf(PGHeaderFont));
+    textSize(rf(PGHeaderFont) * headerScale);
     textAlign(CENTER, CENTER);
-    const signInset = (rf(PGHeaderFont) * PGBpmBoxPadding + Math.max(textWidth('−'), textWidth('+'))) / 2;
+    const signInset = (rf(PGHeaderFont) * headerScale * PGBpmBoxPadding + Math.max(textWidth('−'), textWidth('+'))) / 2;
     text('−', bpmX + signInset, hy + headerH / 2);
     text('+', bpmX + bpmW - signInset, hy + headerH / 2);
     fill(AppAccentGold);
     text(`${this.bpm} BPM`, bpmCenterX, hy + headerH / 2);
 
     // 3. Bouton Capture
-    const capX = bpmX + bpmW + gap;
+    const capX = bpmX + bpmW + headerGap;
     const hasChord = Boolean(this.engine.currentChord);
     fill(hasChord ? AppAccentBlue : DGTileMinorBg);
     stroke(hasChord ? DGTileRootBorder : DGTileBorder);
@@ -722,7 +729,7 @@ class ProgressionComponent {
     const textLeft = capX + rx(PGCaptureTextInset);
     const textRight = capX + capW - dotInset - dotSize / 2 - rx(PGSustainDotGap);
     const textWidthAvailable = Math.max(0, textRight - textLeft);
-    const baseSize = rf(PGHeaderFont);
+    const baseSize = rf(PGHeaderFont) * headerScale;
     textSize(baseSize);
     textSize(Math.min(baseSize, baseSize * textWidthAvailable / textWidth(label)));
     text(label, (textLeft + textRight) / 2, hy + headerH / 2);
@@ -736,8 +743,8 @@ class ProgressionComponent {
 
     // 4. Bouton Vider
     const clrX = this.x + this.width - clrW;
-    const titleX = icons.end + gap * 1.5;
-    const titleW = Math.max(0, clrX - gap - titleX);
+    const titleX = icons.end + headerGap * 1.5;
+    const titleW = Math.max(0, clrX - headerGap - titleX);
     if (titleW > 0) {
       drawingContext.save();
       drawingContext.beginPath();
@@ -756,20 +763,32 @@ class ProgressionComponent {
     rect(clrX, hy, clrW, headerH, radius);
     noStroke();
     fill(AppTextSecondary);
-    textSize(rf(PGHeaderFont));
+    textSize(rf(PGHeaderFont) * headerScale);
     textAlign(CENTER, CENTER);
     text("Vider", clrX + clrW / 2, hy + headerH / 2);
 
     // 5. Timeline des emplacements d'accords
     const slotY = hy + headerH + ry(1.0);
     const slotH = this.height - headerH - ry(1.0);
-    const slotW = (this.width - gap * this.maxSlots) / (this.maxSlots + 1);
+    textSize(rf(PGHeaderFont));
+    const narrowWidth = Math.max(textWidth('+'), textWidth(String(this.maxSlots))) + PGCompactSlotPad;
+    const widths = appIsCompact()
+      ? compactSlotWidths(this.width, gap, [false, ...Array.from({ length: this.maxSlots }, (_, i) => !this.steps[i])], narrowWidth)
+      : Array(this.maxSlots + 1).fill((this.width - gap * this.maxSlots) / (this.maxSlots + 1));
+    if (appIsCompact()) {
+      textSize(rf(PGSectionFont));
+      const sectionLimit = Math.max((this.width - gap * this.maxSlots) / (this.maxSlots + 1),
+        textWidth('Refrain') + ry(PGHeaderH) * PGSectionDeleteScale + PGCompactSlotPad);
+      widths[0] = Math.min(widths[0], sectionLimit);
+      for (let i = 1; i < widths.length; i++) widths[i] = Math.min(widths[i], PGCompactCardMaxW);
+    }
 
     this.slotRects = [];
-    this._drawSectionSelector(this.x, slotY, slotW, slotH, radius);
+    this._drawSectionSelector(this.x, slotY, widths[0], slotH, radius);
 
+    let sx = this.x + widths[0] + gap;
     for (let i = 0; i < this.maxSlots; i++) {
-      const sx = this.x + (i + 1) * (slotW + gap);
+      const slotW = widths[i + 1];
       this.slotRects.push({ index: i, x: sx, y: slotY, w: slotW, h: slotH });
 
       const step = this.steps.at(i);
@@ -808,11 +827,13 @@ class ProgressionComponent {
         textSize(romanTextSize(roman, PGRomanFont));
         textStyle(BOLD);
         textAlign(CENTER, CENTER);
+        if (appIsCompact()) fitTextToWidth(roman, slotW - 4);
         drawRomanText(roman, sx + slotW / 2, slotY + slotH * 0.34 + yOffset);
 
         fill(DGChordInk);
         textSize(rf(PGChordFont));
         textStyle(NORMAL);
+        if (appIsCompact()) fitTextToWidth(formatMusicNotation(chordName), slotW - 4);
         text(formatMusicNotation(chordName), sx + slotW / 2, slotY + slotH * 0.66 + yOffset);
 
         if (isCurrentlyPlaying) this._drawKaraokeBall(sx, slotY, slotW, slotH);
@@ -831,27 +852,33 @@ class ProgressionComponent {
 
         if (isCurrentlyPlaying) this._drawKaraokeBall(sx, slotY, slotW, slotH);
       }
+      sx += slotW + gap;
     }
 
     // 6. BARRE DE PROGRESSION GÉNÉRALE
     if (this.steps.length > 0) {
-      const totalUsedW = this.steps.length * slotW + (this.steps.length - 1) * gap;
+      const firstSlot = this.slotRects[0];
+      const lastSlot = this.slotRects[this.steps.length - 1];
+      const totalUsedW = lastSlot.x + lastSlot.w - firstSlot.x;
       const barY = slotY + slotH + ry(0.8);
       const barH = Math.max(2, ry(PGProgressBarH));
 
       fill(35, 43, 58);
       noStroke();
-      const barX = this.x + slotW + gap;
+      const barX = firstSlot.x;
       rect(barX, barY, totalUsedW, barH, barH / 2);
 
       if (this.isPlaying && this.currentStepIndex >= 0) {
         const measureDurationMs = (60 / this.bpm) * 1000 * this.beatsPerChord;
         const elapsed = Math.max(0, millis() - (this.measureStartTime || millis()));
         const measurePhase = Math.min(0.999, (elapsed % measureDurationMs) / measureDurationMs);
-        const globalProgress = (this.currentStepIndex + measurePhase) / this.steps.length;
+        const currentSlot = this.slotRects[this.currentStepIndex];
+        const progressW = appIsCompact()
+          ? currentSlot.x - barX + currentSlot.w * measurePhase
+          : totalUsedW * (this.currentStepIndex + measurePhase) / this.steps.length;
 
         fill(PGProgressBarInk);
-        rect(barX, barY, totalUsedW * globalProgress, barH, barH / 2);
+        rect(barX, barY, progressW, barH, barH / 2);
       }
     }
 
@@ -862,7 +889,9 @@ class ProgressionComponent {
       textStyle(ITALIC);
       textAlign(LEFT, BASELINE);
       const captureKey = this.sustainCaptureEnabled ? 'Espace / Sustain' : 'Espace';
-      text(`Glissez un degré dans la timeline ou appuyez sur ${captureKey} après avoir joué un accord...`, this.x, slotY + slotH + ry(2.6));
+      const hint = `Glissez un degré dans la timeline ou appuyez sur ${captureKey} après avoir joué un accord...`;
+      if (appIsCompact()) fitTextToWidth(hint, this.width);
+      text(hint, this.x, slotY + slotH + ry(2.6));
     }
 
     // 7. Aperçu flottant si Drag & Drop en cours

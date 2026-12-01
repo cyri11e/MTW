@@ -20,6 +20,17 @@ class DegreesGridComponent {
       : { x: rx(DGX), y: ry(DGY), w: rx(DGW), h: ry(DGH) };
   }
 
+  _headerLayout(x, w) {
+    const gap = rx(DGTileGap);
+    const harmW = rx(DGHarmonyBtnW);
+    const ordW = rx(DGOrderBtnW);
+    const flagW = appIsCompact() ? Math.max(rx(4.2), ry(DGHeaderH) * 1.1) : rx(4.2);
+    const harmX = x + w - harmW;
+    const ordX = harmX - gap - ordW;
+    const flagX = ordX - gap - flagW;
+    return { gap, harmW, ordW, flagW, harmX, ordX, flagX };
+  }
+
   handleMousePressed(mx, my) {
     const { x, y, w, h } = this._bounds();
 
@@ -35,22 +46,18 @@ class DegreesGridComponent {
       mx >= zoomedBounds.x && mx <= zoomedBounds.x + zoomedBounds.w &&
       my >= zoomedBounds.y && my <= zoomedBounds.y + zoomedBounds.h;
     if (!inGrid && !inZoomedCard) return null;
+    if (inZoomedCard) return { handled: true, chord: this.zoomedCard.chord };
 
     const btnH = ry(DGHeaderH);
-    const harmW = rx(DGHarmonyBtnW);
-    const ordW = rx(DGOrderBtnW);
-    const gap = rx(DGTileGap);
+    const { harmW, ordW, flagW, harmX, ordX, flagX } = this._headerLayout(x, w);
 
     // 0. Bouton drapeau Notation (à gauche des boutons Ordre / Accords)
-    const flagW = rx(4.2);
-    const flagX = x + w - harmW - gap - ordW - gap - flagW;
     if (mx >= flagX && mx <= flagX + flagW && my >= y && my <= y + btnH) {
       this.engine.setLatin(!this.engine.latin);
       return { handled: true };
     }
 
     // 1. Bouton Ordre : Cycle des quintes vs Chromatique
-    const ordX = x + w - harmW - gap - ordW;
     if (mx >= ordX && mx <= ordX + ordW && my >= y && my <= y + btnH) {
       this.gridOrderMode = this.gridOrderMode === 'fifths' ? 'chromatic' : 'fifths';
       if (typeof redraw === 'function') redraw();
@@ -58,7 +65,6 @@ class DegreesGridComponent {
     }
 
     // 2. Bouton Triades / Accords 7e
-    const harmX = x + w - harmW;
     if (mx >= harmX && mx <= harmX + harmW && my >= y && my <= y + btnH) {
       this.showSevenths = !this.showSevenths;
       if (typeof redraw === 'function') redraw();
@@ -66,10 +72,6 @@ class DegreesGridComponent {
     }
 
     // 3. Clic sur une tuile de degré -> retourne l'accord cliqué
-    if (inZoomedCard) {
-      return { handled: true, chord: this.zoomedCard.chord };
-    }
-
     for (let card of this.degreeCards) {
       if (mx >= card.x && mx <= card.x + card.w && my >= card.y && my <= card.y + card.h) {
         return { handled: true, chord: card.chord };
@@ -84,9 +86,7 @@ class DegreesGridComponent {
     const { x, y, w, h } = this._bounds();
 
     const btnH = ry(DGHeaderH);
-    const harmW = rx(DGHarmonyBtnW);
-    const ordW = rx(DGOrderBtnW);
-    const gap = rx(DGTileGap);
+    const { harmW, ordW, flagW, harmX, ordX, flagX, gap } = this._headerLayout(x, w);
     const radius = ry(DGTileRadius);
 
     const sc = this.engine.currentScale;
@@ -97,12 +97,12 @@ class DegreesGridComponent {
     textSize(rf(DGRomanFont));
     textStyle(BOLD);
     textAlign(LEFT, CENTER);
-    text(formatMusicNotation(`${rootName} ${sc.modeLabel}`), x, y + btnH / 2);
+    const title = formatMusicNotation(`${rootName} ${sc.modeLabel}`);
+    if (appIsCompact()) textSize(Math.min(textSize(), textSize() * Math.max(0, flagX - gap - x) / textWidth(title)));
+    text(title, x, y + btnH / 2);
 
     // Drapeau Notation + bouton Ordre
-    const flagW = rx(4.2);
-    drawNotationFlag(this.engine, x + w - harmW - gap - ordW - gap - flagW, y, flagW, btnH);
-    const ordX = x + w - harmW - gap - ordW;
+    drawNotationFlag(this.engine, flagX, y, flagW, btnH);
     fill(DGTileMinorBg);
     stroke(DGTileBorder);
     rect(ordX, y, ordW, btnH, radius);
@@ -111,17 +111,20 @@ class DegreesGridComponent {
     textSize(rf(DGBtnFont));
     textStyle(NORMAL);
     textAlign(CENTER, CENTER);
-    text(`Ordre : ${this.gridOrderMode === 'fifths' ? 'Harmonique' : 'Mélodique'}`, ordX + ordW / 2, y + btnH / 2);
+    const orderLabel = `${appIsCompact() ? '' : 'Ordre : '}${this.gridOrderMode === 'fifths' ? 'Harmonique' : 'Mélodique'}`;
+    if (appIsCompact()) textSize(Math.min(textSize(), textSize() * Math.max(0, ordW - 4) / textWidth(orderLabel)));
+    text(orderLabel, ordX + ordW / 2, y + btnH / 2);
 
     // Bouton Accords
-    const harmX = x + w - harmW;
     fill(this.showSevenths ? AppAccentBlue : DGTileMinorBg);
     stroke(this.showSevenths ? DGTileRootBorder : DGTileBorder);
     rect(harmX, y, harmW, btnH, radius);
     noStroke();
     fill(AppTextPrimary);
     textSize(rf(DGBtnFont));
-    text(`Accords : ${this.showSevenths ? '7ème' : 'Triades'}`, harmX + harmW / 2, y + btnH / 2);
+    const harmonyLabel = `${appIsCompact() ? '' : 'Accords : '}${this.showSevenths ? '7ème' : 'Triades'}`;
+    if (appIsCompact()) textSize(Math.min(textSize(), textSize() * Math.max(0, harmW - 4) / textWidth(harmonyLabel)));
+    text(harmonyLabel, harmX + harmW / 2, y + btnH / 2);
 
     // Indexation des 7 accords diatoniques
     const diatonic = this.engine.getDiatonicChords(this.showSevenths);
@@ -142,7 +145,6 @@ class DegreesGridComponent {
 
     this.degreeCards = [];
     this.zoomedCard = null;
-    const cardW = (w - gap * 11) / 12;
     const cardY = y + btnH + ry(1.0);
     const cardH = h - btnH - ry(1.0);
 
@@ -152,8 +154,21 @@ class DegreesGridComponent {
 
     const slotHints = Array.of('1', 'b2', '2', 'b3', '3', '4', '#4', '5', 'b6', '6', 'b7', '7');
 
+    textSize(rf(DGHintFont * this._fontScale()));
+    const hintWidth = Math.max(...slotHints.map(hint => textWidth(formatMusicNotation(hint)))) + DGCompactHintPad;
+    const widths = appIsCompact()
+      ? compactSlotWidths(w, gap, slotOrder.map(slot => !diatonicBySlot.has(slot)), hintWidth)
+      : slotOrder.map(() => (w - gap * 11) / 12);
+    const fullWidth = Math.max(...widths);
+    let cx = x;
     slotOrder.forEach((slot, visualCol) => {
-      const cx = x + visualCol * (cardW + gap);
+      const cardW = widths[visualCol];
+      const cardX = cx;
+      cx += cardW + gap;
+      const overlayX = cardW < fullWidth
+        ? Math.max(x + fullWidth * (DGZoomFactor - 1) / 2,
+          Math.min(x + w - fullWidth * (DGZoomFactor + 1) / 2, cardX + (cardW - fullWidth) / 2))
+        : cardX;
       let diatonicItem = diatonicBySlot.get(slot);
       const isTargetSlot = activeAnalysis && activeAnalysis.chromaticIndex === slot;
 
@@ -170,12 +185,12 @@ class DegreesGridComponent {
       // CAS 1 : Accord ÉTRANGER / EMPRUNT en ORANGE
       if (isTargetSlot && !activeAnalysis.isDiatonic) {
         const card = {
-          x: cx, y: cardY, w: cardW, h: cardH, chord: activeChord,
+          x: overlayX, y: cardY, w: fullWidth, h: cardH, chord: activeChord,
           roman: activeAnalysis.roman, borrowed: true
         };
         this.degreeCards.push(card);
         this.zoomedCard = card;
-        this._drawChordCard(card, radius);
+        if (cardW === fullWidth) this._drawChordCard(card, radius);
         return;
       }
 
@@ -185,22 +200,22 @@ class DegreesGridComponent {
         const isMinor = Array.of('min', 'dim', 'min7', 'm7b5', 'dim7').includes(diatonicItem.chord.type);
 
         const card = {
-          x: cx, y: cardY, w: cardW, h: cardH, chord: diatonicItem.chord,
+          x: isPlaying ? overlayX : cardX, y: cardY, w: isPlaying ? fullWidth : cardW, h: cardH, chord: diatonicItem.chord,
           roman: diatonicItem.roman, isPlaying, isMinor, isRoot: slot === 0
         };
         this.degreeCards.push(card);
-        this._drawChordCard(card, radius);
+        if (!isPlaying || cardW === fullWidth) this._drawChordCard(card, radius);
         if (isPlaying) this.zoomedCard = card;
       } else {
         fill(DGTileEmptyBg);
         stroke(DGTileBorder);
-        rect(cx, cardY, cardW, cardH, radius);
+        rect(cardX, cardY, cardW, cardH, radius);
         noStroke();
 
         fill(DGHintInk);
         textSize(rf(DGHintFont * this._fontScale()));
         textAlign(CENTER, CENTER);
-        text(formatMusicNotation(slotHints.at(slot)), cx + cardW / 2, cardY + cardH / 2);
+        text(formatMusicNotation(slotHints.at(slot)), cardX + cardW / 2, cardY + cardH / 2);
       }
     });
 
@@ -226,11 +241,14 @@ class DegreesGridComponent {
 
       fill(AppTextPrimary);
       textSize(romanTextSize(roman, DGRomanFont * this._fontScale()));
+      textStyle(BOLD);
+      if (appIsCompact()) fitTextToWidth(roman, w - 4);
       drawRomanText(roman, x + w / 2, y + h * 0.48);
 
       fill(DGChordInk);
       textSize(rf(DGChordFont * this._fontScale()));
       textStyle(NORMAL);
+      if (appIsCompact()) fitTextToWidth(formatMusicNotation(chordName), w - 4);
       text(formatMusicNotation(chordName), x + w / 2, y + h * 0.78);
       return;
     }
@@ -244,11 +262,13 @@ class DegreesGridComponent {
     textSize(romanTextSize(roman, DGRomanFont * this._fontScale()));
     textStyle(BOLD);
     textAlign(CENTER, CENTER);
+    if (appIsCompact()) fitTextToWidth(roman, w - 4);
     drawRomanText(roman, x + w / 2, y + h * 0.36);
 
     fill(card.isPlaying ? AppTextPrimary : DGChordInk);
     textSize(rf(DGChordFont * this._fontScale()));
     textStyle(NORMAL);
+    if (appIsCompact()) fitTextToWidth(formatMusicNotation(chordName), w - 4);
     text(formatMusicNotation(chordName), x + w / 2, y + h * 0.70);
   }
 

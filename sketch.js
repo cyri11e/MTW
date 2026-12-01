@@ -77,7 +77,7 @@ async function setup() {
     console.error('[fonts] échec du chargement :', e);
   }
 
-  const w = Math.max(AppMinW, windowWidth);
+  const w = Math.max(AppCompactMinW, windowWidth);
   const h = Math.max(AppMinH, windowHeight);
   const cnv = createCanvas(w, h);
   cnv.elt.oncontextmenu = () => false;
@@ -99,7 +99,7 @@ async function setup() {
 
 function windowResized() {
   if (!progression || !piano || !modalWheel) return;
-  const w = Math.max(AppMinW, windowWidth);
+  const w = Math.max(AppCompactMinW, windowWidth);
   const h = Math.max(AppMinH, windowHeight);
   resizeCanvas(w, h);
 
@@ -132,6 +132,7 @@ function _applyRightColumn() {
   progression.x = x;
   progression.width = w;
   monitor.x = x;
+  monitor.width = w;
   degreesGrid.compact = modalWheel.focus;
   degreesGrid.columnX = x;
   degreesGrid.columnW = w;

@@ -145,10 +145,16 @@ class PianoComponent {
     this.guitarZoneStart = Math.max(0, Math.min(this._maxZoneStart(), target - 1));
   }
 
+  _displayOctaves() {
+    if (!appIsCompact()) return this.octaves;
+    const limit = Math.max(PNMinOctaves, Math.floor(this.width / (7 * PNCompactWhiteMinW)));
+    return Math.min(this.octaves, limit);
+  }
+
   _buildKeys() {
     this.whiteKeys = [];
     this.blackKeys = [];
-    const totalSemitones = this.octaves * 12;
+    const totalSemitones = this._displayOctaves() * 12;
     const isBlack = [false, true, false, true, false, false, true, false, true, false, true, false];
 
     let whiteCount = 0;
@@ -240,23 +246,40 @@ class PianoComponent {
       }
     }
   }
+  _controlLayout() {
+    const gap = rx(0.6);
+    let holdW = rx(PNHoldBtnW);
+    let clearW = rx(PNClearBtnW);
+    let octW = rx(PNOctBoxW);
+    let swW = octW;
+    if (appIsCompact()) {
+      holdW = Math.max(holdW, PNCompactHoldW);
+      clearW = Math.max(clearW, PNCompactClearW);
+      octW = Math.max(octW, PNCompactOctW);
+      swW = Math.max(swW, PNCompactSwitchW);
+      const factor = Math.min(1, (this.width - gap * 3) / (holdW + clearW + octW + swW));
+      holdW *= factor;
+      clearW *= factor;
+      octW *= factor;
+      swW *= factor;
+    }
+    const holdX = this.x + this.width - holdW;
+    const clearX = holdX - gap - clearW;
+    const octX = clearX - gap - octW;
+    const swX = octX - gap - swW;
+    return { holdW, holdX, clearW, clearX, octW, octX, swW, swX };
+  }
+
   handleMousePressed(mx, my) {
     const btnH = ry(PNHoldBtnH);
     const btnY = this.y - btnH - ry(0.8);
-    const holdW = rx(PNHoldBtnW);
-    const holdX = this.x + this.width - holdW;
-    const clearW = rx(PNClearBtnW);
-    const clearX = holdX - rx(0.6) - clearW;
+    const { holdW, holdX, clearW, clearX, octW, octX, swW, swX } = this._controlLayout();
 
     if (mx >= clearX && mx <= clearX + clearW && my >= btnY && my <= btnY + btnH) {
       this.engine.clearNotes();
       return true;
     }
 
-    const octW = rx(PNOctBoxW);
-    const octX = clearX - octW - rx(0.6);
-    const swW = rx(PNOctBoxW);
-    const swX = octX - swW - rx(0.6);
     if (mx >= swX && mx <= swX + swW && my >= btnY && my <= btnY + btnH) {
       this.mode = this.mode === 'piano' ? 'guitar' : 'piano';
       this._lastActiveSig = '';
@@ -282,9 +305,12 @@ class PianoComponent {
     // Mini-sélecteur nombre d'octaves (- Oct +)
     if (this.mode === 'piano' && mx >= octX && mx <= octX + octW && my >= btnY && my <= btnY + btnH) {
       if (mx < octX + octW / 2) {
-        this.octaves = Math.max(PNMinOctaves, this.octaves - 1);
+        this.octaves = Math.max(PNMinOctaves, this._displayOctaves() - 1);
       } else {
-        this.octaves = Math.min(PNMaxOctaves, this.octaves + 1);
+        const next = Math.min(PNMaxOctaves, this._displayOctaves() + 1);
+        if (!appIsCompact() || next <= Math.floor(this.width / (7 * PNCompactWhiteMinW))) {
+          this.octaves = next;
+        }
       }
       this._buildKeys();
       if (typeof redraw === 'function') redraw();
@@ -533,9 +559,8 @@ class PianoComponent {
   draw() {
     push();
 
-    const btnW = rx(PNHoldBtnW);
+    const { holdW: btnW, holdX: btnX, clearW, clearX, octW, octX, swW, swX } = this._controlLayout();
     const btnH = ry(PNHoldBtnH);
-    const btnX = this.x + this.width - btnW;
     const btnY = this.y - btnH - ry(0.8);
     const radius = ry(0.7);
 
@@ -555,21 +580,18 @@ class PianoComponent {
     textSize(rf(PNHoldFont));
     textStyle(BOLD);
     textAlign(CENTER, CENTER);
-    text(`Maintien (Hold) : ${this.holdMode ? 'ON' : 'OFF'}`, btnX + btnW / 2, btnY + btnH / 2);
+    const holdLabel = `Maintien (Hold) : ${this.holdMode ? 'ON' : 'OFF'}`;
+    if (appIsCompact()) textSize(Math.min(textSize(), textSize() * Math.max(0, btnW - 4) / textWidth(holdLabel)));
+    text(holdLabel, btnX + btnW / 2, btnY + btnH / 2);
 
-    const clearW = rx(PNClearBtnW);
-    const clearX = btnX - rx(0.6) - clearW;
     fill(PNClearBtnBg);
     rect(clearX, btnY, clearW, btnH, radius);
     fill(AppTextPrimary);
     textSize(rf(PNClearFont));
+    if (appIsCompact()) textSize(Math.min(textSize(), textSize() * Math.max(0, clearW - 4) / textWidth("Effacer notes")));
     text("Effacer notes", clearX + clearW / 2, btnY + btnH / 2);
 
         // Mini-sélecteur nombre d'octaves (- 4 Oct +)
-    const octW = rx(PNOctBoxW);
-    const octX = clearX - octW - rx(0.6);
-    const swW = octW;
-    const swX = octX - swW - rx(0.6);
     fill(DGTileMinorBg);
     stroke(DGTileBorder);
     strokeWeight(1);
@@ -579,7 +601,9 @@ class PianoComponent {
     textSize(rf(PNSwitchFont));
     textStyle(BOLD);
     textAlign(CENTER, CENTER);
-    text(this.mode === 'piano' ? 'Piano ⇄' : 'Guitare ⇄', swX + swW / 2, btnY + btnH / 2);
+    const switchLabel = this.mode === 'piano' ? 'Piano ⇄' : 'Guitare ⇄';
+    if (appIsCompact()) textSize(Math.min(textSize(), textSize() * Math.max(0, swW - 4) / textWidth(switchLabel)));
+    text(switchLabel, swX + swW / 2, btnY + btnH / 2);
 
     if (this.mode === 'piano') {
     fill(DGTileMinorBg);
@@ -595,7 +619,9 @@ class PianoComponent {
     text('+', octX + octW * 0.85, btnY + btnH / 2);
     fill(AppAccentCyan);
     textSize(rf(PNOctLabelFont));
-    text(`${this.octaves} Oct`, octX + octW / 2, btnY + btnH / 2);
+    const octLabel = `${this._displayOctaves()} Oct`;
+    if (appIsCompact()) textSize(Math.min(textSize(), textSize() * octW * 0.6 / textWidth(octLabel)));
+    text(octLabel, octX + octW / 2, btnY + btnH / 2);
     }
 
     const scalePCs = new Set(this.engine.currentScale.notes.map(n => n.pc));

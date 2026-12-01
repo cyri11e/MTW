@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>Test disposition compacte</title></head>
+<body>
+<pre id="result">Test en cours...</pre>
+<script src="https://cdn.jsdelivr.net/npm/p5@2.3.4/lib/p5.js"></script>
+<script src="../config/AppConfig.js"></script>
+<script src="../core/TheoryData.js"></script>
+<script src="../core/Note.js"></script>
+<script src="../core/Interval.js"></script>
+<script src="../core/Scale.js"></script>
+<script src="../core/Chord.js"></script>
+<script src="../core/MusicEngine.js"></script>
+<script src="../ui/DegreesGridComponent.js"></script>
+<script src="../ui/ModalWheelComponent.js"></script>
+<script src="../ui/ProgressionComponent.js"></script>
+<script src="../ui/PianoComponent.js"></script>
+<script>
+  function setup() {
+    try {
+      const expect = (condition, message) => { if (!condition) throw new Error(message); };
+      createCanvas(700, 800);
+      noLoop();
+      const engine = new MusicEngine();
+      engine.setScale('C', 'major', 1);
+      const grid = new DegreesGridComponent(engine);
+      grid.draw();
+      const before = grid.degreeCards.map(card => [card.chord.root.pc, card.x, card.w]);
+      const equalWidth = (grid._bounds().w - rx(DGTileGap) * 11) / 12;
+      expect(appIsCompact() && before.every(card => card[2] > equalWidth), 'Les accords disposent de la place des tuiles vides');
+      [70, 74, 77].forEach(note => engine.noteOn(note));
+      grid.draw();
+      const borrowed = grid.zoomedCard;
+      expect(borrowed && borrowed.borrowed && borrowed.chord.root.pc === 10, 'Accord hors gamme affiché');
+      expect(JSON.stringify(before) === JSON.stringify(grid.degreeCards.filter(card => !card.borrowed)
+        .map(card => [card.chord.root.pc, card.x, card.w])), 'Les autres tuiles ne bougent pas');
+      expect(grid.handleMousePressed(borrowed.x + borrowed.w / 2, borrowed.y + borrowed.h / 2).chord === borrowed.chord,
+        'La tuile superposée reste cliquable');
+      for (const notes of [[61, 65, 68], [66, 70, 73]]) {
+        engine.clearNotes();
+        notes.forEach(note => engine.noteOn(note));
+        grid.draw();
+        const card = grid.zoomedCard;
+        const left = card.x - card.w * (DGZoomFactor - 1) / 2;
+        const right = left + card.w * DGZoomFactor;
+        const bounds = grid._bounds();
+        expect(card.borrowed && left >= bounds.x - 0.001 && right <= bounds.x + bounds.w + 0.001,
+          'Accord hors gamme visible aux extrémités');
+      }
+
+      const progression = new ProgressionComponent(engine, { x: rx(PGX), y: ry(PGY), width: rx(PGW), height: ry(PGH) });
+      progression.addChordObject(Chord.fromName('C', 'maj'), 0);
+      progression.draw();
+      expect(progression.slotRects[0].w > progression.slotRects[1].w, 'Emplacements vides réduits');
+      const target = progression.slotRects[3];
+      progression.startExternalDrag(Chord.fromName('G', 'maj'));
+      expect(progression.handleMouseReleased(target.x + target.w / 2, target.y + target.h / 2), 'Dépôt dans un emplacement réduit');
+      expect(progression.steps[3].chord.root.pc === 7 && progression.steps[1] === null, 'Accord et silences conservés');
+      progression.draw();
+      progression.removeStep(0);
+      progression.draw();
+      expect(progression.slotRects[0].w < progression.slotRects[3].w, 'La tuile supprimée redevient compacte');
+      progression.width = 170;
+      progression.draw();
+      const header = progression._headerLayout();
+      const icons = progression._iconButtonRects();
+      expect(icons.end <= progression.x + progression.width - header.clrW - header.gap + 0.001,
+        'Commandes du séquenceur sans chevauchement en colonne étroite');
+      const bpmX = progression.x + 2 * (header.playW + header.gap);
+      const zone = progression._bpmZones(bpmX, header.bpmW).find(z => z.step === 5);
+      const bpm = progression.bpm;
+      progression.handleMousePressed(zone.x + zone.w / 2, progression.y + ry(PGHeaderH) / 2);
+      expect(progression.bpm === bpm + 5, 'Commande BPM utilisable en colonne étroite');
+
+      const piano = Object.create(PianoComponent.prototype);
+      Object.assign(piano, { x: 0, y: 0, width: 460, height: 150, startMidi: PNStartMidi, octaves: 4 });
+      piano._buildKeys();
+      expect(piano._displayOctaves() === 2 && piano.whiteKeys.length === 14, 'Deux octaves sur écran étroit');
+      expect(piano.octaves === 4, 'Le choix initial des octaves est conservé');
+
+      resizeCanvas(1200, 800);
+      piano.width = 1100;
+      piano._buildKeys();
+      expect(!appIsCompact() && piano._displayOctaves() === 4 && piano.whiteKeys.length === 28, 'Retour aux octaves initiales');
+      engine.clearNotes();
+      grid.draw();
+      const desktopWidth = (grid._bounds().w - rx(DGTileGap) * 11) / 12;
+      expect(grid.degreeCards.every(card => Math.abs(card.w - desktopWidth) < 0.001), 'Grille desktop inchangée');
+      document.getElementById('result').textContent = 'Tous les tests du mode compact ont réussi.';
+    } catch (error) {
+      document.getElementById('result').textContent = `ÉCHEC : ${error.stack}`;
+    }
+  }
+</script>
+</body>
+</html>

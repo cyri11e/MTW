@@ -6,8 +6,9 @@ class HarmonyMonitorComponent {
   draw() {
     push();
     const x = this.x ?? rx(HMX);
-    const y = ry(HMY);
-    const w = rx(HMW);
+    const compact = appIsCompact();
+    const y = ry(compact ? HMCompactY : HMY);
+    const w = this.width ?? rx(HMW);
     const h = ry(HMH);
     const radius = ry(HMPanelRadius);
     const padX = rx(1.5);
@@ -27,7 +28,9 @@ class HarmonyMonitorComponent {
     if (activeLabels.length > 0) {
       fill(AppTextSecondary);
       textSize(rf(HMNotesFont));
-      text(formatMusicNotation(`${activeLabels.join(' , ')}`), x + padX, y + h * 0.29);
+      const label = formatMusicNotation(`${activeLabels.join(' , ')}`);
+      if (compact) textSize(Math.min(textSize(), textSize() * Math.max(0, w - padX * 2) / textWidth(label)));
+      text(label, x + padX, y + h * (compact ? 0.18 : 0.29));
     }
 
     // Ligne 2 & 3 : Accord / Intervalle & Fonction harmonique
@@ -42,17 +45,28 @@ class HarmonyMonitorComponent {
       fill(analysis.isDiatonic ? HMDiatonicInk : HMBorrowInk);
       textSize(rf(HMChordFont));
       textStyle(BOLD);
-      text(formatMusicNotation(`[ ${analysis.roman} ]  ${chordName} — ${chord.label}${invText}`), x + padX, y + h * 0.60);
+      const label = formatMusicNotation(`[ ${analysis.roman} ]  ${chordName} — ${chord.label}${invText}`);
+      if (compact) textSize(Math.min(textSize(), textSize() * Math.max(0, w - padX * 2) / textWidth(label)));
+      text(label, x + padX, y + h * (compact ? 0.46 : 0.60));
 
       fill(analysis.isDiatonic ? '#86efac' : '#fdba74');
       textSize(rf(HMFunctionFont));
       textStyle(NORMAL);
-      text(formatMusicNotation(`${analysis.functionName}   |   Degrés : [${chord.degrees.join(', ')}]`), x + padX, y + h * 0.84);
+      const functionLabel = formatMusicNotation(compact ? analysis.functionName : `${analysis.functionName}   |   Degrés : [${chord.degrees.join(', ')}]`);
+      if (compact) textSize(Math.min(textSize(), textSize() * Math.max(0, w - padX * 2) / textWidth(functionLabel)));
+      text(functionLabel, x + padX, y + h * (compact ? 0.70 : 0.84));
+      if (compact) {
+        const degrees = formatMusicNotation(`Degrés : [${chord.degrees.join(', ')}]`);
+        fitTextToWidth(degrees, w - padX * 2);
+        text(degrees, x + padX, y + h * 0.94);
+      }
     } else if (interval) {
       fill(HMIntervalInk);
       textSize(rf(HMChordFont));
       textStyle(BOLD);
-      text(formatMusicNotation(`${interval.labelFr} (${interval.name}) — ${interval.semitones} demi-tons [${interval.toDegree()}]`), x + padX, y + h * 0.66);
+      const label = formatMusicNotation(`${interval.labelFr} (${interval.name}) — ${interval.semitones} demi-tons [${interval.toDegree()}]`);
+      if (compact) textSize(Math.min(textSize(), textSize() * Math.max(0, w - padX * 2) / textWidth(label)));
+      text(label, x + padX, y + h * 0.66);
     }
 
     pop();

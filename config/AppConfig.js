@@ -33,8 +33,26 @@ const AppDefaultLatin    = false;         // Notation par défaut : false = Lett
 const AppDebugFonts      = true;          // Logs console du chargement des polices
 const AppRomanFontFamily = "'PT Serif', 'Noto Serif', serif";  // Chiffres romains (degrés), serif étroite
 const AppFontFamily      = "'Noto Sans', 'Noto Sans Symbols', 'Noto Sans Symbols 2', 'Noto Music', sans-serif";  // Police globale (identique Mac / PC)
-const AppMinW            = 900;           // Largeur minimale du canvas en pixels
+const AppMinW            = 900;           // Seuil de largeur du mode compact (px)
+const AppCompactMinW     = 320;           // Largeur minimale en mode compact (px)
 const AppMinH            = 600;           // Hauteur minimale du canvas en pixels
+const AppCompactRatio    = 1.35;          // Rapport largeur/hauteur sous lequel activer le mode compact
+const appIsCompact       = () => width < AppMinW || width / height < AppCompactRatio;
+
+function compactSlotWidths(totalWidth, gap, narrowSlots, narrowWidth) {
+  const available = Math.max(0, totalWidth - gap * (narrowSlots.length - 1));
+  const narrowCount = narrowSlots.filter(Boolean).length;
+  const wideCount = narrowSlots.length - narrowCount;
+  if (!wideCount) return narrowSlots.map(() => available / narrowSlots.length);
+  const small = Math.min(narrowWidth, available / narrowSlots.length);
+  const large = (available - small * narrowCount) / wideCount;
+  return narrowSlots.map(narrow => narrow ? small : large);
+}
+
+function fitTextToWidth(label, availableWidth) {
+  const measured = textWidth(label);
+  if (measured > 0) textSize(Math.min(textSize(), textSize() * Math.max(0, availableWidth) / measured));
+}
 
 const AppCanvasBg        = '#4e5057';     // Couleur de fond générale de l'écran
 const AppPanelBg         = '#1e2430';     // Couleur de fond des panneaux et conteneurs
@@ -86,6 +104,7 @@ const DGChordFont        = 3;          // Police nom d'accord
 const DGChordInk         = '#e2e8f0';     // Couleur nom d'accord
 const DGHintFont         = 1.65;          // Police indice case vide
 const DGHintInk          = '#4b5563';     // Couleur indice case vide
+const DGCompactHintPad   = 8;             // Marge horizontale autour de l'indice compact (px)
 
 // ============================================================================
 // MW — ROUE MODALE / COF (Milieu gauche)
@@ -163,6 +182,8 @@ const PGHeaderFont       = 1.6;           // Police contrôles
 
 const PGSlotGap          = 0.55;          // Espacement entre tuiles
 const PGSlotRadius       = 0.9;           // Arrondi des tuiles
+const PGCompactSlotPad   = 8;             // Marge horizontale autour du numéro compact (px)
+const PGCompactCardMaxW  = 100;           // Largeur maximale des tuiles compactes (px)
 const PGSlotPlayingBg    = '#15803d';     // Fond tuile en lecture
 const PGSlotBorrowBg     = '#ea580c';     // Fond tuile emprunt
 const PGSlotEmptyBg      = '#11161f';     // Fond emplacement vide
@@ -189,6 +210,7 @@ const HMPanelRadius      = 1.2;           // Arrondi panneau
 const HMNotesFont        = 2.85;          // Police liste notes jouées
 const HMChordFont        = 5.0;           // Police accord/intervalle
 const HMFunctionFont     = 3;          // Police fonction harmonique
+const HMCompactY         = 40.5;          // Haut des informations en mode compact (% hauteur)
 
 const HMDiatonicInk      = '#4ade80';     // Couleur accord diatonique
 const HMBorrowInk        = '#fb923c';     // Couleur accord emprunt
@@ -206,6 +228,11 @@ const PNStartMidi        = 36;            // Note MIDI de départ (36 = C2)
 const PNOctaves          = 4;             // Nombre d'octaves par défaut (4 octaves sur pleine largeur)
 const PNMinOctaves       = 2;             // Minimum d'octaves affichables
 const PNMaxOctaves       = 6;             // Maximum d'octaves affichables
+const PNCompactWhiteMinW = 26;            // Largeur visée d'une touche blanche en mode compact (px)
+const PNCompactHoldW     = 112;           // Largeurs minimales des commandes compactes (px)
+const PNCompactClearW    = 75;
+const PNCompactOctW      = 70;
+const PNCompactSwitchW   = 65;
 const PNBlackWidthPct    = 62;            // Largeur touche noire (% blanche)
 const PNBlackHeightPct   = 60;            // Hauteur touche noire (% blanche)
 
