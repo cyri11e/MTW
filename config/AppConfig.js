@@ -92,7 +92,8 @@ const DGHintInk          = '#4b5563';     // Couleur indice case vide
 // ============================================================================
 const MWCenterX          = 16.8;          // Centre X de la roue (% width)
 const MWCenterY          = 40.5;          // Centre Y de la roue (% height)
-const MWRadius           = 17.5;          // Rayon extérieur (% height)
+const MWRadius           = 19;            // Rayon extérieur (% height)
+const MWFontReferenceRadius = 17.5;       // Rayon de référence pour les tailles de police (% height)
 
 const MWMidRatio         = 64;            // Rayon anneau modes (% rayon ext)
 const MWInnerRatio       = 38;            // Rayon moyeu central (% rayon ext)
@@ -115,12 +116,14 @@ const MWHubSubFont       = 1.5;           // Police mode au centre
 const MWRelativeArcInk   = '#fbbf24';     // Couleur arc relatif majeur/mineur
 const MWLockActiveInk    = '#fbbf24';     // Couleur cadenas verrouillé
 const MWLockIdleInk      = '#64748b';     // Couleur cadenas ouvert
-const MWFamilyBtnH       = 3.6;           // Hauteur boutons familles sous la roue
-const MWFamilyBtnGap     = 0.35;          // (inutilisé) espacement boutons familles
+const MWFamilyBtnH       = 3.6;           // Hauteur boutons familles dans les coins
+const MWFamilyBtnMargin  = 0.6;           // Espace entre les boutons et le cercle (% largeur)
 const MWFamilyFont       = 1.45;          // Police boutons familles
+const MWHintOffset       = 1.2;           // Distance de l'aide sous la roue (% hauteur)
 const MWFocusRadius      = 29;            // Rayon de la roue agrandie (% height) : du haut de l'écran au haut du piano
 const MWFocusMaxRadiusW  = 20;            // Rayon max de la roue agrandie (% width)
 const MWFocusColumnGap   = 1.5;           // Espace entre la roue agrandie et les 3 zones de droite (% width)
+const MWNormalColumnGap  = 1.5;           // Espace minimal à droite de la roue normale (% width)
 // ============================================================================
 // PG — SÉQUENCEUR DE PROGRESSION (Milieu droite - Haut)
 // ============================================================================

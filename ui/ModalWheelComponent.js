@@ -53,6 +53,11 @@ class ModalWheelComponent {
 
     this._applyRadii();
     this.familyButtons = [];
+    this.familyGroups = [
+      ['major', 'harmonic_minor', 'melodic_minor'],
+      ['pentatonic', 'blues']
+    ];
+    this.familySelections = this.familyGroups.map(group => group[0]);
 
     this.lockRotation = false;
     this.lockRoot = false;
@@ -67,7 +72,7 @@ class ModalWheelComponent {
   }
 
   _applyRadii() {
-    this.fontScale = this.radius / ry(MWRadius);
+    this.fontScale = this.radius / ry(MWFontReferenceRadius);
     this.rOuter = this.radius;
     this.rMid = this.radius * (MWMidRatio / 100);
     this.rInner = this.radius * (MWInnerRatio / 100);
@@ -75,6 +80,11 @@ class ModalWheelComponent {
 
   _rf(pct) {
     return rf(pct) * this.fontScale;
+  }
+
+  static normalRadius() {
+    return Math.min(ry(MWRadius), rx(MWCenterX) - rx(DGX),
+      rx(PGX) - rx(MWNormalColumnGap) - rx(MWCenterX));
   }
 
   // Mode agrandi : la roue occupe l'espace libéré à gauche de la grille des accords
@@ -87,7 +97,7 @@ class ModalWheelComponent {
     } else {
       this.x = rx(MWCenterX);
       this.y = ry(MWCenterY);
-      this.radius = ry(MWRadius);
+      this.radius = ModalWheelComponent.normalRadius();
     }
     this._applyRadii();
   }
@@ -163,12 +173,16 @@ class ModalWheelComponent {
       return true;
     }
 
-    // 2. Boutons de familles de gammes (sous la roue)
-    if (!isRightClick && !this.lockMode) {
+    // 2. Boutons cycliques de familles de gammes
+    if (!isRightClick) {
       for (let btn of this.familyButtons) {
         if (mx >= btn.x && mx <= btn.x + btn.w && my >= btn.y && my <= btn.y + btn.h) {
+          if (this.lockMode) return true;
+          const currentIndex = btn.keys.indexOf(sc.type);
+          const key = currentIndex < 0 ? btn.key : btn.keys[(currentIndex + 1) % btn.keys.length];
           const rootName = sc.root.getName({ latin: false, forcedNote: sc.rootLetter });
-          this.engine.setScale(rootName, btn.key, 1);
+          this.familySelections[btn.groupIndex] = key;
+          this.engine.setScale(rootName, key, 1);
           return true;
         }
       }
@@ -476,7 +490,7 @@ class ModalWheelComponent {
     textSize(rf(1.45));
     textStyle(NORMAL);
     textAlign(CENTER, CENTER);
-    text("Clic centre : verrouiller Tonique / Mode  •  Clic droit : +/- Note", this.x, this.y + this.radius + ry(7.2));
+    text("Clic centre : verrouiller Tonique / Mode  •  Clic droit : +/- Note", this.x, this.y + this.radius + ry(MWHintOffset));
 
     pop();
   }
@@ -515,58 +529,37 @@ class ModalWheelComponent {
     circle(this.x + Math.cos(endA) * rArc, this.y + Math.sin(endA) * rArc, 4.5);
   }
 
-  // Boutons de familles empilés dans les coins libres sous la roue : 3 à gauche, le reste à droite
+  // Boutons de familles dans les coins libres sous le cercle
   _drawFamilySelector() {
-    const keys = Object.keys(TheoryData.SCALES);
     const btnH = ry(MWFamilyBtnH);
-    const gap = ry(0.6);
-    const margin = rx(0.6);
-    const bottomY = this.y + this.radius + ry(1.8) + btnH;
-
-    const halfWidthAt = (yTop) => {
-      const dy = Math.max(0, yTop - this.y);
-      return dy >= this.radius ? 0 : Math.sqrt(this.radius * this.radius - dy * dy);
-    };
-    const stackTop = (n) => bottomY - n * btnH - (n - 1) * gap;
-
-    const groups = [
-      { list: keys.slice(0, 3), side: 'left' },
-      { list: keys.slice(3), side: 'right' }
-    ];
-
+    const top = this.y + this.radius - btnH;
+    const dy = Math.max(0, top - this.y);
+    const half = dy >= this.radius ? 0 : Math.sqrt(this.radius * this.radius - dy * dy);
+    const btnW = Math.max(0, this.radius - half - rx(MWFamilyBtnMargin));
     this.familyButtons = [];
-    for (const { list, side } of groups) {
-      if (list.length === 0) continue;
-      const top = stackTop(list.length);
-      const half = halfWidthAt(top);
-      let bx;
-      let btnW;
-      if (side === 'left') {
-        bx = rx(DGX);
-        btnW = Math.max(rx(5), this.x - half - margin - bx);
-      } else {
-        bx = this.x + half + margin;
-        btnW = Math.max(rx(5), rx(PGX) - margin - bx);
-      }
+    this.familyGroups.forEach((keys, groupIndex) => {
+      const currentType = this.engine.currentScale.type;
+      if (keys.includes(currentType)) this.familySelections[groupIndex] = currentType;
+      const key = this.familySelections[groupIndex];
+      const isSelected = currentType === key;
+      const bx = groupIndex === 0 ? this.x - this.radius : this.x + this.radius - btnW;
 
-      list.forEach((key, i) => {
-        const by = top + i * (btnH + gap);
-        const isSelected = this.engine.currentScale.type === key;
+      fill(isSelected ? MWModeActiveBg : MWModeIdleBg);
+      stroke(isSelected ? DGTileRootBorder : DGTileBorder);
+      strokeWeight(1);
+      rect(bx, top, btnW, btnH, ry(0.6));
 
-        fill(isSelected ? MWModeActiveBg : MWModeIdleBg);
-        stroke(isSelected ? DGTileRootBorder : DGTileBorder);
-        strokeWeight(1);
-        rect(bx, by, btnW, btnH, ry(0.6));
+      noStroke();
+      fill(this.lockMode ? AppTextMuted : (isSelected ? AppTextPrimary : AppTextSecondary));
+      textStyle(isSelected ? BOLD : NORMAL);
+      const label = TheoryData.SCALES[key].label;
+      const baseSize = rf(MWFamilyFont);
+      textSize(baseSize);
+      textSize(Math.min(baseSize, baseSize * Math.max(0, btnW - rx(MWFamilyBtnMargin)) / textWidth(label)));
+      textAlign(CENTER, CENTER);
+      text(label, bx + btnW / 2, top + btnH / 2);
 
-        noStroke();
-        fill(this.lockMode ? AppTextMuted : (isSelected ? AppTextPrimary : AppTextSecondary));
-        textSize(rf(MWFamilyFont));
-        textStyle(isSelected ? BOLD : NORMAL);
-        textAlign(CENTER, CENTER);
-        text(TheoryData.SCALES[key].label, bx + btnW / 2, by + btnH / 2);
-
-        this.familyButtons.push({ key, x: bx, y: by, w: btnW, h: btnH });
-      });
-    }
+      this.familyButtons.push({ groupIndex, keys, key, x: bx, y: top, w: btnW, h: btnH });
+    });
   }
 }

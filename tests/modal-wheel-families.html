@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>Test familles de la roue</title></head>
+<body>
+<pre id="result">Test en cours...</pre>
+<script src="../config/AppConfig.js"></script>
+<script src="../core/TheoryData.js"></script>
+<script src="../core/Note.js"></script>
+<script src="../core/Interval.js"></script>
+<script src="../core/Scale.js"></script>
+<script src="../core/Chord.js"></script>
+<script src="../core/MusicEngine.js"></script>
+<script src="../ui/ModalWheelComponent.js"></script>
+<script>
+  try {
+    const expect = (condition, message) => { if (!condition) throw new Error(message); };
+    window.width = 1200;
+    window.height = 800;
+    window.HALF_PI = Math.PI / 2;
+    window.TWO_PI = Math.PI * 2;
+    window.LEFT = 'left';
+    window.RIGHT = 'right';
+    window.BOLD = 'bold';
+    window.NORMAL = 'normal';
+    window.CENTER = 'center';
+    window.fill = window.stroke = window.strokeWeight = window.rect =
+      window.noStroke = window.textSize = window.textStyle = window.textAlign = window.text = () => {};
+    window.textWidth = text => text.length * 8;
+
+    const engine = new MusicEngine();
+    engine.setScale('F#', 'major', 3);
+    const wheel = new ModalWheelComponent(engine, { x: 200, y: 250, radius: 140 });
+    const draw = () => wheel._drawFamilySelector();
+    const click = (group, button = LEFT) => {
+      draw();
+      const r = wheel.familyButtons[group];
+      return wheel.handleMousePressed(r.x + r.w / 2, r.y + r.h / 2, button);
+    };
+
+    draw();
+    expect(wheel.familyButtons.length === 2, 'Deux boutons de famille');
+    expect(wheel.familyButtons.every(r => r.y + r.h === wheel.y + wheel.radius),
+      'Boutons alignés en bas du cercle');
+    expect(wheel.familyButtons.every((r, i) =>
+      Math.hypot((i === 0 ? r.x + r.w : r.x) - wheel.x, r.y - wheel.y) >= wheel.radius),
+      'Les boutons restent hors du cercle');
+    window.width = 900;
+    window.height = 1000;
+    const normalRadius = ModalWheelComponent.normalRadius();
+    expect(rx(MWCenterX) - normalRadius >= rx(DGX) &&
+      rx(MWCenterX) + normalRadius <= rx(PGX) - rx(MWNormalColumnGap),
+      'Roue normale contenue dans sa colonne');
+    window.width = 1200;
+    window.height = 800;
+    expect(click(0) && engine.currentScale.type === 'harmonic_minor', 'Majeure vers mineure harmonique');
+    expect(engine.currentScale.root.pc === 6 && engine.currentScale.rootLetter === 'F'
+      && engine.currentScale.mode === 1, 'Tonique conservée et mode initial');
+    click(0);
+    expect(engine.currentScale.type === 'melodic_minor', 'Mineure mélodique');
+    click(0);
+    expect(engine.currentScale.type === 'major', 'Boucle des trois familles');
+    click(1);
+    expect(engine.currentScale.type === 'pentatonic', 'Première sélection pentatonique');
+    click(1);
+    expect(engine.currentScale.type === 'blues', 'Pentatonique vers blues');
+    click(0);
+    expect(engine.currentScale.type === 'major', 'Retour à la famille affichée à gauche');
+    click(1);
+    expect(engine.currentScale.type === 'blues', 'Dernière famille de droite mémorisée');
+    click(1);
+    expect(engine.currentScale.type === 'pentatonic', 'Boucle des deux familles');
+
+    engine.setScale('F#', 'melodic_minor', 1);
+    draw();
+    expect(wheel.familyButtons[0].key === 'melodic_minor', 'Synchronisation avec une gamme chargée');
+    wheel.lockMode = true;
+    click(0);
+    expect(engine.currentScale.type === 'melodic_minor', 'Verrouillage du mode');
+    wheel.lockMode = false;
+    click(0, RIGHT);
+    expect(engine.currentScale.type === 'melodic_minor', 'Clic droit sans changement de famille');
+    document.getElementById('result').textContent = 'Tous les tests des familles ont réussi.';
+  } catch (error) {
+    document.getElementById('result').textContent = `ÉCHEC : ${error.stack}`;
+  }
+</script>
+</body>
+</html>

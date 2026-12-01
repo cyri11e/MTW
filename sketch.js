@@ -10,7 +10,7 @@ function _buildResponsiveComponents() {
   modalWheel = new ModalWheelComponent(engine, {
     x: rx(MWCenterX),
     y: ry(MWCenterY),
-    radius: ry(MWRadius)
+    radius: ModalWheelComponent.normalRadius()
   });
 
   if (!progression) {
@@ -106,10 +106,12 @@ function windowResized() {
   const savedOctaves = piano.octaves;
   const savedLocks = { r: modalWheel.lockRotation, k: modalWheel.lockRoot, m: modalWheel.lockMode };
   const savedFocus = modalWheel.focus;
+  const savedFamilySelections = modalWheel.familySelections.slice();
 
   _buildResponsiveComponents();
 
   modalWheel.setFocus(savedFocus);
+  modalWheel.familySelections = savedFamilySelections;
   piano.octaves = savedOctaves;
   piano._buildKeys();
   modalWheel.lockRotation = savedLocks.r;
