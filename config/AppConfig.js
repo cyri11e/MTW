@@ -35,16 +35,31 @@ const AppRomanFontFamily = "'PT Serif', 'Noto Serif', serif";  // Chiffres romai
 const AppFontFamily      = "'Noto Sans', 'Noto Sans Symbols', 'Noto Sans Symbols 2', 'Noto Music', sans-serif";  // Police globale (identique Mac / PC)
 const AppMinW            = 900;           // Seuil de largeur du mode compact (px)
 const AppCompactMinW     = 320;           // Largeur minimale en mode compact (px)
+const AppCompactColumnMinW = 32;          // Espace minimal à droite de la roue (px)
 const AppMinH            = 600;           // Hauteur minimale du canvas en pixels
 const AppCompactRatio    = 1.35;          // Rapport largeur/hauteur sous lequel activer le mode compact
 const appIsCompact       = () => width < AppMinW || width / height < AppCompactRatio;
+const appReferenceWidth  = () => Math.max(AppMinW, Math.ceil(height * AppCompactRatio));
+const wheelRx            = pct => Math.round(Math.max(width, AppMinW) * pct / 100);
+const wheelRf            = pct => Math.max(9, Math.round(Math.min(Math.max(width, AppMinW), height) * pct / 100));
 
-function compactSlotWidths(totalWidth, gap, narrowSlots, narrowWidth) {
+function referenceRightColumnWidth(focus) {
+  const referenceWidth = appReferenceWidth();
+  if (!focus) return Math.round(referenceWidth * PGW / 100);
+  const radius = Math.min(ry(MWFocusRadius), Math.round(referenceWidth * MWFocusMaxRadiusW / 100));
+  return Math.round(referenceWidth * DGW / 100) - 2 * radius
+    - Math.round(referenceWidth * MWFocusColumnGap / 100);
+}
+
+function compactSlotWidths(totalWidth, gap, narrowSlots, narrowWidth, targetWidth) {
   const available = Math.max(0, totalWidth - gap * (narrowSlots.length - 1));
   const narrowCount = narrowSlots.filter(Boolean).length;
   const wideCount = narrowSlots.length - narrowCount;
-  if (!wideCount) return narrowSlots.map(() => available / narrowSlots.length);
-  const small = Math.min(narrowWidth, available / narrowSlots.length);
+  const equalWidth = available / narrowSlots.length;
+  if (!wideCount || !narrowCount || equalWidth >= targetWidth) {
+    return narrowSlots.map(() => equalWidth);
+  }
+  const small = Math.max(Math.min(narrowWidth, equalWidth), (available - targetWidth * wideCount) / narrowCount);
   const large = (available - small * narrowCount) / wideCount;
   return narrowSlots.map(narrow => narrow ? small : large);
 }
@@ -183,7 +198,6 @@ const PGHeaderFont       = 1.6;           // Police contrôles
 const PGSlotGap          = 0.55;          // Espacement entre tuiles
 const PGSlotRadius       = 0.9;           // Arrondi des tuiles
 const PGCompactSlotPad   = 8;             // Marge horizontale autour du numéro compact (px)
-const PGCompactCardMaxW  = 100;           // Largeur maximale des tuiles compactes (px)
 const PGSlotPlayingBg    = '#15803d';     // Fond tuile en lecture
 const PGSlotBorrowBg     = '#ea580c';     // Fond tuile emprunt
 const PGSlotEmptyBg      = '#11161f';     // Fond emplacement vide

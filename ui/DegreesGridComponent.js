@@ -156,8 +156,14 @@ class DegreesGridComponent {
 
     textSize(rf(DGHintFont * this._fontScale()));
     const hintWidth = Math.max(...slotHints.map(hint => textWidth(formatMusicNotation(hint)))) + DGCompactHintPad;
+    const referenceWidth = appReferenceWidth();
+    const referenceGridW = this.compact
+      ? referenceRightColumnWidth(true)
+      : Math.round(referenceWidth * DGW / 100);
+    const referenceGap = Math.round(referenceWidth * DGTileGap / 100);
+    const targetWidth = Math.max(0, (referenceGridW - referenceGap * 11) / 12);
     const widths = appIsCompact()
-      ? compactSlotWidths(w, gap, slotOrder.map(slot => !diatonicBySlot.has(slot)), hintWidth)
+      ? compactSlotWidths(w, gap, slotOrder.map(slot => !diatonicBySlot.has(slot)), hintWidth, targetWidth)
       : slotOrder.map(() => (w - gap * 11) / 12);
     const fullWidth = Math.max(...widths);
     let cx = x;

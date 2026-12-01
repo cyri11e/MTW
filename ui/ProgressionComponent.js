@@ -772,16 +772,11 @@ class ProgressionComponent {
     const slotH = this.height - headerH - ry(1.0);
     textSize(rf(PGHeaderFont));
     const narrowWidth = Math.max(textWidth('+'), textWidth(String(this.maxSlots))) + PGCompactSlotPad;
+    const referenceGap = Math.round(appReferenceWidth() * PGSlotGap / 100);
+    const targetWidth = Math.max(0, (referenceRightColumnWidth(this.compactWheel) - referenceGap * this.maxSlots) / (this.maxSlots + 1));
     const widths = appIsCompact()
-      ? compactSlotWidths(this.width, gap, [false, ...Array.from({ length: this.maxSlots }, (_, i) => !this.steps[i])], narrowWidth)
+      ? compactSlotWidths(this.width, gap, [false, ...Array.from({ length: this.maxSlots }, (_, i) => !this.steps[i])], narrowWidth, targetWidth)
       : Array(this.maxSlots + 1).fill((this.width - gap * this.maxSlots) / (this.maxSlots + 1));
-    if (appIsCompact()) {
-      textSize(rf(PGSectionFont));
-      const sectionLimit = Math.max((this.width - gap * this.maxSlots) / (this.maxSlots + 1),
-        textWidth('Refrain') + ry(PGHeaderH) * PGSectionDeleteScale + PGCompactSlotPad);
-      widths[0] = Math.min(widths[0], sectionLimit);
-      for (let i = 1; i < widths.length; i++) widths[i] = Math.min(widths[i], PGCompactCardMaxW);
-    }
 
     this.slotRects = [];
     this._drawSectionSelector(this.x, slotY, widths[0], slotH, radius);

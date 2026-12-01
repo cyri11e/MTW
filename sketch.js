@@ -5,10 +5,23 @@ let progression;
 let piano;
 let monitor;
 
+function _canvasWidth(focus) {
+  const referenceWidth = Math.max(AppMinW, windowWidth);
+  const canvasHeight = Math.max(AppMinH, windowHeight);
+  const percentW = pct => Math.round(referenceWidth * pct / 100);
+  const radius = focus
+    ? Math.min(Math.round(canvasHeight * MWFocusRadius / 100), percentW(MWFocusMaxRadiusW))
+    : Math.min(Math.round(canvasHeight * MWRadius / 100), percentW(MWCenterX) - percentW(DGX),
+      percentW(PGX) - percentW(MWNormalColumnGap) - percentW(MWCenterX));
+  const wheelRight = focus ? percentW(DGX) + 2 * radius : percentW(MWCenterX) + radius;
+  const gap = percentW(focus ? MWFocusColumnGap : MWNormalColumnGap);
+  const minimum = Math.ceil((wheelRight + gap + AppCompactColumnMinW) / ((DGX + DGW) / 100));
+  return Math.max(AppCompactMinW, minimum, windowWidth);
+}
 
 function _buildResponsiveComponents() {
   modalWheel = new ModalWheelComponent(engine, {
-    x: rx(MWCenterX),
+    x: wheelRx(MWCenterX),
     y: ry(MWCenterY),
     radius: ModalWheelComponent.normalRadius()
   });
@@ -77,7 +90,7 @@ async function setup() {
     console.error('[fonts] échec du chargement :', e);
   }
 
-  const w = Math.max(AppCompactMinW, windowWidth);
+  const w = _canvasWidth(false);
   const h = Math.max(AppMinH, windowHeight);
   const cnv = createCanvas(w, h);
   cnv.elt.oncontextmenu = () => false;
@@ -99,7 +112,7 @@ async function setup() {
 
 function windowResized() {
   if (!progression || !piano || !modalWheel) return;
-  const w = Math.max(AppCompactMinW, windowWidth);
+  const w = _canvasWidth(modalWheel.focus);
   const h = Math.max(AppMinH, windowHeight);
   resizeCanvas(w, h);
 
@@ -125,12 +138,18 @@ function windowResized() {
 function _applyRightColumn() {
   let x = rx(PGX);
   let w = rx(PGW);
+  const wheelRight = modalWheel.x + modalWheel.radius + wheelRx(MWNormalColumnGap);
+  if (!modalWheel.focus && wheelRight > x) {
+    x = wheelRight;
+    w = rx(DGX) + rx(DGW) - x;
+  }
   if (modalWheel.focus) {
-    x = modalWheel.x + modalWheel.radius + rx(MWFocusColumnGap);
+    x = modalWheel.x + modalWheel.radius + wheelRx(MWFocusColumnGap);
     w = rx(DGX) + rx(DGW) - x;
   }
   progression.x = x;
   progression.width = w;
+  progression.compactWheel = modalWheel.focus;
   monitor.x = x;
   monitor.width = w;
   degreesGrid.compact = modalWheel.focus;
@@ -170,7 +189,11 @@ function mousePressed() {
   }
 
   if (progression.handleMousePressed(mouseX, mouseY, mouseButton)) return;
-  if (modalWheel.handleMousePressed(mouseX, mouseY, mouseButton)) return;
+  const previousFocus = modalWheel.focus;
+  if (modalWheel.handleMousePressed(mouseX, mouseY, mouseButton)) {
+    if (modalWheel.focus !== previousFocus && width !== _canvasWidth(modalWheel.focus)) windowResized();
+    return;
+  }
   piano.handleMousePressed(mouseX, mouseY);
 }
 

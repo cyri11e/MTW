@@ -79,23 +79,23 @@ class ModalWheelComponent {
   }
 
   _rf(pct) {
-    return rf(pct) * this.fontScale;
+    return wheelRf(pct) * this.fontScale;
   }
 
   static normalRadius() {
-    return Math.min(ry(MWRadius), rx(MWCenterX) - rx(DGX),
-      rx(PGX) - rx(MWNormalColumnGap) - rx(MWCenterX));
+    return Math.min(ry(MWRadius), wheelRx(MWCenterX) - wheelRx(DGX),
+      wheelRx(PGX) - wheelRx(MWNormalColumnGap) - wheelRx(MWCenterX));
   }
 
   // Mode agrandi : la roue occupe l'espace libéré à gauche de la grille des accords
   setFocus(focus) {
     this.focus = focus;
     if (focus) {
-      this.radius = Math.min(ry(MWFocusRadius), rx(MWFocusMaxRadiusW));
-      this.x = rx(DGX) + this.radius;
+      this.radius = Math.min(ry(MWFocusRadius), wheelRx(MWFocusMaxRadiusW));
+      this.x = wheelRx(DGX) + this.radius;
       this.y = ry(DGY) + ry(0.8) + this.radius;
     } else {
-      this.x = rx(MWCenterX);
+      this.x = wheelRx(MWCenterX);
       this.y = ry(MWCenterY);
       this.radius = ModalWheelComponent.normalRadius();
     }
@@ -109,7 +109,7 @@ class ModalWheelComponent {
 
   _lockBtnRect() {
     const s = ry(3.3);
-    return { x: this._focusBtnRect().x - rx(0.4) - s, y: this.y - this.radius - ry(0.8), w: s, h: s };
+    return { x: this._focusBtnRect().x - wheelRx(0.4) - s, y: this.y - this.radius - ry(0.8), w: s, h: s };
   }
 
   _pcToFifthIndex(pc) {
@@ -290,7 +290,7 @@ class ModalWheelComponent {
   _drawPadlock(cx, cy, isLocked, activeColor = MWLockActiveInk) {
     push();
     const col = isLocked ? activeColor : MWLockIdleInk;
-    const s = Math.max(1, rf(1.0) / 10);
+    const s = Math.max(1, wheelRf(1.0) / 10);
 
     noFill();
     stroke(col);
@@ -460,8 +460,8 @@ class ModalWheelComponent {
 
     // Flèches Gauche / Droite (Tonique)
     fill(this.lockRoot ? 65 : AppAccentGold);
-    text('◀', this.x - this.rInner + rx(0.9), this.y);
-    text('▶', this.x + this.rInner - rx(0.9), this.y);
+    text('◀', this.x - this.rInner + wheelRx(0.9), this.y);
+    text('▶', this.x + this.rInner - wheelRx(0.9), this.y);
 
     const boxW = this.rInner * 1.25;
 
@@ -471,7 +471,7 @@ class ModalWheelComponent {
     textSize(this._rf(MWHubTitleFont));
     textStyle(NORMAL);
     textLeading(this._rf(MWHubTitleFont) * 1.1);
-    text(formatMusicNotation(`${rootName} ${familyLabel}`), this.x + rx(0.4), this.y - ry(1.8), boxW, this.rInner * 0.55);
+    text(formatMusicNotation(`${rootName} ${familyLabel}`), this.x + wheelRx(0.4), this.y - ry(1.8), boxW, this.rInner * 0.55);
 
     // Ligne 2 : Cadenas Mode + Nom du mode
     this._drawPadlock(this.x - this.rInner * 0.56, this.y + ry(1.9), this.lockMode, AppAccentCyan);
@@ -479,7 +479,7 @@ class ModalWheelComponent {
     textSize(this._rf(MWHubSubFont));
     textStyle(NORMAL);
     textLeading(this._rf(MWHubSubFont) * 1.1);
-    text(formatMusicNotation(modeLabel), this.x + rx(0.4), this.y + ry(1.9), boxW, this.rInner * 0.48);
+    text(formatMusicNotation(modeLabel), this.x + wheelRx(0.4), this.y + ry(1.9), boxW, this.rInner * 0.48);
 
     rectMode(CORNER);
 
@@ -487,7 +487,7 @@ class ModalWheelComponent {
     this._drawFamilySelector();
 
     fill(AppTextMuted);
-    textSize(rf(1.45));
+    textSize(wheelRf(1.45));
     textStyle(NORMAL);
     textAlign(CENTER, CENTER);
     text("Clic centre : verrouiller Tonique / Mode  •  Clic droit : +/- Note", this.x, this.y + this.radius + ry(MWHintOffset));
@@ -535,7 +535,7 @@ class ModalWheelComponent {
     const top = this.y + this.radius - btnH;
     const dy = Math.max(0, top - this.y);
     const half = dy >= this.radius ? 0 : Math.sqrt(this.radius * this.radius - dy * dy);
-    const btnW = Math.max(0, this.radius - half - rx(MWFamilyBtnMargin));
+    const btnW = Math.max(0, this.radius - half - wheelRx(MWFamilyBtnMargin));
     this.familyButtons = [];
     this.familyGroups.forEach((keys, groupIndex) => {
       const currentType = this.engine.currentScale.type;
@@ -553,9 +553,9 @@ class ModalWheelComponent {
       fill(this.lockMode ? AppTextMuted : (isSelected ? AppTextPrimary : AppTextSecondary));
       textStyle(isSelected ? BOLD : NORMAL);
       const label = TheoryData.SCALES[key].label;
-      const baseSize = rf(MWFamilyFont);
+      const baseSize = wheelRf(MWFamilyFont);
       textSize(baseSize);
-      textSize(Math.min(baseSize, baseSize * Math.max(0, btnW - rx(MWFamilyBtnMargin)) / textWidth(label)));
+      textSize(Math.min(baseSize, baseSize * Math.max(0, btnW - wheelRx(MWFamilyBtnMargin)) / textWidth(label)));
       textAlign(CENTER, CENTER);
       text(label, bx + btnW / 2, top + btnH / 2);
 

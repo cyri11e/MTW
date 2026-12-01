@@ -21,6 +21,37 @@
       const expect = (condition, message) => { if (!condition) throw new Error(message); };
       createCanvas(700, 800);
       noLoop();
+      const mask = [false, false, true, true];
+      const equal = compactSlotWidths(400, 0, mask, 20, 100);
+      const slight = compactSlotWidths(390, 0, mask, 20, 100);
+      const narrower = compactSlotWidths(300, 0, mask, 20, 100);
+      const fallback = compactSlotWidths(180, 0, mask, 20, 100);
+      expect(equal.every(w => w === 100) && slight[0] === 100 && slight[2] === 95,
+        'Transition progressive sans changement brutal');
+      expect(narrower[0] === 100 && narrower[2] === 50, 'Seules les tuiles vides se réduisent');
+      expect(fallback[0] === 70 && fallback[2] === 20, 'Réduction des tuiles utiles en dernier recours');
+      expect(compactSlotWidths(200, 0, [false, false], 20, 100).every(w => w === 100),
+        'Répartition sans emplacement vide');
+      const wheelRadius = ModalWheelComponent.normalRadius();
+      const wheelCenter = wheelRx(MWCenterX);
+      const wheelFont = wheelRf(MWNoteFont);
+      resizeCanvas(900, 800);
+      expect(ModalWheelComponent.normalRadius() === wheelRadius && wheelRx(MWCenterX) === wheelCenter
+        && wheelRf(MWNoteFont) === wheelFont, 'Roue inchangée sur écran étroit');
+      resizeCanvas(1079, 800);
+      const thresholdEngine = new MusicEngine();
+      const thresholdGrid = new DegreesGridComponent(thresholdEngine);
+      thresholdGrid.draw();
+      const nearThreshold = thresholdGrid.degreeCards[0].w;
+      resizeCanvas(900, 800);
+      thresholdGrid.draw();
+      expect(Math.abs(thresholdGrid.degreeCards[0].w - nearThreshold) < 0.001,
+        'Largeur des tuiles utiles maintenue après le seuil');
+      resizeCanvas(1080, 800);
+      thresholdGrid.draw();
+      expect(Math.abs(thresholdGrid.degreeCards[0].w - nearThreshold) < 0.2,
+        'Pas de saut au seuil compact');
+      resizeCanvas(700, 800);
       const engine = new MusicEngine();
       engine.setScale('C', 'major', 1);
       const grid = new DegreesGridComponent(engine);
