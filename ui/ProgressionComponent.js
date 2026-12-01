@@ -7,12 +7,16 @@ class ProgressionComponent {
     this.height = height;
     this.maxSlots = maxSlots;
 
-    this.steps = [];
+    this.sections = ['Intro', 'Couplet', 'Refrain'].map(name => ({ name, steps: [] }));
+    this.sectionIndex = 0;
+    this.sectionOffset = 0;
+    this.sectionRects = [];
     this.slotRects = [];
 
     this.bpm = PGDefaultBpm;
     this.beatsPerChord = PGBeatsPerMeasure;
     this.isPlaying = false;
+    this.playAll = false;
     this.currentStepIndex = -1;
     this.measureStartTime = 0;
     this._timerId = null;
@@ -20,6 +24,56 @@ class ProgressionComponent {
     this.draggedPayload = null;
     this.title = '';
     this.statusHint = "Glissez un degré ci-dessus ou appuyez sur Espace / Sustain";
+  }
+
+  get steps() {
+    return this.sections[this.sectionIndex].steps;
+  }
+
+  set steps(steps) {
+    this.sections[this.sectionIndex].steps = steps;
+  }
+
+  selectSection(index, stopPlayback = true) {
+    if (index < 0 || index >= this.sections.length) return;
+    if (stopPlayback && this.isPlaying) this.stop();
+    this.sectionIndex = index;
+    this.sectionOffset = Math.max(0, Math.min(this.sectionOffset, index));
+    if (index >= this.sectionOffset + PGSectionVisible) {
+      this.sectionOffset = index - PGSectionVisible + 1;
+    }
+    this.draggedPayload = null;
+    if (typeof redraw === 'function') redraw();
+  }
+
+  addSection() {
+    let number = this.sections.length + 1;
+    while (this.sections.some(section => section.name === `Section ${number}`)) number++;
+    const defaultName = `Section ${number}`;
+    const input = window.prompt('Nom de la section :', defaultName);
+    if (input === null) return;
+    const name = input.trim();
+    if (!name) {
+      window.alert('Le nom de la section est obligatoire.');
+      return;
+    }
+    this.sections.push({ name, steps: [] });
+    this.selectSection(this.sections.length - 1);
+  }
+
+  deleteSection(index) {
+    if (this.sections.length === 1) {
+      window.alert('La séquence doit conserver au moins une section.');
+      return;
+    }
+    const section = this.sections[index];
+    if (section.steps.length && !window.confirm(`Supprimer la section « ${section.name} » et ses accords ?`)) return;
+    if (this.isPlaying) this.stop();
+    this.sections.splice(index, 1);
+    if (index < this.sectionIndex) this.sectionIndex--;
+    else if (index === this.sectionIndex) this.sectionIndex = Math.min(index, this.sections.length - 1);
+    this.sectionOffset = Math.min(this.sectionOffset, Math.max(0, this.sections.length - PGSectionVisible));
+    this.selectSection(this.sectionIndex, false);
   }
 
   captureCurrentChord(targetIndex = null) {
@@ -88,7 +142,7 @@ class ProgressionComponent {
     if (index >= 0 && index < this.steps.length) {
       this.steps[index] = null;
       this._trimTrailingGaps();
-      if (this.steps.length === 0) this.stop();
+      if (this.steps.length === 0 && this.isPlaying) this.stop();
       if (typeof redraw === 'function') redraw();
     }
   }
@@ -96,18 +150,19 @@ class ProgressionComponent {
   clear() {
     this.stop();
     this.steps = [];
-    this.title = '';
     this.statusHint = "Glissez un degré ci-dessus ou appuyez sur Espace / Sustain";
     if (typeof redraw === 'function') redraw();
   }
 
-  togglePlay() {
-    if (this.isPlaying) this.stop();
-    else this.play();
+  togglePlay(all = false) {
+    if (this.isPlaying && this.playAll === all) this.stop();
+    else this.play(all);
   }
 
-  play() {
-    if (this.steps.length === 0) {
+  play(all = false) {
+    const first = all ? this.sections.findIndex(section => section.steps.length > 0) : this.sectionIndex;
+    if (first < 0 || this.sections[first].steps.length === 0) {
+      if (this.isPlaying) this.stop();
       this.statusHint = "Ajoutez au moins 1 accord dans la timeline avant de lancer PLAY !";
       if (typeof redraw === 'function') redraw();
       return;
@@ -115,7 +170,9 @@ class ProgressionComponent {
 
     if (this._timerId) clearInterval(this._timerId);
 
+    this.selectSection(first, false);
     this.isPlaying = true;
+    this.playAll = all;
     this.currentStepIndex = -1;
     this._triggerNextMeasure();
 
@@ -148,12 +205,44 @@ class ProgressionComponent {
     if (typeof redraw === 'function') redraw();
   }
 
+  _bpmWidth() {
+    push();
+    textStyle(BOLD);
+    textSize(rf(PGHeaderFont));
+    const digits = String(PGMaxBpm).length;
+    const labelWidth = Math.max(...Array.from({ length: 10 }, (_, n) =>
+      textWidth(`${String(n).repeat(digits)} BPM`)));
+    // p5 ignore les espaces en fin de chaîne dans textWidth.
+    const spaceWidth = textWidth('M M') - textWidth('MM');
+    const signWidth = Math.max(textWidth('−'), textWidth('+'));
+    const w = 2 * signWidth + labelWidth + 2 * spaceWidth
+      + rf(PGHeaderFont) * PGBpmBoxPadding;
+    pop();
+    return w;
+  }
+
+  _bpmZones(x, w) {
+    const zoneW = w / (2 * PGBpmClickSteps.length);
+    return PGBpmClickSteps.flatMap((step, index) => [
+      { x: x + w / 2 - (index + 1) * zoneW, w: zoneW, step: -step },
+      { x: x + w / 2 + index * zoneW, w: zoneW, step }
+    ]);
+  }
+
   _triggerNextMeasure() {
     if (this.steps.length === 0) {
       this.stop();
       return;
     }
 
+    if (this.currentStepIndex + 1 >= this.steps.length && this.playAll) {
+      let next = this.sectionIndex;
+      do {
+        next = (next + 1) % this.sections.length;
+      } while (next !== this.sectionIndex && this.sections[next].steps.length === 0);
+      this.selectSection(next, false);
+      this.currentStepIndex = -1;
+    }
     this.currentStepIndex = (this.currentStepIndex + 1) % this.steps.length;
     this.measureStartTime = millis();
 
@@ -179,22 +268,27 @@ class ProgressionComponent {
     const hy = this.y;
     const headerH = ry(PGHeaderH);
     const playW = rx(PGPlayBtnW);
-    const bpmW = rx(PGBpmBoxW);
+    const bpmW = this._bpmWidth();
     const capW = rx(PGCaptureBtnW);
     const clrW = rx(PGClearBtnW);
     const gap = rx(PGSlotGap);
 
-    // 1. Bouton Play / Stop
+    // 1. Lecture de la section ou de toutes les sections
     if (!isRightClick && mx >= this.x && mx <= this.x + playW && my >= hy - 2 && my <= hy + headerH + 2) {
-      this.togglePlay();
+      this.togglePlay(false);
+      return true;
+    }
+    const playAllX = this.x + playW + gap;
+    if (!isRightClick && mx >= playAllX && mx <= playAllX + playW && my >= hy - 2 && my <= hy + headerH + 2) {
+      this.togglePlay(true);
       return true;
     }
 
     // 2. Contrôleur BPM
-    const bpmX = this.x + playW + gap;
+    const bpmX = playAllX + playW + gap;
     if (!isRightClick && mx >= bpmX && mx <= bpmX + bpmW && my >= hy - 2 && my <= hy + headerH + 2) {
-      if (mx < bpmX + bpmW / 2) this.setBpm(this.bpm - PGBpmStep);
-      else this.setBpm(this.bpm + PGBpmStep);
+      const zone = this._bpmZones(bpmX, bpmW).find(z => mx >= z.x && mx <= z.x + z.w);
+      if (zone) this.setBpm(this.bpm + zone.step);
       return true;
     }
 
@@ -220,6 +314,21 @@ class ProgressionComponent {
     if (!isRightClick && mx >= clrX && mx <= clrX + clrW && my >= hy - 2 && my <= hy + headerH + 2) {
       this.clear();
       return true;
+    }
+
+    if (!isRightClick) {
+      for (const r of this.sectionRects) {
+        if (mx < r.x || mx > r.x + r.w || my < r.y || my > r.y + r.h) continue;
+        if (r.action === 'select') this.selectSection(r.index);
+        else if (r.action === 'delete') this.deleteSection(r.index);
+        else if (r.action === 'add') this.addSection();
+        else if (r.action === 'up' || r.action === 'down') {
+          const change = r.action === 'up' ? -1 : 1;
+          this.sectionOffset = Math.max(0, Math.min(this.sections.length - PGSectionVisible, this.sectionOffset + change));
+          if (typeof redraw === 'function') redraw();
+        }
+        return true;
+      }
     }
 
     // 5. Interaction sur les tuiles de la timeline
@@ -301,7 +410,7 @@ class ProgressionComponent {
 
     const sc = this.engine.currentScale;
     const data = {
-      version: 1,
+      version: 2,
       title,
       bpm: this.bpm,
       scale: {
@@ -309,11 +418,15 @@ class ProgressionComponent {
         type: sc.type,
         mode: sc.mode
       },
-      steps: this.steps.map(step => step && {
-        chord: this._serializeChord(step.chord),
-        midiNotes: step.midiNotes,
-        fretboard: step.fretboard || null
-      })
+      sectionIndex: this.sectionIndex,
+      sections: this.sections.map(section => ({
+        name: section.name,
+        steps: section.steps.map(step => step && {
+          chord: this._serializeChord(step.chord),
+          midiNotes: step.midiNotes,
+          fretboard: step.fretboard || null
+        })
+      }))
     };
 
     this.title = title;
@@ -345,25 +458,45 @@ class ProgressionComponent {
   }
 
   _applySequence(data) {
-    if (!data || !Array.isArray(data.steps)) throw new Error("pas de séquence");
+    if (!data) throw new Error("pas de séquence");
+    const savedSections = Array.isArray(data.sections)
+      ? data.sections
+      : Array.isArray(data.steps) ? [{ name: 'Intro', steps: data.steps }] : null;
+    if (!savedSections || !savedSections.length) throw new Error("pas de sections");
+    const scale = data.scale && data.scale.type && data.scale.type !== 'custom'
+      ? Scale.fromName(data.scale.root, data.scale.type, data.scale.mode || 1)
+      : this.engine.currentScale;
+    const sections = savedSections.map(section => {
+      if (!section || typeof section.name !== 'string' || !section.name.trim() ||
+          !Array.isArray(section.steps) || section.steps.length > this.maxSlots) {
+        throw new Error('section invalide');
+      }
+      const steps = section.steps.map(s => {
+        if (s === null) return null;
+        if (!s || !s.chord || !Array.isArray(s.chord.degrees)) throw new Error('accord invalide');
+        if (s.midiNotes != null && (!Array.isArray(s.midiNotes) ||
+            s.midiNotes.some(n => !Number.isInteger(n) || n < 0 || n > 127))) {
+          throw new Error('notes MIDI invalides');
+        }
+        const chord = this._deserializeChord(s.chord);
+        const entry = {
+          chord,
+          analysis: scale.analyzeChord(chord),
+          midiNotes: s.midiNotes && s.midiNotes.length ? s.midiNotes : this._buildDefaultVoicing(chord)
+        };
+        if (s.fretboard) entry.fretboard = s.fretboard;
+        return entry;
+      });
+      while (steps.length && !steps[steps.length - 1]) steps.pop();
+      return { name: section.name, steps };
+    });
 
     this.stop();
-    if (data.scale && data.scale.type && data.scale.type !== 'custom') {
-      this.engine.setScale(data.scale.root, data.scale.type, data.scale.mode || 1);
-    }
-
-    this.steps = data.steps.slice(0, this.maxSlots).map(s => {
-      if (!s) return null;
-      const chord = this._deserializeChord(s.chord);
-      const entry = {
-        chord,
-        analysis: this.engine.currentScale.analyzeChord(chord),
-        midiNotes: s.midiNotes && s.midiNotes.length ? s.midiNotes : this._buildDefaultVoicing(chord)
-      };
-      if (s.fretboard) entry.fretboard = s.fretboard;
-      return entry;
-    });
-    this._trimTrailingGaps();
+    if (scale !== this.engine.currentScale) this.engine.setScale(data.scale.root, data.scale.type, data.scale.mode || 1);
+    this.sections = sections;
+    this.sectionIndex = Number.isInteger(data.sectionIndex) && data.sectionIndex >= 0 && data.sectionIndex < sections.length
+      ? data.sectionIndex : 0;
+    this.sectionOffset = Math.max(0, this.sectionIndex - PGSectionVisible + 1);
 
     if (data.bpm) this.setBpm(data.bpm);
     this.title = data.title || '';
@@ -376,7 +509,7 @@ class ProgressionComponent {
     const headerH = ry(PGHeaderH);
     const gap = rx(PGSlotGap);
     const iconW = rx(PGIconBtnW);
-    const capX = this.x + rx(PGPlayBtnW) + gap + rx(PGBpmBoxW) + gap;
+    const capX = this.x + 2 * (rx(PGPlayBtnW) + gap) + this._bpmWidth() + gap;
     const saveX = capX + rx(PGCaptureBtnW) + gap;
     const loadX = saveX + iconW + gap;
     return {
@@ -417,6 +550,48 @@ class ProgressionComponent {
       endShape(CLOSE);
     }
     noStroke();
+  }
+
+  _drawSectionSelector(x, y, w, h, radius) {
+    fill(PGSlotEmptyBg);
+    stroke(DGTileBorder);
+    strokeWeight(1);
+    rect(x, y, w, h, radius);
+    this.sectionRects = [];
+
+    const scrollable = this.sections.length > PGSectionVisible;
+    const rowH = h / (PGSectionVisible + 1 + (scrollable ? 1 : 0));
+    let rowY = y;
+    const drawButton = (label, action, bx, by, bw, bh, active = false, index = null) => {
+      this.sectionRects.push({ action, index, x: bx, y: by, w: bw, h: bh });
+      fill(active ? AppAccentBlue : DGTileMinorBg);
+      stroke(DGTileBorder);
+      rect(bx, by, bw, bh, radius / 2);
+      noStroke();
+      fill(AppTextPrimary);
+      textSize(rf(PGSectionFont));
+      textStyle(active ? BOLD : NORMAL);
+      textAlign(CENTER, CENTER);
+      drawingContext.save();
+      drawingContext.beginPath();
+      drawingContext.rect(bx + 2, by, Math.max(0, bw - 4), bh);
+      drawingContext.clip();
+      text(label, bx + bw / 2, by + bh / 2);
+      drawingContext.restore();
+    };
+
+    if (scrollable) {
+      drawButton('▲', 'up', x, rowY, w / 2, rowH);
+      drawButton('▼', 'down', x + w / 2, rowY, w / 2, rowH);
+      rowY += rowH;
+    }
+    for (let i = this.sectionOffset; i < Math.min(this.sections.length, this.sectionOffset + PGSectionVisible); i++) {
+      const deleteW = Math.min(rowH, w * 0.3);
+      drawButton(this.sections[i].name, 'select', x, rowY, w - deleteW, rowH, i === this.sectionIndex, i);
+      drawButton('−', 'delete', x + w - deleteW, rowY, deleteW, rowH, false, i);
+      rowY += rowH;
+    }
+    drawButton('+', 'add', x, y + h - rowH, w, rowH);
   }
 
   // Balle karaoké rebondissante sur les plots d'une mesure
@@ -466,36 +641,42 @@ class ProgressionComponent {
     const hy = this.y;
     const headerH = ry(PGHeaderH);
     const playW = rx(PGPlayBtnW);
-    const bpmW = rx(PGBpmBoxW);
+    const bpmW = this._bpmWidth();
     const capW = rx(PGCaptureBtnW);
     const clrW = rx(PGClearBtnW);
     const gap = rx(PGSlotGap);
     const radius = ry(PGSlotRadius);
 
-    // 1. Bouton Play / Stop
-    fill(this.isPlaying ? AppAccentRed : AppAccentGreen);
-    noStroke();
-    rect(this.x, hy, playW, headerH, radius);
-    fill(AppTextPrimary);
-    textSize(rf(PGHeaderFont));
-    textStyle(BOLD);
-    textAlign(CENTER, CENTER);
-    text(this.isPlaying ? '■ STOP' : '▶ PLAY', this.x + playW / 2, hy + headerH / 2);
+    // 1. Boutons lecture de la section et de toutes les sections
+    for (const [index, label] of ['1', '↻'].entries()) {
+      const active = this.isPlaying && this.playAll === (index === 1);
+      const bx = this.x + index * (playW + gap);
+      fill(active ? AppAccentRed : AppAccentGreen);
+      noStroke();
+      rect(bx, hy, playW, headerH, radius);
+      fill(AppTextPrimary);
+      textSize(rf(PGHeaderFont));
+      textStyle(BOLD);
+      textAlign(CENTER, CENTER);
+      text(`${active ? '■' : '▶'} ${label}`, bx + playW / 2, hy + headerH / 2);
+    }
 
     // 2. Contrôleur BPM
-    const bpmX = this.x + playW + gap;
+    const bpmX = this.x + 2 * (playW + gap);
     fill(DGTileMinorBg);
     stroke(DGTileBorder);
     strokeWeight(1);
     rect(bpmX, hy, bpmW, headerH, radius);
+    const bpmCenterX = bpmX + bpmW / 2;
     noStroke();
     fill(AppTextSecondary);
-    textSize(rf(PGHeaderFont * 1.15));
-    text('-', bpmX + bpmW * 0.14, hy + headerH / 2);
-    text('+', bpmX + bpmW * 0.86, hy + headerH / 2);
-    fill(AppAccentGold);
     textSize(rf(PGHeaderFont));
-    text(`${this.bpm} BPM`, bpmX + bpmW / 2, hy + headerH / 2);
+    textAlign(CENTER, CENTER);
+    const signInset = (rf(PGHeaderFont) * PGBpmBoxPadding + Math.max(textWidth('−'), textWidth('+'))) / 2;
+    text('−', bpmX + signInset, hy + headerH / 2);
+    text('+', bpmX + bpmW - signInset, hy + headerH / 2);
+    fill(AppAccentGold);
+    text(`${this.bpm} BPM`, bpmCenterX, hy + headerH / 2);
 
     // 3. Bouton Capture
     const capX = bpmX + bpmW + gap;
@@ -515,21 +696,23 @@ class ProgressionComponent {
     this._drawIconButton(icons.save, 'save', radius);
     this._drawIconButton(icons.load, 'load', radius);
 
-    textAlign(LEFT, CENTER);
-    if (this.title) {
-      fill(PGTitleInk);
-      textSize(rf(PGTitleFont));
-      textStyle(BOLD);
-      text(this.title, icons.end + gap * 1.5, hy + headerH / 2);
-    } else {
-      fill(AppTextMuted);
-      textSize(rf(PGHeaderFont * 0.95));
-      textStyle(NORMAL);
-      text(this.statusHint, icons.end + gap * 1.5, hy + headerH / 2);
-    }
-
     // 4. Bouton Vider
     const clrX = this.x + this.width - clrW;
+    const titleX = icons.end + gap * 1.5;
+    const titleW = Math.max(0, clrX - gap - titleX);
+    if (titleW > 0) {
+      drawingContext.save();
+      drawingContext.beginPath();
+      drawingContext.rect(titleX, hy, titleW, headerH);
+      drawingContext.clip();
+      textAlign(LEFT, CENTER);
+      fill(this.title ? PGTitleInk : AppTextMuted);
+      textSize(rf(this.title ? PGTitleFont : PGHeaderFont * 0.95));
+      textStyle(this.title ? BOLD : NORMAL);
+      text(this.title || this.statusHint, titleX, hy + headerH / 2);
+      drawingContext.restore();
+    }
+
     fill(DGTileMinorBg);
     stroke(DGTileBorder);
     rect(clrX, hy, clrW, headerH, radius);
@@ -542,12 +725,13 @@ class ProgressionComponent {
     // 5. Timeline des emplacements d'accords
     const slotY = hy + headerH + ry(1.0);
     const slotH = this.height - headerH - ry(1.0);
-    const slotW = (this.width - gap * (this.maxSlots - 1)) / this.maxSlots;
+    const slotW = (this.width - gap * this.maxSlots) / (this.maxSlots + 1);
 
     this.slotRects = [];
+    this._drawSectionSelector(this.x, slotY, slotW, slotH, radius);
 
     for (let i = 0; i < this.maxSlots; i++) {
-      const sx = this.x + i * (slotW + gap);
+      const sx = this.x + (i + 1) * (slotW + gap);
       this.slotRects.push({ index: i, x: sx, y: slotY, w: slotW, h: slotH });
 
       const step = this.steps.at(i);
@@ -619,7 +803,8 @@ class ProgressionComponent {
 
       fill(35, 43, 58);
       noStroke();
-      rect(this.x, barY, totalUsedW, barH, barH / 2);
+      const barX = this.x + slotW + gap;
+      rect(barX, barY, totalUsedW, barH, barH / 2);
 
       if (this.isPlaying && this.currentStepIndex >= 0) {
         const measureDurationMs = (60 / this.bpm) * 1000 * this.beatsPerChord;
@@ -628,7 +813,7 @@ class ProgressionComponent {
         const globalProgress = (this.currentStepIndex + measurePhase) / this.steps.length;
 
         fill(PGProgressBarInk);
-        rect(this.x, barY, totalUsedW * globalProgress, barH, barH / 2);
+        rect(barX, barY, totalUsedW * globalProgress, barH, barH / 2);
       }
     }
 

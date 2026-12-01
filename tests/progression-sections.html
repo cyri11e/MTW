@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>Test sections du séquenceur</title></head>
+<body>
+<pre id="result">Test en cours...</pre>
+<script src="../config/AppConfig.js"></script>
+<script src="../core/TheoryData.js"></script>
+<script src="../core/Note.js"></script>
+<script src="../core/Interval.js"></script>
+<script src="../core/Scale.js"></script>
+<script src="../core/Chord.js"></script>
+<script src="../core/MusicEngine.js"></script>
+<script src="../ui/ProgressionComponent.js"></script>
+<script>
+  (async () => { try {
+    const expect = (condition, message) => { if (!condition) throw new Error(message); };
+    const engine = new MusicEngine();
+    const progression = new ProgressionComponent(engine, { x: 0, y: 0, width: 900, height: 100 });
+    window.millis = () => 0;
+    expect(progression.sections.map(s => s.name).join(',') === 'Intro,Couplet,Refrain', 'Sections initiales');
+    progression.addChordObject(Chord.fromName('C', 'maj'), 2);
+    progression.selectSection(2);
+    progression.addChordObject(Chord.fromName('G', 'maj'));
+    expect(progression.sections[0].steps[0] === null && progression.steps.length === 1, 'Sections indépendantes et silences');
+
+    progression.play(true);
+    expect(progression.sectionIndex === 0 && progression.currentStepIndex === 0 && engine.activeNotes.size === 0, 'Lecture globale depuis la première section');
+    progression._triggerNextMeasure();
+    progression._triggerNextMeasure();
+    expect(engine.activeNotes.size > 0 && progression.sectionIndex === 0, 'Lecture après silence');
+    progression._triggerNextMeasure();
+    expect(progression.sectionIndex === 2 && progression.currentStepIndex === 0, 'Saut de section vide');
+    progression._triggerNextMeasure();
+    expect(progression.sectionIndex === 0 && progression.currentStepIndex === 0, 'Boucle globale');
+    progression.stop();
+    progression.selectSection(2);
+    progression.play();
+    progression._triggerNextMeasure();
+    expect(progression.sectionIndex === 2 && progression.currentStepIndex === 0, 'Boucle de section');
+    progression.stop();
+
+    let blob;
+    const originalUrl = URL.createObjectURL;
+    const originalRevoke = URL.revokeObjectURL;
+    const originalClick = HTMLAnchorElement.prototype.click;
+    window.prompt = () => 'Test';
+    URL.createObjectURL = value => { blob = value; return 'blob:test'; };
+    URL.revokeObjectURL = () => {};
+    HTMLAnchorElement.prototype.click = () => {};
+    progression.saveSequence();
+    const saved = JSON.parse(await blob.text());
+    URL.createObjectURL = originalUrl;
+    URL.revokeObjectURL = originalRevoke;
+    HTMLAnchorElement.prototype.click = originalClick;
+    progression._applySequence(saved);
+    expect(progression.sections.length === 3 && progression.sectionIndex === 2, 'Sections et sélection restaurées');
+    expect(progression.sections[0].steps[0] === null && progression.sections[0].steps[2].chord.root.pc === 0, 'Accords et silences restaurés');
+    expect(progression.steps[0].chord.root.pc === 7, 'Accord de la section sélectionnée restauré');
+
+    progression._applySequence({ steps: saved.sections[0].steps });
+    expect(progression.sections.length === 1 && progression.steps.length === 3, 'Chargement ancien format');
+    const before = progression.sections;
+    try { progression._applySequence({ sections: [{ name: 'Erreur', steps: [{}] }] }); }
+    catch (error) { expect(progression.sections === before, 'Chargement invalide sans perte'); }
+    expect(progression.sections === before, 'Séquence inchangée après fichier invalide');
+
+    window.prompt = (_message, value) => value;
+    progression.addSection();
+    expect(progression.sections[1].name === 'Section 2' && progression.sectionIndex === 1, 'Ajout avec nom par défaut');
+    progression.deleteSection(1);
+    expect(progression.sections.length === 1 && progression.sectionIndex === 0, 'Suppression de section');
+
+    window.width = 1200;
+    window.height = 800;
+    window.LEFT = 'left';
+    window.RIGHT = 'right';
+    window.BOLD = 'bold';
+    window.push = () => {};
+    window.pop = () => {};
+    window.textStyle = () => {};
+    window.textSize = () => {};
+    window.textWidth = text => text.length * 8;
+    const fixedWidth = progression._bpmWidth();
+    for (const bpm of [40, 99, 100, 111, 240]) {
+      progression.setBpm(bpm);
+      expect(progression._bpmWidth() === fixedWidth, `Largeur constante à ${bpm} BPM`);
+    }
+    progression.setBpm(100);
+    const bpmX = progression.x + 2 * (rx(PGPlayBtnW) + rx(PGSlotGap));
+    const bpmW = progression._bpmWidth();
+    const bpmY = progression.y + ry(PGHeaderH) / 2;
+    const zones = progression._bpmZones(bpmX, bpmW);
+    for (const zone of zones) {
+      progression.setBpm(100);
+      progression.handleMousePressed(zone.x + zone.w / 2, bpmY, LEFT);
+      expect(progression.bpm === 100 + zone.step, `Zone BPM ${zone.step}`);
+    }
+    const sortedZones = [...zones].sort((a, b) => a.x - b.x);
+    for (let i = 0; i < sortedZones.length; i++) {
+      expect(Math.abs(sortedZones[i].w - bpmW / 6) < 0.001, 'Largeurs égales des zones BPM');
+      expect(Math.abs(sortedZones[i].x - (bpmX + i * bpmW / 6)) < 0.001, 'Zones BPM contiguës');
+    }
+    progression.setBpm(PGMaxBpm);
+    const plus = zones.find(zone => zone.step === 10);
+    progression.handleMousePressed(plus.x + plus.w / 2, bpmY, LEFT);
+    expect(progression.bpm === PGMaxBpm, 'Limite supérieure BPM');
+    progression.setBpm(PGMinBpm);
+    const minus = zones.find(zone => zone.step === -10);
+    progression.handleMousePressed(minus.x + minus.w / 2, bpmY, LEFT);
+    expect(progression.bpm === PGMinBpm, 'Limite inférieure BPM');
+    document.getElementById('result').textContent = 'Tous les tests des sections ont réussi.';
+  } catch (error) {
+    document.getElementById('result').textContent = `ÉCHEC : ${error.stack}`;
+  } })();
+</script>
+</body>
+</html>

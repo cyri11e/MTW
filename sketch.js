@@ -13,14 +13,20 @@ function _buildResponsiveComponents() {
     radius: ry(MWRadius)
   });
 
-  progression = new ProgressionComponent(engine, {
-    x: rx(PGX),
-    y: ry(PGY),
-    width: rx(PGW),
-    height: ry(PGH),
-    maxSlots: PGMaxSlots
-  });
-  progression.bpm = PGDefaultBpm;
+  if (!progression) {
+    progression = new ProgressionComponent(engine, {
+      x: rx(PGX),
+      y: ry(PGY),
+      width: rx(PGW),
+      height: ry(PGH),
+      maxSlots: PGMaxSlots
+    });
+  } else {
+    progression.x = rx(PGX);
+    progression.y = ry(PGY);
+    progression.width = rx(PGW);
+    progression.height = ry(PGH);
+  }
 
   if (!piano) {
     piano = new PianoComponent(engine, {
@@ -92,12 +98,11 @@ async function setup() {
 }
 
 function windowResized() {
+  if (!progression || !piano || !modalWheel) return;
   const w = Math.max(AppMinW, windowWidth);
   const h = Math.max(AppMinH, windowHeight);
   resizeCanvas(w, h);
 
-  const savedSteps = progression.steps;
-  const savedBpm = progression.bpm;
   const savedOctaves = piano.octaves;
   const savedLocks = { r: modalWheel.lockRotation, k: modalWheel.lockRoot, m: modalWheel.lockMode };
   const savedFocus = modalWheel.focus;
@@ -105,8 +110,6 @@ function windowResized() {
   _buildResponsiveComponents();
 
   modalWheel.setFocus(savedFocus);
-  progression.steps = savedSteps;
-  progression.bpm = savedBpm;
   piano.octaves = savedOctaves;
   piano._buildKeys();
   modalWheel.lockRotation = savedLocks.r;
