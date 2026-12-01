@@ -22,6 +22,7 @@ class ProgressionComponent {
     this._timerId = null;
 
     this.draggedPayload = null;
+    this.sustainCaptureEnabled = true;
     this.title = '';
     this.statusHint = "Glissez un degré ci-dessus ou appuyez sur Espace / Sustain";
   }
@@ -74,6 +75,10 @@ class ProgressionComponent {
     else if (index === this.sectionIndex) this.sectionIndex = Math.min(index, this.sections.length - 1);
     this.sectionOffset = Math.min(this.sectionOffset, Math.max(0, this.sections.length - PGSectionVisible));
     this.selectSection(this.sectionIndex, false);
+  }
+
+  captureFromSustain() {
+    if (this.sustainCaptureEnabled) this.captureCurrentChord();
   }
 
   captureCurrentChord(targetIndex = null) {
@@ -260,7 +265,10 @@ class ProgressionComponent {
   }
 
   handleMousePressed(mx, my, button = LEFT) {
-    if (mx < this.x || mx > this.x + this.width || my < this.y - 6 || my > this.y + this.height + 6) {
+    const onSectionScroll = this.sectionRects.some(r =>
+      (r.action === 'up' || r.action === 'down') &&
+      mx >= r.x && mx <= r.x + r.w && my >= r.y && my <= r.y + r.h);
+    if (!onSectionScroll && (mx < this.x || mx > this.x + this.width || my < this.y - 6 || my > this.y + this.height + 6)) {
       return false;
     }
 
@@ -292,10 +300,18 @@ class ProgressionComponent {
       return true;
     }
 
-    // 3. Bouton "+ Capturer [Espace]"
+    // 3. Capture de l'accord ou réglage de la pédale
     const capX = bpmX + bpmW + gap;
     if (!isRightClick && mx >= capX && mx <= capX + capW && my >= hy - 2 && my <= hy + headerH + 2) {
-      this.captureCurrentChord();
+      if (this.engine.currentChord) {
+        this.captureCurrentChord();
+      } else {
+        this.sustainCaptureEnabled = !this.sustainCaptureEnabled;
+        this.statusHint = this.sustainCaptureEnabled
+          ? 'Capture par pédale activée'
+          : 'Capture par pédale désactivée';
+        if (typeof redraw === 'function') redraw();
+      }
       return true;
     }
 
@@ -560,7 +576,7 @@ class ProgressionComponent {
     this.sectionRects = [];
 
     const scrollable = this.sections.length > PGSectionVisible;
-    const rowH = h / (PGSectionVisible + 1 + (scrollable ? 1 : 0));
+    const rowH = h / (PGSectionVisible + 1);
     let rowY = y;
     const drawButton = (label, action, bx, by, bw, bh, active = false, index = null) => {
       this.sectionRects.push({ action, index, x: bx, y: by, w: bw, h: bh });
@@ -569,8 +585,19 @@ class ProgressionComponent {
       rect(bx, by, bw, bh, radius / 2);
       noStroke();
       fill(AppTextPrimary);
-      textSize(rf(PGSectionFont));
+      if (action === 'up' || action === 'down') {
+        const cx = bx + bw / 2;
+        const cy = by + bh / 2;
+        const size = Math.min(bw * 0.3, bh * 0.15);
+        const direction = action === 'up' ? -1 : 1;
+        triangle(cx, cy + direction * size, cx - size, cy - direction * size, cx + size, cy - direction * size);
+        return;
+      }
       textStyle(active ? BOLD : NORMAL);
+      const baseSize = rf(action === 'select' ? PGSectionFont : PGSectionControlFont);
+      textSize(baseSize);
+      const availableWidth = Math.max(0, bw - 4);
+      textSize(Math.min(baseSize, baseSize * availableWidth / textWidth(label)));
       textAlign(CENTER, CENTER);
       drawingContext.save();
       drawingContext.beginPath();
@@ -581,12 +608,13 @@ class ProgressionComponent {
     };
 
     if (scrollable) {
-      drawButton('▲', 'up', x, rowY, w / 2, rowH);
-      drawButton('▼', 'down', x + w / 2, rowY, w / 2, rowH);
-      rowY += rowH;
+      const scrollW = rx(PGSectionScrollW);
+      const scrollX = x - rx(PGSectionScrollGap) - scrollW;
+      drawButton('', 'up', scrollX, y, scrollW, h / 2);
+      drawButton('', 'down', scrollX, y + h / 2, scrollW, h / 2);
     }
     for (let i = this.sectionOffset; i < Math.min(this.sections.length, this.sectionOffset + PGSectionVisible); i++) {
-      const deleteW = Math.min(rowH, w * 0.3);
+      const deleteW = Math.min(rowH, w * 0.3) * PGSectionDeleteScale;
       drawButton(this.sections[i].name, 'select', x, rowY, w - deleteW, rowH, i === this.sectionIndex, i);
       drawButton('−', 'delete', x + w - deleteW, rowY, deleteW, rowH, false, i);
       rowY += rowH;
@@ -681,15 +709,25 @@ class ProgressionComponent {
     // 3. Bouton Capture
     const capX = bpmX + bpmW + gap;
     const hasChord = Boolean(this.engine.currentChord);
-    fill(hasChord ? AppAccentBlue : PGSlotEmptyBg);
+    fill(hasChord ? AppAccentBlue : DGTileMinorBg);
     stroke(hasChord ? DGTileRootBorder : DGTileBorder);
     strokeWeight(1);
     rect(capX, hy, capW, headerH, radius);
     noStroke();
-    fill(hasChord ? AppTextPrimary : AppTextMuted);
-    textSize(rf(PGHeaderFont));
+    fill(hasChord ? AppTextPrimary : AppTextSecondary);
     textStyle(BOLD);
-    text("+ Capturer [Espace]", capX + capW / 2, hy + headerH / 2);
+    const label = hasChord ? "+ Capturer [Espace]" : `Sustain : ${this.sustainCaptureEnabled ? 'ON' : 'OFF'}`;
+    const dotInset = rx(PGSustainDotInset);
+    const dotSize = ry(PGSustainDotSize);
+    const textLeft = capX + rx(PGCaptureTextInset);
+    const textRight = capX + capW - dotInset - dotSize / 2 - rx(PGSustainDotGap);
+    const textWidthAvailable = Math.max(0, textRight - textLeft);
+    const baseSize = rf(PGHeaderFont);
+    textSize(baseSize);
+    textSize(Math.min(baseSize, baseSize * textWidthAvailable / textWidth(label)));
+    text(label, (textLeft + textRight) / 2, hy + headerH / 2);
+    fill(this.sustainCaptureEnabled ? AppAccentGreen : AppAccentRed);
+    circle(capX + capW - dotInset, hy + headerH / 2, dotSize);
 
     // 3b. Boutons Enregistrer / Charger
     const icons = this._iconButtonRects();
@@ -823,7 +861,8 @@ class ProgressionComponent {
       textSize(rf(HMFunctionFont/2));
       textStyle(ITALIC);
       textAlign(LEFT, BASELINE);
-      text("Glissez un degré dans la timeline ou appuyez sur Espace / Sustain après avoir joué un accord...", this.x, slotY + slotH + ry(2.6));
+      const captureKey = this.sustainCaptureEnabled ? 'Espace / Sustain' : 'Espace';
+      text(`Glissez un degré dans la timeline ou appuyez sur ${captureKey} après avoir joué un accord...`, this.x, slotY + slotH + ry(2.6));
     }
 
     // 7. Aperçu flottant si Drag & Drop en cours

@@ -44,7 +44,7 @@ function _buildResponsiveComponents() {
     piano.height = ry(PNH);
   }
 
-  piano.onSustainPedal = () => progression.captureCurrentChord();
+  piano.onSustainPedal = () => progression.captureFromSustain();
   progression.getFretboardState = () => piano.getFretboardState();
   progression.applyFretboardState = (state) => piano.applyFretboardState(state);
 }

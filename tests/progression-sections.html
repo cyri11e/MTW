@@ -108,6 +108,38 @@
     const minus = zones.find(zone => zone.step === -10);
     progression.handleMousePressed(minus.x + minus.w / 2, bpmY, LEFT);
     expect(progression.bpm === PGMinBpm, 'Limite inférieure BPM');
+
+    window.NORMAL = 'normal';
+    window.CENTER = 'center';
+    window.fill = window.stroke = window.strokeWeight = window.rect =
+      window.noStroke = window.triangle = window.textAlign = window.text = () => {};
+    window.drawingContext = { save() {}, beginPath() {}, rect() {}, clip() {}, restore() {} };
+    progression.x = 100;
+    progression.y = 100;
+    progression.width = 900;
+    progression.height = 100;
+    progression.sections = ['Intro', 'Couplet', 'Refrain'].map(name => ({ name, steps: [] }));
+    progression.sectionIndex = 0;
+    progression.sectionOffset = 0;
+    progression._drawSectionSelector(100, 120, 90, 100, 6);
+    const firstRow = progression.sectionRects.find(r => r.action === 'select');
+    const deleteRow = progression.sectionRects.find(r => r.action === 'delete');
+    expect(firstRow.h === 25, 'Hauteur des sections sans défilement');
+    expect(deleteRow.w === Math.min(25, 90 * 0.3) / 2, 'Largeur réduite des boutons de suppression');
+    expect(!progression.sectionRects.some(r => r.action === 'up'), 'Pas de défilement pour trois sections');
+
+    progression.sections.push({ name: 'Pont', steps: [] });
+    progression._drawSectionSelector(100, 120, 90, 100, 6);
+    const scrollUp = progression.sectionRects.find(r => r.action === 'up');
+    const scrollDown = progression.sectionRects.find(r => r.action === 'down');
+    expect(progression.sectionRects.find(r => r.action === 'select').h === firstRow.h,
+      'Le défilement ne réduit pas la hauteur des sections');
+    expect(scrollUp.x + scrollUp.w < progression.x && scrollDown.x === scrollUp.x,
+      'Flèches à gauche du séquenceur');
+    progression.handleMousePressed(scrollDown.x + scrollDown.w / 2, scrollDown.y + scrollDown.h / 2, LEFT);
+    expect(progression.sectionOffset === 1, 'Défilement vers le bas hors du séquenceur');
+    progression.handleMousePressed(scrollUp.x + scrollUp.w / 2, scrollUp.y + scrollUp.h / 2, LEFT);
+    expect(progression.sectionOffset === 0, 'Défilement vers le haut hors du séquenceur');
     document.getElementById('result').textContent = 'Tous les tests des sections ont réussi.';
   } catch (error) {
     document.getElementById('result').textContent = `ÉCHEC : ${error.stack}`;

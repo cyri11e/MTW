@@ -16,12 +16,12 @@
       noteOn(midi) { this.activeNotes.set(midi, {}); },
       noteOff(midi) { this.activeNotes.delete(midi); }
     };
-    const progression = new ProgressionComponent(engine, { x: 0, y: 0, width: 0, height: 0, maxSlots: 8 });
+    const progression = new ProgressionComponent(engine, { x: 0, y: 0, width: 1000, height: 200, maxSlots: 8 });
     const piano = Object.create(PianoComponent.prototype);
     piano.engine = engine;
     piano.velocities = new Map();
     piano.sustainPedals = new WeakMap();
-    piano.onSustainPedal = () => progression.captureCurrentChord();
+    piano.onSustainPedal = () => progression.captureFromSustain();
     const inputA = {};
     const inputB = {};
     const send = (input, status, controller, value) =>
@@ -63,6 +63,39 @@
     access.onstatechange({ port });
     port.onmidimessage({ data: [0xb0, 64, 127] });
     expect(progression.steps.length === 6, 'Réinitialisation après reconnexion MIDI');
+
+    window.width = 1200;
+    window.height = 800;
+    window.LEFT = 'left';
+    window.RIGHT = 'right';
+    window.BOLD = 'bold';
+    window.push = () => {};
+    window.pop = () => {};
+    window.textStyle = () => {};
+    window.textSize = () => {};
+    window.textWidth = text => text.length * 8;
+    progression.steps = [];
+    const capX = progression.x + 2 * (rx(PGPlayBtnW) + rx(PGSlotGap))
+      + progression._bpmWidth() + rx(PGSlotGap) + rx(PGCaptureBtnW) / 2;
+    const capY = progression.y + ry(PGHeaderH) / 2;
+    const inputC = {};
+    engine.currentChord = null;
+    progression.handleMousePressed(capX, capY, LEFT);
+    expect(!progression.sustainCaptureEnabled, 'Désactivation sans accord');
+    engine.currentChord = chord;
+    send(inputC, 0xb0, 64, 127);
+    expect(progression.steps.length === 0, 'Pédale désactivée');
+    progression.handleMousePressed(capX, capY, LEFT);
+    expect(progression.steps.length === 1 && !progression.sustainCaptureEnabled, 'Capture manuelle sans réactiver la pédale');
+    engine.currentChord = null;
+    progression.handleMousePressed(capX, capY, LEFT);
+    expect(progression.sustainCaptureEnabled, 'Réactivation sans accord');
+    engine.currentChord = chord;
+    send(inputC, 0xb0, 64, 127);
+    expect(progression.steps.length === 1, 'Réactivation avec pédale maintenue');
+    send(inputC, 0xb0, 64, 0);
+    send(inputC, 0xb0, 64, 127);
+    expect(progression.steps.length === 2, 'Nouvel appui après réactivation');
 
     document.getElementById('result').textContent = 'Tous les tests sustain ont réussi.';
   } catch (error) {
