@@ -5,7 +5,7 @@ class HarmonyMonitorComponent {
 
   draw() {
     push();
-    const x = rx(HMX);
+    const x = this.x ?? rx(HMX);
     const y = ry(HMY);
     const w = rx(HMW);
     const h = ry(HMH);

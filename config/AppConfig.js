@@ -118,8 +118,9 @@ const MWLockIdleInk      = '#64748b';     // Couleur cadenas ouvert
 const MWFamilyBtnH       = 3.6;           // Hauteur boutons familles sous la roue
 const MWFamilyBtnGap     = 0.35;          // (inutilisé) espacement boutons familles
 const MWFamilyFont       = 1.45;          // Police boutons familles
-const MWFocusRadius      = 26;            // Rayon de la roue agrandie (% height)
-const MWFocusMaxRadiusW  = 14.6;          // Rayon max de la roue agrandie (% width)
+const MWFocusRadius      = 29;            // Rayon de la roue agrandie (% height) : du haut de l'écran au haut du piano
+const MWFocusMaxRadiusW  = 20;            // Rayon max de la roue agrandie (% width)
+const MWFocusColumnGap   = 1.5;           // Espace entre la roue agrandie et les 3 zones de droite (% width)
 // ============================================================================
 // PG — SÉQUENCEUR DE PROGRESSION (Milieu droite - Haut)
 // ============================================================================

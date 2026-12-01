@@ -116,9 +116,25 @@ function windowResized() {
   redraw();
 }
 
+// Colonne de droite (grille / séquenceur / infos) : se réduit quand la roue est agrandie
+function _applyRightColumn() {
+  let x = rx(PGX);
+  let w = rx(PGW);
+  if (modalWheel.focus) {
+    x = modalWheel.x + modalWheel.radius + rx(MWFocusColumnGap);
+    w = rx(DGX) + rx(DGW) - x;
+  }
+  progression.x = x;
+  progression.width = w;
+  monitor.x = x;
+  degreesGrid.compact = modalWheel.focus;
+  degreesGrid.columnX = x;
+  degreesGrid.columnW = w;
+}
+
 function draw() {
   background(AppCanvasBg);
-  degreesGrid.compact = modalWheel.focus;
+  _applyRightColumn();
   degreesGrid.draw();
   modalWheel.draw();
   progression.draw();

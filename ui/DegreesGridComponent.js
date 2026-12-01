@@ -6,15 +6,17 @@ class DegreesGridComponent {
     this.degreeCards = [];
     this.zoomedCard = null;
     this.compact = false;
+    this.columnX = rx(PGX);
+    this.columnW = rx(PGW);
   }
 
   _fontScale() {
-    return this.compact ? PGW / DGW : 1;
+    return this.compact ? this.columnW / rx(DGW) : 1;
   }
 
   _bounds() {
     return this.compact
-      ? { x: rx(PGX), y: ry(DGY), w: rx(PGW), h: ry(DGH) }
+      ? { x: this.columnX, y: ry(DGY), w: this.columnW, h: ry(DGH) }
       : { x: rx(DGX), y: ry(DGY), w: rx(DGW), h: ry(DGH) };
   }
 
