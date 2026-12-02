@@ -3,6 +3,40 @@ class HarmonyMonitorComponent {
     this.engine = engine;
   }
 
+  _intervalDisplay(interval) {
+    const degree = interval.degree;
+    const quality = interval.quality;
+    const withinOctave = degree === null ? Math.abs(interval.semitones) <= 12 : Math.abs(degree) <= 8;
+    const semitones = withinOctave ? ` — ${interval.semitones} demi-tons` : '';
+    if (degree === null || !quality) {
+      return { label: `Intervalle non reconnu${semitones}`, equivalent: null };
+    }
+
+    const absoluteDegree = Math.abs(degree);
+    const simpleDegree = ((absoluteDegree - 1) % 7) + 1;
+    const signedSimpleDegree = degree < 0 ? -simpleDegree : simpleDegree;
+    const simpleLabel = Interval.labelFrFor(signedSimpleDegree, quality);
+    const simpleName = `${signedSimpleDegree}${quality}`;
+    const notation = interval.toDegree();
+    const simpleNotation = notation && notation.replace(/\d+$/, String(simpleDegree));
+    const format = (label, name, degreeLabel) =>
+      `${label} (${name})${degreeLabel ? ` [${degreeLabel}]` : ''}`;
+
+    if (absoluteDegree > 14) {
+      return {
+        label: simpleDegree === 1 && quality === 'P'
+          ? `Octaves${degree < 0 ? ' descendantes' : ''}`
+          : format(simpleLabel, simpleName, simpleNotation),
+        equivalent: null
+      };
+    }
+
+    return {
+      label: `${interval.labelFr} (${interval.name})${semitones}${notation ? ` [${notation}]` : ''}`,
+      equivalent: absoluteDegree > 8 ? `Équiv. : ${format(simpleLabel, simpleName, simpleNotation)}` : null
+    };
+  }
+
   draw() {
     push();
     const x = this.x ?? rx(HMX);
@@ -21,9 +55,11 @@ class HarmonyMonitorComponent {
     textAlign(LEFT, BASELINE);
 
     // Ligne 1 : Notes actives
-    const activeLabels = Array.from(this.engine.activeNotes.values())
-      .sort((a, b) => a.midi - b.midi)
-      .map(n => this.engine.spellNote(n, { includeOctave: true }));
+    const activeNotes = Array.from(this.engine.activeNotes.values())
+      .sort((a, b) => a.midi - b.midi);
+    const activeLabels = activeNotes.map(n => this.engine.spellNote(n, { includeOctave: true }));
+    const multipleOctaves = activeNotes.length > 2
+      && activeNotes.every(n => n.midi !== null && n.pc === activeNotes[0].pc);
 
     if (activeLabels.length > 0) {
       fill(AppTextSecondary);
@@ -60,13 +96,21 @@ class HarmonyMonitorComponent {
         fitTextToWidth(degrees, w - padX * 2);
         text(degrees, x + padX, y + h * 0.94);
       }
-    } else if (interval) {
+    } else if (interval || multipleOctaves) {
+      const display = multipleOctaves ? { label: 'Octaves', equivalent: null } : this._intervalDisplay(interval);
       fill(HMIntervalInk);
       textSize(rf(HMChordFont));
       textStyle(BOLD);
-      const label = formatMusicNotation(`${interval.labelFr} (${interval.name}) — ${interval.semitones} demi-tons [${interval.toDegree()}]`);
-      if (compact) textSize(Math.min(textSize(), textSize() * Math.max(0, w - padX * 2) / textWidth(label)));
-      text(label, x + padX, y + h * 0.66);
+      const label = formatMusicNotation(display.label);
+      if (compact || display.equivalent || (interval && Math.abs(interval.degree) > 14)) fitTextToWidth(label, w - padX * 2);
+      text(label, x + padX, y + h * (display.equivalent ? 0.62 : 0.66));
+      if (display.equivalent) {
+        textSize(rf(HMFunctionFont));
+        textStyle(NORMAL);
+        const equivalent = formatMusicNotation(display.equivalent);
+        fitTextToWidth(equivalent, w - padX * 2);
+        text(equivalent, x + padX, y + h * 0.92);
+      }
     }
 
     pop();

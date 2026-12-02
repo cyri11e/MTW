@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>Test suivi MIDI du piano</title></head>
+<body>
+<pre id="result">Test en cours...</pre>
+<script src="../config/AppConfig.js"></script>
+<script src="../core/TheoryData.js"></script>
+<script src="../core/Note.js"></script>
+<script src="../core/Interval.js"></script>
+<script src="../ui/PianoComponent.js"></script>
+<script>
+  window.width = 1200;
+  window.height = 800;
+  try {
+    const expect = (condition, message) => { if (!condition) throw new Error(message); };
+    const engine = {
+      activeNotes: new Map(),
+      noteOn(note) { this.activeNotes.set(note, {}); },
+      noteOff(note) { this.activeNotes.delete(note); },
+      clearNotes() { this.activeNotes.clear(); }
+    };
+    const piano = Object.create(PianoComponent.prototype);
+    Object.assign(piano, {
+      engine, mode: 'piano', x: rx(PNX), y: ry(PNY), width: rx(PNW), height: ry(PNH),
+      startMidi: PNStartMidi, octaves: PNOctaves, midiMinimumOctaves: 0,
+      velocities: new Map(), sustainPedals: new WeakMap()
+    });
+    const on = note => piano._handleMIDIMessage({ data: [144, note, 100] }, {});
+    const off = note => piano._handleMIDIMessage({ data: [128, note, 0] }, {});
+    const visible = note => note >= piano.startMidi && note < piano.startMidi + piano._displayKeyCount();
+    piano._buildKeys();
+
+    on(100);
+    expect(visible(100) && piano.octaves === 4, 'Une note hors champ déplace le clavier sans agrandir');
+    const movedStart = piano.startMidi;
+    off(100);
+    expect(piano.startMidi === movedStart && piano.octaves === 4, 'Le réglage reste après relâchement');
+
+    engine.clearNotes();
+    on(21);
+    on(108);
+    expect(visible(21) && visible(108) && piano._displayKeyCount() === 88,
+      'Le clavier 88 touches complet est visible');
+    expect(piano.startMidi === 21 && piano.whiteKeys.length + piano.blackKeys.length === 88,
+      'Étendue exacte de A0 à C8');
+    const interval = Interval.between('A0', 'C8');
+    expect(interval.semitones === 87 && interval.degree === 52 && interval.quality === 'm'
+      && interval.labelFr && interval.toDegree() === 'b52', 'Intervalle composé sur 88 touches');
+    expect(Interval.between('C4', 'C5').name === '8P'
+      && Interval.between('C4', 'E5').name === '10M'
+      && Interval.between('C4', 'Eb4').name === '3m', 'Intervalles usuels et composés');
+    off(21);
+    off(108);
+    expect(piano._displayKeyCount() === 88 && piano.startMidi === 21, 'Étendue conservée après relâchement');
+
+    piano.octaves = 4;
+    piano.midiMinimumOctaves = 0;
+    piano.startMidi = 36;
+    piano._buildKeys();
+    on(108);
+    on(21);
+    expect(visible(21) && visible(108) && piano._displayKeyCount() === 88,
+      'Suivi identique lorsque la note grave est jouée en dernier');
+    off(21);
+    off(108);
+
+    const fullRangeKeys = [...piano.whiteKeys, ...piano.blackKeys].map(key => key.midi).sort((a, b) => a - b);
+    expect(fullRangeKeys.length === 88 && fullRangeKeys.every((note, i) => note === 21 + i),
+      'Le clavier 88 touches affiche exclusivement La0 à Do8');
+    expect(piano.blackKeys.every(key => key.x >= piano.x && key.x + key.w <= piano.x + piano.width + 0.001),
+      'Touches noires contenues dans le piano');
+    const startBeforeOutside = piano.startMidi;
+    on(0);
+    on(127);
+    expect(piano.startMidi === startBeforeOutside && engine.activeNotes.has(0) && engine.activeNotes.has(127),
+      'Notes MIDI hors piano transmises au moteur sans déplacer le clavier');
+    off(0);
+    off(127);
+
+    piano.octaves = 4;
+    piano.midiMinimumOctaves = 0;
+    piano.startMidi = 36;
+    piano._buildKeys();
+    const arrows = piano._pianoScrollRects();
+    const click = rect => piano.handleMousePressed(rect.x + rect.w / 2, rect.y + rect.h / 2);
+    expect(click(arrows.left) && piano.startMidi === 24, 'Flèche gauche : octave précédente');
+    expect(click(arrows.right) && piano.startMidi === 36, 'Flèche droite : octave suivante');
+    expect(piano.handleMousePressed(arrows.left.x + 1, arrows.left.y + 1) && piano.startMidi === 24,
+      'Le haut et le bord extérieur de la marge gauche sont cliquables');
+    expect(piano.handleMousePressed(arrows.right.x + arrows.right.w - 1, arrows.right.y + arrows.right.h - 1)
+      && piano.startMidi === 36, 'Le bas et le bord extérieur de la marge droite sont cliquables');
+
+    for (const [start, edge] of [[61, 'left'], [33, 'right']]) {
+      piano.startMidi = start;
+      piano._buildKeys();
+      const partial = piano.blackKeys.find(key => key.partial);
+      expect(partial && Math.abs(partial.w - piano.whiteKeys[0].w * PNBlackWidthPct / 200) < 0.001,
+        `Touche noire partielle à ${edge}`);
+      expect(edge === 'left' ? partial.x === piano.x : Math.abs(partial.x + partial.w - (piano.x + piano.width)) < 0.001,
+        `Touche noire alignée au bord ${edge}`);
+      const sorted = [...piano.blackKeys].sort((a, b) => a.x - b.x);
+      expect(sorted.every((key, index) => !index || sorted[index - 1].x + sorted[index - 1].w < key.x),
+        `Touches noires séparées au bord ${edge}`);
+      expect(piano._getKeyAt(partial.x + partial.w / 2, partial.y + partial.h / 2).midi === partial.midi,
+        `Touche noire partielle cliquable à ${edge}`);
+    }
+
+    piano.startMidi = 0;
+    piano._buildKeys();
+    click(arrows.left);
+    expect(piano.startMidi === 21, 'Limite basse La0');
+    piano.startMidi = 100;
+    piano._buildKeys();
+    click(arrows.right);
+    expect(piano.startMidi === 61 && [...piano.whiteKeys, ...piano.blackKeys].every(key => key.midi <= 108),
+      'Limite haute Do8');
+
+    piano.octaves = 7;
+    piano._buildKeys();
+    const desktopControls = piano._controlLayout();
+    const desktopControlY = piano.y - ry(PNHoldBtnH) / 2 - ry(0.8);
+    piano.handleMousePressed(desktopControls.octX + desktopControls.octW * 0.75, desktopControlY);
+    expect(piano._displayKeyCount() === 88 && piano.startMidi === 21, 'Sélection manuelle des 88 touches');
+    click(arrows.left);
+    click(arrows.right);
+    expect(piano.startMidi === 21, 'Le clavier complet ne défile pas au-delà des limites');
+
+    for (let octaves = PNMinOctaves; octaves <= PNMaxOctaves; octaves++) {
+      piano.octaves = octaves;
+      for (const requestedStart of [-100, 200]) {
+        piano.startMidi = requestedStart;
+        piano._buildKeys();
+        const keys = [...piano.whiteKeys, ...piano.blackKeys].map(key => key.midi);
+        expect(Math.min(...keys) >= 21 && Math.max(...keys) <= 108,
+          `Limites du piano respectées sur ${octaves} octaves`);
+      }
+    }
+
+    piano.octaves = 4;
+    piano.startMidi = 36;
+    piano._buildKeys();
+    on(0);
+    on(60);
+    expect(piano.octaves === 4 && visible(60), 'Une note hors piano ne fausse pas le suivi des notes visibles');
+    off(0);
+    off(60);
+
+    window.width = 500;
+    window.height = 800;
+    piano.width = 460;
+    piano.x = 20;
+    piano.startMidi = 36;
+    piano.octaves = 4;
+    piano.midiMinimumOctaves = 0;
+    piano._buildKeys();
+    expect(piano._displayOctaves() === 2, 'Deux octaves en mode compact');
+    on(21);
+    on(108);
+    expect(piano._displayKeyCount() === 88 && visible(21) && visible(108),
+      'Suivi MIDI prioritaire sur la limite compacte');
+    off(21);
+    off(108);
+    expect(piano._displayKeyCount() === 88, 'Étendue compacte conservée après relâchement');
+    const controls = piano._controlLayout();
+    const controlY = piano.y - ry(PNHoldBtnH) / 2 - ry(0.8);
+    piano.handleMousePressed(controls.octX + controls.octW / 4, controlY);
+    expect(piano._displayOctaves() === 7, 'Réduction manuelle après agrandissement MIDI');
+
+    piano.mode = 'guitar';
+    const guitarStart = piano.startMidi;
+    const guitarOctaves = piano.octaves;
+    on(0);
+    expect(piano.startMidi === guitarStart && piano.octaves === guitarOctaves, 'La guitare ne modifie pas la zone du piano');
+    off(0);
+
+    document.getElementById('result').textContent = 'Tous les tests du suivi MIDI ont réussi.';
+  } catch (error) {
+    document.getElementById('result').textContent = `ÉCHEC : ${error.stack}`;
+  }
+</script>
+</body>
+</html>

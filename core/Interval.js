@@ -95,7 +95,10 @@ class Interval {
     const idxB = letters.indexOf(nB.getSpelling(optB).letter);
 
     let degree = ((idxB - idxA + 7) % 7) + 1;
-    if (semitones === 12 && degree === 1) degree = 8;
+    if (semitones >= 0 && nA.midi !== null && nB.midi !== null) {
+      const octaves = Math.max(0, Math.round((semitones - Interval.getNaturalSemitones(degree)) / 12));
+      degree += octaves * 7;
+    }
 
     return new Interval(semitones, degree);
   }
@@ -126,9 +129,13 @@ class Interval {
 
   // --- Nom complet dynamique en français ("Tierce Majeure", "Quinte juste"...) ---
   get labelFr() {
-    if (this.degree === null || !this.quality) return null;
+    return Interval.labelFrFor(this.degree, this.quality);
+  }
 
-    const absDeg = Math.abs(this.degree);
+  static labelFrFor(degree, quality) {
+    if (degree === null || !quality) return null;
+
+    const absDeg = Math.abs(degree);
 
     const degreeNames = {
       1: ['Unisson', 'M'],
@@ -162,8 +169,8 @@ class Interval {
       AA: isFem ? 'doublement augmentée' : 'doublement augmenté'
     };
 
-    const dir = this.degree < 0 ? ' descendante' : '';
-    return `${degLabel} ${qualityLabels[this.quality]}${dir}`;
+    const dir = degree < 0 ? ' descendante' : '';
+    return `${degLabel} ${qualityLabels[quality]}${dir}`;
   }
 
   // --- Convertit en écriture degré ("3m" -> "b3") ---

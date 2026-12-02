@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>Test affichage des intervalles</title></head>
+<body>
+<pre id="result">Test en cours...</pre>
+<script src="../config/AppConfig.js"></script>
+<script src="../core/TheoryData.js"></script>
+<script src="../core/Note.js"></script>
+<script src="../core/Interval.js"></script>
+<script src="../core/Scale.js"></script>
+<script src="../core/Chord.js"></script>
+<script src="../core/MusicEngine.js"></script>
+<script src="../ui/HarmonyMonitorComponent.js"></script>
+<script>
+  window.width = 1200;
+  window.height = 800;
+  window.LEFT = 'left';
+  window.BASELINE = 'baseline';
+  window.BOLD = 'bold';
+  window.NORMAL = 'normal';
+  window.push = window.pop = window.fill = window.textStyle = window.textAlign = () => {};
+  let fontSize = 12;
+  window.textSize = size => size === undefined ? fontSize : (fontSize = size);
+  window.textWidth = label => label.length * fontSize * 0.6;
+  let rendered = [];
+  window.text = (label, x, y) => rendered.push({ label, x, y });
+  try {
+    const expect = (condition, message) => { if (!condition) throw new Error(message); };
+    const engine = { activeNotes: new Map(), currentChord: null, currentChordAnalysis: null, currentInterval: null };
+    const monitor = new HarmonyMonitorComponent(engine);
+    const draw = interval => {
+      engine.currentInterval = interval;
+      rendered = [];
+      monitor.draw();
+      return rendered;
+    };
+
+    let rows = draw(Interval.between('C4', 'D5'));
+    expect(rows.length === 2 && rows[0].label.includes('Neuvième Majeure (9M)')
+      && !rows.some(row => row.label.includes('demi-tons')) && rows[1].label.includes('Seconde Majeure (2M)')
+      && rows[1].y > rows[0].y, 'Neuvième et seconde sur deux lignes');
+    rows = draw(Interval.fromName('11A'));
+    expect(rows.length === 2 && rows[0].label.includes('Onzième augmentée (11A)')
+      && rows[1].label.includes('Quarte augmentée (4A) [♯4]'), 'Onzième augmentée et quarte augmentée');
+    rows = draw(Interval.fromName('14M'));
+    expect(rows.length === 2 && rows[1].label.includes('Septième Majeure (7M)'), 'Quatorzième et septième');
+
+    rows = draw(Interval.fromName('15P'));
+    expect(rows.length === 1 && rows[0].label === 'Octaves', 'Double octave');
+    rows = draw(Interval.between('A0', 'A3'));
+    expect(rows.length === 1 && rows[0].label === 'Octaves', 'Trois octaves');
+    rows = draw(Interval.fromName('16m'));
+    expect(rows.length === 1 && rows[0].label.includes('Seconde mineure (2m)')
+      && !rows[0].label.includes('demi-tons') && !rows[0].label.includes('16'), 'Seizième ramenée à la seconde');
+    rows = draw(Interval.between('A0', 'C8'));
+    expect(rows.length === 1 && rows[0].label.includes('Tierce mineure (3m)')
+      && !rows[0].label.includes('demi-tons') && rows[0].label.includes('[♭3]'), 'Grand intervalle ramené à la tierce');
+    rows = draw(Interval.fromName('15d'));
+    expect(rows[0].label.includes('Unisson diminué (1d)') && rows[0].label.includes('[♭1]'),
+      'Qualité conservée pour un unisson diminué');
+    rows = draw(Interval.fromName('3m'));
+    expect(rows.length === 1 && rows[0].label.includes('Tierce mineure (3m)')
+      && rows[0].label.includes('3 demi-tons'), 'Intervalle simple inchangé');
+    rows = draw(Interval.fromName('8P'));
+    expect(rows.length === 1 && rows[0].label.includes('Octave juste (8P)')
+      && rows[0].label.includes('12 demi-tons'), 'Octave inchangée');
+    rows = draw(new Interval(25, null));
+    expect(rows[0].label === 'Intervalle non reconnu', 'Grand intervalle non reconnu sans demi-tons');
+
+    window.width = 600;
+    rows = draw(Interval.fromName('9m'));
+    expect(rows.length === 2 && rows[1].y > rows[0].y
+      && rows[1].label.includes('Seconde mineure (2m)'), 'Équivalent visible en mode compact');
+
+    const realEngine = new MusicEngine();
+    const realMonitor = new HarmonyMonitorComponent(realEngine);
+    const drawReal = () => {
+      rendered = [];
+      realMonitor.draw();
+      return rendered.map(row => row.label);
+    };
+    [36, 48, 60].forEach(note => realEngine.noteOn(note));
+    let labels = drawReal();
+    expect(labels.length === 2 && labels[1] === 'Octaves', 'Trois Do sur plusieurs octaves');
+    realEngine.noteOn(72);
+    labels = drawReal();
+    expect(labels.length === 2 && labels[1] === 'Octaves', 'Quatre Do sur plusieurs octaves');
+    realEngine.noteOn(64);
+    expect(!drawReal().includes('Octaves'), 'Une autre hauteur ne forme pas des octaves seules');
+    realEngine.noteOn(67);
+    labels = drawReal();
+    expect(!labels.includes('Octaves') && realEngine.currentChord !== null, 'Accord avec notes doublées');
+    realEngine.clearNotes();
+    realEngine.noteOn(36);
+    expect(drawReal().length === 1, 'Une seule note ne forme pas des octaves');
+    realEngine.noteOn(48);
+    expect(drawReal()[1].includes('Octave juste (8P)'), 'Deux notes à une octave restent inchangées');
+    document.getElementById('result').textContent = 'Tous les tests des intervalles ont réussi.';
+  } catch (error) {
+    document.getElementById('result').textContent = `ÉCHEC : ${error.stack}`;
+  }
+</script>
+</body>
+</html>

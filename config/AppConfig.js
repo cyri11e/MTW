@@ -241,7 +241,14 @@ const PNH                = 30.0;          // Hauteur totale (% height)
 const PNStartMidi        = 36;            // Note MIDI de départ (36 = C2)
 const PNOctaves          = 4;             // Nombre d'octaves par défaut (4 octaves sur pleine largeur)
 const PNMinOctaves       = 2;             // Minimum d'octaves affichables
-const PNMaxOctaves       = 6;             // Maximum d'octaves affichables
+const PNMaxOctaves       = 8;             // Maximum nominal (limité à 88 touches)
+const PNPianoMidiMin     = 21;            // Première touche du piano : La0
+const PNPianoMidiMax     = 108;           // Dernière touche du piano : Do8
+const PNMaxKeys          = PNPianoMidiMax - PNPianoMidiMin + 1;
+const PNScrollButtonW    = 1.5;           // Largeur des flèches d'octave (% largeur)
+const PNScrollButtonH    = 3;             // Hauteur de la zone cliquable (% hauteur)
+const PNScrollHitMin     = 20;            // Taille minimale de la zone cliquable (px)
+const PNScrollTriangle   = 0.55;          // Taille du triangle dans sa zone cliquable
 const PNCompactWhiteMinW = 26;            // Largeur visée d'une touche blanche en mode compact (px)
 const PNCompactHoldW     = 112;           // Largeurs minimales des commandes compactes (px)
 const PNCompactClearW    = 75;

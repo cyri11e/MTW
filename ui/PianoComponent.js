@@ -14,6 +14,7 @@ class PianoComponent {
     this.height = height;
     this.startMidi = startMidi;
     this.octaves = octaves;
+    this.midiMinimumOctaves = 0;
 
     this.holdMode = false;
     this.baseKeyboardOctave = 4;
@@ -148,13 +149,46 @@ class PianoComponent {
   _displayOctaves() {
     if (!appIsCompact()) return this.octaves;
     const limit = Math.max(PNMinOctaves, Math.floor(this.width / (7 * PNCompactWhiteMinW)));
-    return Math.min(this.octaves, limit);
+    return Math.max(this.midiMinimumOctaves || 0, Math.min(this.octaves, limit));
+  }
+
+  _displayKeyCount() {
+    return Math.min(PNMaxKeys, this._displayOctaves() * 12);
+  }
+
+  _setPianoStart(midi) {
+    this.startMidi = Math.max(PNPianoMidiMin, Math.min(PNPianoMidiMax + 1 - this._displayKeyCount(), midi));
+  }
+
+  _followMidiNotes(latestMidi) {
+    if (latestMidi < PNPianoMidiMin || latestMidi > PNPianoMidiMax) return;
+    const notes = Array.from(this.engine.activeNotes.keys())
+      .filter(note => Number.isInteger(note) && note >= PNPianoMidiMin && note <= PNPianoMidiMax);
+    if (!notes.length) return;
+
+    const low = Math.min(...notes);
+    const high = Math.max(...notes);
+    const span = high - low + 1;
+    if (span > this._displayKeyCount()) {
+      const required = Math.min(PNMaxOctaves, Math.ceil(span / 12));
+      this.octaves = Math.max(this.octaves, required);
+      this.midiMinimumOctaves = Math.max(this.midiMinimumOctaves || 0, required);
+    }
+
+    const count = this._displayKeyCount();
+    let start = this.startMidi;
+    if (low < start) start = low;
+    if (high >= start + count) start = high - count + 1;
+    this._setPianoStart(start);
+    this._buildKeys();
+    if (typeof redraw === 'function') redraw();
   }
 
   _buildKeys() {
     this.whiteKeys = [];
     this.blackKeys = [];
-    const totalSemitones = this._displayOctaves() * 12;
+    const totalSemitones = this._displayKeyCount();
+    this._setPianoStart(this.startMidi);
     const isBlack = [false, true, false, true, false, false, true, false, true, false, true, false];
 
     let whiteCount = 0;
@@ -181,12 +215,16 @@ class PianoComponent {
         });
         currentWhiteIdx++;
       } else {
+        const keyX = this.x + currentWhiteIdx * whiteW - blackW / 2;
+        const clippedX = Math.max(this.x, keyX);
+        const clippedRight = Math.min(this.x + this.width, keyX + blackW);
         this.blackKeys.push({
           midi, pc,
-          x: this.x + currentWhiteIdx * whiteW - (blackW / 2),
+          x: clippedX,
           y: this.y,
-          w: blackW,
-          h: blackH
+          w: clippedRight - clippedX,
+          h: blackH,
+          partial: clippedX > keyX || clippedRight < keyX + blackW
         });
       }
     }
@@ -227,6 +265,7 @@ class PianoComponent {
     if (command === 144 && velocity > 0) {
       this.velocities.set(midi, velocity);
       this.engine.noteOn(midi);
+      if (this.mode === 'piano') this._followMidiNotes(midi);
     } else if (command === 128 || (command === 144 && velocity === 0)) {
       this.velocities.delete(midi);
       this.engine.noteOff(midi);
@@ -270,6 +309,13 @@ class PianoComponent {
     return { holdW, holdX, clearW, clearX, octW, octX, swW, swX };
   }
 
+  _pianoScrollRects() {
+    return {
+      left: { x: 0, y: this.y, w: Math.max(0, this.x), h: this.height },
+      right: { x: this.x + this.width, y: this.y, w: Math.max(0, width - this.x - this.width), h: this.height }
+    };
+  }
+
   handleMousePressed(mx, my) {
     const btnH = ry(PNHoldBtnH);
     const btnY = this.y - btnH - ry(0.8);
@@ -302,14 +348,30 @@ class PianoComponent {
       }
     }
 
+    if (this.mode === 'piano') {
+      const arrows = this._pianoScrollRects();
+      for (const [direction, rect] of [[-1, arrows.left], [1, arrows.right]]) {
+        if (mx >= rect.x && mx < rect.x + rect.w && my >= rect.y && my <= rect.y + rect.h) {
+          this._setPianoStart(this.startMidi + direction * 12);
+          this._buildKeys();
+          if (typeof redraw === 'function') redraw();
+          return true;
+        }
+      }
+    }
+
     // Mini-sélecteur nombre d'octaves (- Oct +)
     if (this.mode === 'piano' && mx >= octX && mx <= octX + octW && my >= btnY && my <= btnY + btnH) {
+      const displayed = this._displayOctaves();
+      const compactLimit = Math.max(PNMinOctaves, Math.floor(this.width / (7 * PNCompactWhiteMinW)));
       if (mx < octX + octW / 2) {
-        this.octaves = Math.max(PNMinOctaves, this._displayOctaves() - 1);
+        this.octaves = Math.max(PNMinOctaves, displayed - 1);
+        this.midiMinimumOctaves = appIsCompact() && this.octaves > compactLimit ? this.octaves : 0;
       } else {
-        const next = Math.min(PNMaxOctaves, this._displayOctaves() + 1);
-        if (!appIsCompact() || next <= Math.floor(this.width / (7 * PNCompactWhiteMinW))) {
+        const next = Math.min(PNMaxOctaves, displayed + 1);
+        if (!appIsCompact() || next <= compactLimit || this.midiMinimumOctaves > 0) {
           this.octaves = next;
+          this.midiMinimumOctaves = appIsCompact() && next > compactLimit ? next : 0;
         }
       }
       this._buildKeys();
@@ -619,7 +681,7 @@ class PianoComponent {
     text('+', octX + octW * 0.85, btnY + btnH / 2);
     fill(AppAccentCyan);
     textSize(rf(PNOctLabelFont));
-    const octLabel = `${this._displayOctaves()} Oct`;
+    const octLabel = this._displayKeyCount() === PNMaxKeys ? `${PNMaxKeys} notes` : `${this._displayOctaves()} Oct`;
     if (appIsCompact()) textSize(Math.min(textSize(), textSize() * octW * 0.6 / textWidth(octLabel)));
     text(octLabel, octX + octW / 2, btnY + btnH / 2);
     }
@@ -631,6 +693,20 @@ class PianoComponent {
       this._drawGuitar(radius, scalePCs, rootPC);
       pop();
       return;
+    }
+
+    const arrows = this._pianoScrollRects();
+    for (const [direction, rect] of [[-1, arrows.left], [1, arrows.right]]) {
+      const enabled = direction < 0 ? this.startMidi > PNPianoMidiMin
+        : this.startMidi + this._displayKeyCount() <= PNPianoMidiMax;
+      fill(enabled ? AppTextSecondary : AppTextMuted);
+      noStroke();
+      const cx = rect.x + rect.w / 2;
+      const cy = rect.y + rect.h / 2;
+      const arrowW = Math.max(rx(PNScrollButtonW), PNScrollHitMin);
+      const arrowH = Math.max(ry(PNScrollButtonH), PNScrollHitMin);
+      const size = Math.min(rect.w, rect.h, arrowW, arrowH) * PNScrollTriangle / 2;
+      triangle(cx + direction * size, cy, cx - direction * size, cy - size, cx - direction * size, cy + size);
     }
 
     // 2. Touches Blanches
@@ -696,7 +772,9 @@ class PianoComponent {
       textSize(rf(PNBlackLabelFont));
       textStyle(BOLD);
       textAlign(CENTER, CENTER);
-      text(formatMusicNotation(this.engine.spellNote(k.midi)), k.x + k.w / 2, k.y + k.h - ry(2.1));
+      const label = formatMusicNotation(this.engine.spellNote(k.midi));
+      if (k.partial) fitTextToWidth(label, k.w - 2);
+      text(label, k.x + k.w / 2, k.y + k.h - ry(2.1));
     }
 
     pop();
