@@ -179,6 +179,11 @@ class PianoComponent {
     return rightHand(lo) || [];
   }
 
+  // En lecture de séquence, seules les notes jouées sont annotées
+  _sequenceOnly() {
+    return typeof this.isSequencePlaying === 'function' && this.isSequencePlaying();
+  }
+
   _isPianoKeyActive(midi) {
     if (this.pianoActiveLo === null) return true;
     return midi >= this.pianoActiveLo && midi <= this.pianoActiveHi;
@@ -672,6 +677,7 @@ class PianoComponent {
         const inScale = scalePCs.has(pc);
         const isRoot = pc === rootPC;
         const label = formatMusicNotation(this.engine.spellNote(midi));
+        if (this._sequenceOnly() && !pressed) continue;
 
         if (pressed) {
           noStroke();
@@ -881,7 +887,7 @@ class PianoComponent {
       rect(k.x, k.y, k.w, k.h, 0, 0, radius, radius);
 
       // Pastille tonique ou degré
-      if (inScale) {
+      if (inScale && !(this._sequenceOnly() && !isPressed)) {
         noStroke();
         fill(isRoot ? PNRootDotInk : PNScaleDotInk);
         circle(k.x + k.w / 2, k.y + k.h - ry(4.8), rf(1.0));
@@ -893,7 +899,7 @@ class PianoComponent {
       textSize(rf(PNWhiteLabelFont));
       textStyle(BOLD);
       textAlign(CENTER, CENTER);
-      text(formatMusicNotation(this.engine.spellNote(k.midi, { includeOctave: k.pc === 0 })), k.x + k.w / 2, k.y + k.h - ry(2.4));
+      if (!this._sequenceOnly() || isPressed) text(formatMusicNotation(this.engine.spellNote(k.midi, { includeOctave: k.pc === 0 })), k.x + k.w / 2, k.y + k.h - ry(2.4));
       this._shadeIfInactive(k, radius);
     }
 
@@ -915,7 +921,7 @@ class PianoComponent {
       strokeWeight(1);
       rect(k.x, k.y, k.w, k.h, 0, 0, radius * 0.8, radius * 0.8);
 
-      if (inScale) {
+      if (inScale && !(this._sequenceOnly() && !isPressed)) {
         noStroke();
         fill(isRoot ? PNRootDotInk : AppAccentCyan);
         circle(k.x + k.w / 2, k.y + k.h - ry(4.4), rf(0.85));
@@ -928,7 +934,7 @@ class PianoComponent {
       textAlign(CENTER, CENTER);
       const label = formatMusicNotation(this.engine.spellNote(k.midi));
       if (k.partial) fitTextToWidth(label, k.w - 2);
-      text(label, k.x + k.w / 2, k.y + k.h - ry(2.1));
+      if (!this._sequenceOnly() || isPressed) text(label, k.x + k.w / 2, k.y + k.h - ry(2.1));
       this._shadeIfInactive(k, radius * 0.8);
     }
 

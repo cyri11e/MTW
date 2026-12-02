@@ -58,6 +58,7 @@ function _buildResponsiveComponents() {
   }
 
   piano.onSustainPedal = () => progression.captureFromSustain();
+  piano.isSequencePlaying = () => progression.isPlaying;
   progression.getFretboardState = () => piano.getFretboardState();
   progression.applyFretboardState = (state) => piano.applyFretboardState(state);
 }
