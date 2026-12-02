@@ -168,7 +168,7 @@ function draw() {
   degreesGrid.drawZoomedCard();
 }
 
-function mousePressed() {
+function mousePressed(event) {
   degreesGrid.compact = modalWheel.focus;
   const gridAction = degreesGrid.handleMousePressed(mouseX, mouseY);
   if (gridAction) {
@@ -188,9 +188,9 @@ function mousePressed() {
     return;
   }
 
-  if (progression.handleMousePressed(mouseX, mouseY, mouseButton)) return;
+  if (progression.handleMousePressed(mouseX, mouseY, event.button)) return;
   const previousFocus = modalWheel.focus;
-  if (modalWheel.handleMousePressed(mouseX, mouseY, mouseButton)) {
+  if (modalWheel.handleMousePressed(mouseX, mouseY, event.button)) {
     if (modalWheel.focus !== previousFocus && width !== _canvasWidth(modalWheel.focus)) windowResized();
     return;
   }
