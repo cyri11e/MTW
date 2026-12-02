@@ -26,6 +26,27 @@ function drawRomanText(str, x, y) {
   ctx.restore();
 }
 
+function drawPadlock(cx, cy, isLocked, s, activeColor = MWLockActiveInk) {
+  push();
+  const col = isLocked ? activeColor : MWLockIdleInk;
+  noFill();
+  stroke(col);
+  strokeWeight(1.5 * s);
+  const shackleY = isLocked ? cy - 2 * s : cy - 4 * s;
+  arc(cx, shackleY, 6 * s, 6 * s, PI, TWO_PI);
+  if (isLocked) {
+    fill(col);
+    noStroke();
+  } else {
+    noFill();
+    stroke(col);
+    strokeWeight(1.3 * s);
+  }
+  rectMode(CENTER);
+  rect(cx, cy + 1.5 * s, 8 * s, 6.5 * s);
+  pop();
+}
+
 // ============================================================================
 // APP — RÉGLAGES GLOBAUX & PALETTE PARTAGÉE
 // ============================================================================
@@ -254,6 +275,7 @@ const PNCompactHoldW     = 112;           // Largeurs minimales des commandes co
 const PNCompactClearW    = 75;
 const PNCompactOctW      = 70;
 const PNCompactSwitchW   = 65;
+const PNSwitchLockW      = 20;            // Largeur maximale de la zone cadenas (px)
 const PNBlackWidthPct    = 62;            // Largeur touche noire (% blanche)
 const PNBlackHeightPct   = 60;            // Hauteur touche noire (% blanche)
 
@@ -287,6 +309,7 @@ const GTFretInk          = '#6b7280';     // Couleur des frettes
 const GTNutInk           = '#000000';     // Couleur du sabot
 const GTStringInk        = '#000000';     // Couleur des cordes
 const GTOutlineInk       = '#000000';     // Contours (manche, notes à vide, bandeau)
+const GTNoteBg           = '#ffffff';     // Fond des pastilles de notes
 const GTNoteInk          = '#111827';     // Texte note de la gamme
 const GTNoteDimInk       = '#6b5b3a';     // Texte note hors gamme
 const GTPressedInk       = '#ffffff';     // Texte note jouée

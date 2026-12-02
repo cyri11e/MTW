@@ -17,6 +17,9 @@ class PianoComponent {
     this.midiMinimumOctaves = 0;
 
     this.holdMode = false;
+    this.shiftHeld = false;
+    this.keyboardNotes = new Map();
+    this.shiftLatchedKeys = new Set();
     this.baseKeyboardOctave = 4;
     this.velocities = new Map();
     this.midiStatus = 'MIDI : En attente...';
@@ -24,6 +27,7 @@ class PianoComponent {
     this.sustainPedals = new WeakMap();
 
     this.mode = 'piano';
+    this.lockViewMode = false;
     this.guitarOpenMidi = GTOpenMidi;
     this.guitarFrets = GTFrets;
     this.guitarZoneSize = GTZoneSize;
@@ -38,6 +42,27 @@ class PianoComponent {
     this.blackKeys = [];
     this._buildKeys();
     this._initWebMIDI();
+    window.addEventListener('blur', () => {
+      if (this.shiftHeld) {
+        this._setShiftHold(false);
+        this.keyboardNotes.clear();
+        this.shiftLatchedKeys.clear();
+      }
+    });
+  }
+
+  _holdActive() {
+    return this.holdMode || this.shiftHeld;
+  }
+
+  _setShiftHold(active) {
+    if (this.shiftHeld === active) return;
+    this.shiftHeld = active;
+    if (active) {
+      for (const key of this.keyboardNotes.keys()) this.shiftLatchedKeys.add(key);
+      this._lastDraggedMidi = undefined;
+    }
+    if (typeof redraw === 'function') redraw();
   }
 
   _guitarGeom() {
@@ -92,7 +117,7 @@ class PianoComponent {
 
   applyFretboardState(state) {
     if (!state) return;
-    this.mode = state.mode;
+    if (!this.lockViewMode) this.mode = state.mode;
     this.guitarZoneStart = state.zoneStart;
     this.guitarActiveLo = state.lo;
     this.guitarActiveHi = state.hi;
@@ -316,6 +341,10 @@ class PianoComponent {
     };
   }
 
+  _switchLockWidth(switchWidth) {
+    return Math.min(PNSwitchLockW, switchWidth * 0.35);
+  }
+
   handleMousePressed(mx, my) {
     const btnH = ry(PNHoldBtnH);
     const btnY = this.y - btnH - ry(0.8);
@@ -327,8 +356,12 @@ class PianoComponent {
     }
 
     if (mx >= swX && mx <= swX + swW && my >= btnY && my <= btnY + btnH) {
-      this.mode = this.mode === 'piano' ? 'guitar' : 'piano';
-      this._lastActiveSig = '';
+      if (mx >= swX + swW - this._switchLockWidth(swW)) {
+        this.lockViewMode = !this.lockViewMode;
+      } else {
+        this.mode = this.mode === 'piano' ? 'guitar' : 'piano';
+        this._lastActiveSig = '';
+      }
       if (typeof redraw === 'function') redraw();
       return true;
     }
@@ -393,7 +426,7 @@ class PianoComponent {
     const hitKey = this._getKeyAt(mx, my);
     if (!hitKey) return false;
 
-    if (this.holdMode) {
+    if (this._holdActive()) {
       if (this.engine.activeNotes.has(hitKey.midi)) {
         this.velocities.delete(hitKey.midi);
         this.engine.noteOff(hitKey.midi);
@@ -417,7 +450,7 @@ class PianoComponent {
       if (typeof redraw === 'function') redraw();
       return;
     }
-    if (this.holdMode) return;
+    if (this._holdActive()) return;
     const hitKey = this._getKeyAt(mx, my);
     if (hitKey && hitKey.midi !== this._lastDraggedMidi) {
       this.velocities.clear();
@@ -433,7 +466,7 @@ class PianoComponent {
       this._draggingZone = false;
       return;
     }
-    if (!this.holdMode && this._lastDraggedMidi !== undefined) {
+    if (!this._holdActive() && this._lastDraggedMidi !== undefined) {
       this.velocities.clear();
       this.engine.clearNotes();
       this._lastDraggedMidi = undefined;
@@ -453,12 +486,17 @@ class PianoComponent {
 
   handleKeyPressed(keyChar) {
     const k = keyChar.toLowerCase();
+    if (k === 'shift') { this._setShiftHold(true); return true; }
     if (k === 'w') { this.baseKeyboardOctave = Math.max(1, this.baseKeyboardOctave - 1); return true; }
     if (k === 'x') { this.baseKeyboardOctave = Math.min(6, this.baseKeyboardOctave + 1); return true; }
 
-    const midi = this._keyToMidi(k);
+    const midi = this.keyboardNotes.get(k) ?? this._keyToMidi(k);
+    if (midi !== null) {
+      this.keyboardNotes.set(k, midi);
+      if (this.shiftHeld) this.shiftLatchedKeys.add(k);
+    }
     if (midi !== null && !this.engine.activeNotes.has(midi)) {
-      this.holdMode = false;
+      if (!this.shiftHeld) this.holdMode = false;
       this.velocities.set(midi, 100);
       this.engine.noteOn(midi);
       return true;
@@ -467,8 +505,12 @@ class PianoComponent {
   }
 
   handleKeyReleased(keyChar) {
-    const midi = this._keyToMidi(keyChar.toLowerCase());
-    if (midi !== null && !this.holdMode) {
+    const k = keyChar.toLowerCase();
+    if (k === 'shift') { this._setShiftHold(false); return true; }
+    const midi = this.keyboardNotes.get(k) ?? this._keyToMidi(k);
+    this.keyboardNotes.delete(k);
+    const latched = this.shiftLatchedKeys.delete(k);
+    if (midi !== null && !this._holdActive() && !latched) {
       this.velocities.delete(midi);
       this.engine.noteOff(midi);
       return true;
@@ -530,7 +572,7 @@ class PianoComponent {
           fill(GTPressedInk);
           textStyle(BOLD);
         } else if (inScale) {
-          fill(GTWoodBg);
+          fill(GTNoteBg);
           stroke(isRoot ? PNRootDotInk : PNScaleDotInk);
           strokeWeight(GTRingWeight);
           circle(cx, cy, dia);
@@ -538,7 +580,7 @@ class PianoComponent {
           fill(GTNoteInk);
           textStyle(BOLD);
         } else if (fret === 0) {
-          fill(GTWoodBg);
+          fill(GTNoteBg);
           stroke(GTOutlineInk);
           strokeWeight(1);
           circle(cx, cy, dia);
@@ -633,8 +675,8 @@ class PianoComponent {
     textAlign(LEFT, CENTER);
     text(`${this.midiStatus}  |  Clavier PC : Q-M / Z-P (Octave ${this.baseKeyboardOctave}, W/X : +/-)`, this.x, this.y + this.height + ry(1.4));
 
-    fill(this.holdMode ? AppAccentOrange : DGTileMinorBg);
-    stroke(this.holdMode ? '#fdba74' : DGTileBorder);
+    fill(this._holdActive() ? AppAccentOrange : DGTileMinorBg);
+    stroke(this._holdActive() ? '#fdba74' : DGTileBorder);
     strokeWeight(1);
     rect(btnX, btnY, btnW, btnH, radius);
     noStroke();
@@ -642,7 +684,7 @@ class PianoComponent {
     textSize(rf(PNHoldFont));
     textStyle(BOLD);
     textAlign(CENTER, CENTER);
-    const holdLabel = `Maintien (Hold) : ${this.holdMode ? 'ON' : 'OFF'}`;
+    const holdLabel = `Maintien (Hold) : ${this._holdActive() ? 'ON' : 'OFF'}`;
     if (appIsCompact()) textSize(Math.min(textSize(), textSize() * Math.max(0, btnW - 4) / textWidth(holdLabel)));
     text(holdLabel, btnX + btnW / 2, btnY + btnH / 2);
 
@@ -664,8 +706,11 @@ class PianoComponent {
     textStyle(BOLD);
     textAlign(CENTER, CENTER);
     const switchLabel = this.mode === 'piano' ? 'Piano ⇄' : 'Guitare ⇄';
-    if (appIsCompact()) textSize(Math.min(textSize(), textSize() * Math.max(0, swW - 4) / textWidth(switchLabel)));
-    text(switchLabel, swX + swW / 2, btnY + btnH / 2);
+    const lockW = this._switchLockWidth(swW);
+    fitTextToWidth(switchLabel, swW - lockW - 4);
+    text(switchLabel, swX + (swW - lockW) / 2, btnY + btnH / 2);
+    drawPadlock(swX + swW - lockW / 2, btnY + btnH / 2, this.lockViewMode,
+      Math.min(1, lockW / 12, btnH / 14));
 
     if (this.mode === 'piano') {
     fill(DGTileMinorBg);

@@ -31,6 +31,22 @@
     expect(piano.handleMousePressed(holdX + rx(PNHoldBtnW) / 2, y) && piano.holdMode, 'Bouton Hold');
     expect(piano.handleMousePressed(octX + rx(PNOctBoxW) * 0.75, y) && piano.octaves === PNOctaves + 1, 'Sélecteur d’octaves');
     expect(cleared === 1, 'Les autres contrôles ne doivent pas effacer les notes');
+
+    const { swX, swW } = piano._controlLayout();
+    const lockX = swX + swW - piano._switchLockWidth(swW) / 2;
+    const switchX = swX + (swW - piano._switchLockWidth(swW)) / 2;
+    piano.handleMousePressed(lockX, y);
+    expect(piano.lockViewMode && piano.mode === 'piano', 'Cadenas activé sans changer la vue');
+    piano.applyFretboardState({ mode: 'guitar', zoneStart: 4, lo: 2, hi: 9 });
+    expect(piano.mode === 'piano' && piano.guitarZoneStart === 4 && piano.guitarActiveLo === 2,
+      'Le verrou conserve la vue mais restaure la zone guitare');
+    piano.handleMousePressed(switchX, y);
+    expect(piano.mode === 'guitar' && piano.lockViewMode, 'Changement manuel possible malgré le verrou');
+    piano.applyFretboardState({ mode: 'piano', zoneStart: 1, lo: 0, hi: 24 });
+    expect(piano.mode === 'guitar', 'Le verrou fonctionne aussi en vue guitare');
+    piano.handleMousePressed(lockX, y);
+    piano.applyFretboardState({ mode: 'piano', zoneStart: 0, lo: 0, hi: 24 });
+    expect(!piano.lockViewMode && piano.mode === 'piano', 'Vue restaurée après déverrouillage');
     document.getElementById('result').textContent = 'Tous les tests des contrôles piano ont réussi.';
   } catch (error) {
     document.getElementById('result').textContent = `ÉCHEC : ${error.stack}`;

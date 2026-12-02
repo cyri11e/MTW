@@ -23,7 +23,10 @@
     Object.assign(piano, {
       engine, mode: 'piano', x: rx(PNX), y: ry(PNY), width: rx(PNW), height: ry(PNH),
       startMidi: PNStartMidi, octaves: PNOctaves, midiMinimumOctaves: 0,
-      velocities: new Map(), sustainPedals: new WeakMap()
+      velocities: new Map(), sustainPedals: new WeakMap(), holdMode: false, shiftHeld: false,
+      keyboardNotes: new Map(), shiftLatchedKeys: new Set(), baseKeyboardOctave: 4,
+      guitarOpenMidi: GTOpenMidi, guitarFrets: GTFrets, guitarZoneSize: GTZoneSize,
+      guitarZoneStart: 0, guitarActiveLo: 0, guitarActiveHi: GTFrets
     });
     const on = note => piano._handleMIDIMessage({ data: [144, note, 100] }, {});
     const off = note => piano._handleMIDIMessage({ data: [128, note, 0] }, {});
@@ -172,6 +175,50 @@
     on(0);
     expect(piano.startMidi === guitarStart && piano.octaves === guitarOctaves, 'La guitare ne modifie pas la zone du piano');
     off(0);
+
+    for (const mode of ['piano', 'guitar']) {
+      piano.mode = mode;
+      engine.clearNotes();
+      const points = mode === 'piano'
+        ? piano.whiteKeys.slice(0, 2).map(key => ({ x: key.x + key.w / 2, y: key.y + key.h * 0.9, midi: key.midi }))
+        : [0, 1].map(col => {
+          const g = piano._guitarGeom();
+          return { x: g.nx + (col + 0.5) * g.cellW, y: g.ny + g.rowH / 2, midi: GTOpenMidi[0] + col };
+        });
+      piano.handleKeyPressed('Shift');
+      expect(piano._holdActive(), `Maj active le maintien en mode ${mode}`);
+      for (const point of points) {
+        piano.handleMousePressed(point.x, point.y);
+        piano.handleMouseReleased();
+      }
+      piano.handleKeyReleased('Shift');
+      expect(!piano._holdActive() && points.every(point => engine.activeNotes.has(point.midi)),
+        `Relâcher Maj conserve la sélection en mode ${mode}`);
+    }
+
+    engine.clearNotes();
+    piano.handleKeyPressed('Shift');
+    piano.handleKeyPressed('Q');
+    piano.handleKeyPressed('S');
+    piano.handleKeyReleased('Shift');
+    piano.handleKeyReleased('q');
+    piano.handleKeyReleased('s');
+    expect(engine.activeNotes.has(60) && engine.activeNotes.has(62),
+      'Notes clavier maintenues même si Maj est relâchée avant les touches');
+    engine.clearNotes();
+    piano.handleKeyPressed('q');
+    piano.handleKeyPressed('Shift');
+    piano.handleKeyReleased('Shift');
+    piano.handleKeyReleased('q');
+    expect(engine.activeNotes.has(60), 'Maj maintient aussi une note déjà enfoncée');
+    engine.clearNotes();
+    piano.handleKeyPressed('q');
+    piano.handleKeyReleased('q');
+    expect(engine.activeNotes.size === 0, 'Relâchement normal sans Maj inchangé');
+    piano.holdMode = true;
+    piano.handleKeyPressed('Shift');
+    piano.handleKeyReleased('Shift');
+    expect(piano._holdActive(), 'Le maintien manuel reste actif après Maj');
 
     document.getElementById('result').textContent = 'Tous les tests du suivi MIDI ont réussi.';
   } catch (error) {

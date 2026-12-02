@@ -233,6 +233,6 @@ function keyPressed() {
   piano.handleKeyPressed(key);
 }
 
-function keyReleased() {
-  piano.handleKeyReleased(key);
+function keyReleased(event) {
+  piano.handleKeyReleased(event.key);
 }

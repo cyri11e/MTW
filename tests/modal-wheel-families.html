@@ -118,6 +118,11 @@
     mousePressed({ button: 2 });
     expect(routedButtons.length === 2 && routedButtons.every(button => button === 2),
       'Le bouton du clic droit est transmis aux composants malgré le format p5');
+    let releasedKey = null;
+    piano = { handleKeyReleased: key => { releasedKey = key; } };
+    window.key = 's';
+    keyReleased({ key: 'Shift' });
+    expect(releasedKey === 'Shift', 'Le relâchement utilise la touche de l’événement, pas la dernière touche pressée');
     document.getElementById('result').textContent = 'Tous les tests des familles ont réussi.';
   } catch (error) {
     document.getElementById('result').textContent = `ÉCHEC : ${error.stack}`;

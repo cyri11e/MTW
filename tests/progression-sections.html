@@ -11,6 +11,7 @@
 <script src="../core/Chord.js"></script>
 <script src="../core/MusicEngine.js"></script>
 <script src="../ui/ProgressionComponent.js"></script>
+<script src="../ui/PianoComponent.js"></script>
 <script>
   (async () => { try {
     const expect = (condition, message) => { if (!condition) throw new Error(message); };
@@ -150,6 +151,17 @@
     const restoredPower = progression._deserializeChord(progression._serializeChord(powerEntry.chord));
     expect(restoredPower.getFullName({ latin: false }) === 'C5' && restoredPower.inversion === 1,
       'Power chord restauré avec son renversement');
+
+    const piano = Object.create(PianoComponent.prototype);
+    Object.assign(piano, { mode: 'piano', lockViewMode: true });
+    progression.applyFretboardState = state => piano.applyFretboardState(state);
+    powerEntry.fretboard = { mode: 'guitar', zoneStart: 4, lo: 2, hi: 9 };
+    progression.currentStepIndex = -1;
+    progression._triggerNextMeasure();
+    expect(piano.mode === 'piano' && piano.guitarZoneStart === 4, 'Lecture : verrou de vue actif');
+    piano.lockViewMode = false;
+    progression._triggerNextMeasure();
+    expect(piano.mode === 'guitar', 'Lecture : vue restaurée sans verrou');
     document.getElementById('result').textContent = 'Tous les tests des sections ont réussi.';
   } catch (error) {
     document.getElementById('result').textContent = `ÉCHEC : ${error.stack}`;
