@@ -140,6 +140,16 @@
     expect(progression.sectionOffset === 1, 'Défilement vers le bas hors du séquenceur');
     progression.handleMousePressed(scrollUp.x + scrollUp.w / 2, scrollUp.y + scrollUp.h / 2, LEFT);
     expect(progression.sectionOffset === 0, 'Défilement vers le haut hors du séquenceur');
+
+    engine.clearNotes();
+    [55, 60, 67].forEach(note => engine.noteOn(note));
+    expect(progression.captureCurrentChord(0), 'Capture du power chord');
+    const powerEntry = progression.steps[0];
+    expect(powerEntry.chord.getFullName({ latin: false }) === 'C5'
+      && powerEntry.midiNotes.join(',') === '55,60,67', 'Voicing du power chord capturé');
+    const restoredPower = progression._deserializeChord(progression._serializeChord(powerEntry.chord));
+    expect(restoredPower.getFullName({ latin: false }) === 'C5' && restoredPower.inversion === 1,
+      'Power chord restauré avec son renversement');
     document.getElementById('result').textContent = 'Tous les tests des sections ont réussi.';
   } catch (error) {
     document.getElementById('result').textContent = `ÉCHEC : ${error.stack}`;

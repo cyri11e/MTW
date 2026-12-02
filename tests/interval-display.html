@@ -95,6 +95,28 @@
     expect(drawReal().length === 1, 'Une seule note ne forme pas des octaves');
     realEngine.noteOn(48);
     expect(drawReal()[1].includes('Octave juste (8P)'), 'Deux notes à une octave restent inchangées');
+
+    realEngine.clearNotes();
+    [60, 67].forEach(note => realEngine.noteOn(note));
+    expect(realEngine.currentChord === null && realEngine.currentInterval.name === '5P'
+      && drawReal()[1].includes('Quinte juste'), 'Deux notes restent un intervalle');
+    realEngine.noteOn(72);
+    labels = drawReal();
+    expect(realEngine.currentChord?.getFullName({ latin: false }) === 'C5'
+      && realEngine.currentChord.inversion === 0 && labels.some(label => label.includes('C5 — Power Chord'))
+      && realEngine.currentChordAnalysis.isDiatonic, 'Power chord en position fondamentale');
+    realEngine.clearNotes();
+    [55, 60, 67].forEach(note => realEngine.noteOn(note));
+    expect(realEngine.currentChord?.getFullName({ latin: false }) === 'C5'
+      && realEngine.currentChord.inversion === 1 && drawReal().some(label => label.includes('Renv. 1')),
+      'Power chord renversé');
+    realEngine.clearNotes();
+    [60, 66, 72].forEach(note => realEngine.noteOn(note));
+    expect(realEngine.currentChord === null, 'Un triton doublé ne forme pas un power chord');
+    expect(Chord.detect(['C4', 'G4', 'C4']).length === 0, 'Notes répétées identiques non comptées plusieurs fois');
+    realEngine.clearNotes();
+    [60, 64, 67].forEach(note => realEngine.noteOn(note));
+    expect(realEngine.currentChord?.getFullName({ latin: false }) === 'C', 'Triade inchangée');
     document.getElementById('result').textContent = 'Tous les tests des intervalles ont réussi.';
   } catch (error) {
     document.getElementById('result').textContent = `ÉCHEC : ${error.stack}`;

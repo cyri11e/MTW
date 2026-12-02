@@ -37,6 +37,7 @@ class TheoryData {
 
     // Définitions des accords en degrés humains
   static CHORDS = {
+    power:  { degrees: ['1', '5'],             label: 'Power Chord',      symbol: '5' },
     maj:    { degrees: ['1', '3', '5'],        label: 'Majeur',          symbol: '' },
     min:    { degrees: ['1', 'b3', '5'],       label: 'Mineur',          symbol: 'm' },
     dim:    { degrees: ['1', 'b3', 'b5'],      label: 'Diminué',         symbol: 'dim' },
