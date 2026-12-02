@@ -11,7 +11,15 @@
   try {
     const piano = Object.create(PianoComponent.prototype);
     let cleared = 0;
-    piano.engine = { clearNotes() { cleared++; } };
+    piano.engine = { clearNotes() { cleared++; }, activeNotes: new Map() };
+    piano.pianoActiveLo = null;
+    piano.pianoActiveHi = null;
+    piano._pendingMidi = null;
+    piano._pendingFret = null;
+    piano.guitarOpenMidi = GTOpenMidi;
+    piano.guitarFrets = GTFrets;
+    piano.guitarZoneSize = GTZoneSize;
+    piano.guitarZoneStart = 0;
     piano.x = rx(PNX);
     piano.y = ry(PNY);
     piano.width = rx(PNW);
@@ -47,6 +55,27 @@
     piano.handleMousePressed(lockX, y);
     piano.applyFretboardState({ mode: 'piano', zoneStart: 0, lo: 0, hi: 24 });
     expect(!piano.lockViewMode && piano.mode === 'piano', 'Vue restaurée après déverrouillage');
+
+    const a = piano.whiteKeys[2], b = piano.whiteKeys[5];
+    const at = (k) => [k.x + k.w / 2, k.y + k.h * 0.8];
+    piano.handleMousePressed(...at(a), 2);
+    piano.handleMousePressed(...at(b), 2);
+    expect(piano.pianoActiveLo === a.midi && piano.pianoActiveHi === b.midi, 'Clic droit piano : zone active');
+    expect(!piano._isPianoKeyActive(piano.whiteKeys[0].midi) && piano._isPianoKeyActive(a.midi), 'Touches hors zone assombries');
+    expect(piano.engine.activeNotes.size === 0, 'Le clic droit ne joue pas de note');
+    piano.handleMousePressed(...at(a), 2);
+    piano.handleMousePressed(...at(a), 2);
+    expect(piano.pianoActiveLo === null, 'Même touche deux fois : zone réinitialisée');
+
+    piano.mode = 'guitar';
+    const g = piano._guitarGeom();
+    const cell = (c) => [g.nx + (c + 0.5) * g.cellW, g.ny + g.rowH * 2.5];
+    piano.guitarZoneStart = 0;
+    piano.guitarActiveLo = 0; piano.guitarActiveHi = piano.guitarFrets;
+    piano.handleMousePressed(...cell(1), 2);
+    piano.handleMousePressed(...cell(3), 2);
+    expect(piano.guitarActiveLo === 1 && piano.guitarActiveHi === 3, 'Clic droit guitare : zone active (case entière)');
+    piano.mode = 'piano';
     document.getElementById('result').textContent = 'Tous les tests des contrôles piano ont réussi.';
   } catch (error) {
     document.getElementById('result').textContent = `ÉCHEC : ${error.stack}`;

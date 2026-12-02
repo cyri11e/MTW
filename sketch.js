@@ -174,14 +174,17 @@ function mousePressed(event) {
   if (gridAction) {
     if (gridAction.chord) {
       engine.clearNotes();
-      let baseOctave = 4;
-      let prevMidi = -1;
-      for (let note of gridAction.chord.notes) {
-        let midi = (baseOctave + 1) * 12 + note.pc;
-        if (midi <= prevMidi) midi += 12;
-        prevMidi = midi;
-        engine.noteOn(midi);
+      let voiced = piano.voiceChord(gridAction.chord);
+      if (!voiced.length) {
+        let prevMidi = -1;
+        voiced = gridAction.chord.notes.map(note => {
+          let midi = 60 + note.pc;
+          if (midi <= prevMidi) midi += 12;
+          prevMidi = midi;
+          return midi;
+        });
       }
+      for (const midi of voiced) engine.noteOn(midi);
       progression.startExternalDrag(gridAction.chord);
       redraw();
     }
@@ -194,7 +197,7 @@ function mousePressed(event) {
     if (modalWheel.focus !== previousFocus && width !== _canvasWidth(modalWheel.focus)) windowResized();
     return;
   }
-  piano.handleMousePressed(mouseX, mouseY);
+  piano.handleMousePressed(mouseX, mouseY, event.button);
 }
 
 function mouseDragged() {

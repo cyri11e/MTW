@@ -35,6 +35,9 @@ class PianoComponent {
     this.guitarActiveLo = 0;
     this.guitarActiveHi = GTFrets;
     this._pendingFret = null;
+    this.pianoActiveLo = null;
+    this.pianoActiveHi = null;
+    this._pendingMidi = null;
     this._draggingZone = false;
     this._lastActiveSig = '';
 
@@ -89,10 +92,112 @@ class PianoComponent {
     return GTSingleMarkerFrets.includes(fret) ? 1 : 0;
   }
 
+  // Clic droit : 1er clic = début, 2e clic = fin de la zone active ; même case deux fois = tout réactiver
+  _handleRightClick(mx, my) {
+    if (this.mode === 'guitar') {
+      const g = this._guitarGeom();
+      if (mx < g.nx || mx >= g.nx + g.nw || my < g.ny || my >= g.ny + g.nh) return false;
+      this._pickFretBound(this.guitarZoneStart + Math.floor((mx - g.nx) / g.cellW));
+    } else {
+      const key = this._getKeyAt(mx, my);
+      if (!key) return false;
+      this._pickPianoBound(key.midi);
+    }
+    if (typeof redraw === 'function') redraw();
+    return true;
+  }
+
+  _pickPianoBound(midi) {
+    if (this._pendingMidi === null) {
+      this._pendingMidi = midi;
+    } else if (this._pendingMidi === midi) {
+      this.pianoActiveLo = null;
+      this.pianoActiveHi = null;
+      this._pendingMidi = null;
+    } else {
+      this.pianoActiveLo = Math.min(this._pendingMidi, midi);
+      this.pianoActiveHi = Math.max(this._pendingMidi, midi);
+      this._pendingMidi = null;
+    }
+  }
+
+  // Voicing d'un accord adapté à la zone visible : renvoie la liste des notes MIDI à jouer
+  voiceChord(chord) {
+    const pcs = chord.notes.map(n => n.pc);
+    return this.mode === 'guitar' ? this._voiceGuitar(pcs) : this._voicePiano(pcs);
+  }
+
+  _voiceGuitar(pcs) {
+    const set = new Set(pcs);
+    const lo = Math.max(this.guitarZoneStart, this.guitarActiveLo);
+    const hi = Math.min(this.guitarZoneStart + this.guitarZoneSize - 1, this.guitarActiveHi);
+    const out = new Set();
+    for (const open of this.guitarOpenMidi) {
+      for (let fret = lo; fret <= hi; fret++) {
+        if (set.has((open + fret) % 12)) out.add(open + fret);
+      }
+    }
+    return [...out].sort((a, b) => a - b);
+  }
+
+  // Main gauche : octave sur la fondamentale ; main droite : accord dont le renversement épouse la zone
+  _voicePiano(pcs) {
+    const all = [...this.whiteKeys, ...this.blackKeys].map(k => k.midi);
+    let lo = Math.min(...all), hi = Math.max(...all);
+    if (this.pianoActiveLo !== null) {
+      lo = Math.max(lo, this.pianoActiveLo);
+      hi = Math.min(hi, this.pianoActiveHi);
+    }
+    const rightHand = (min) => {
+      let best = null, bestDist = Infinity;
+      const target = (min + hi) / 2;
+      for (let r = 0; r < pcs.length; r++) {
+        const rot = pcs.slice(r).concat(pcs.slice(0, r));
+        for (let start = min; start < min + 12; start++) {
+          if (start % 12 !== rot[0]) continue;
+          for (let base = start; base <= hi; base += 12) {
+            const notes = [base];
+            for (let i = 1; i < rot.length; i++) {
+              let m = notes[i - 1] + 1;
+              while (m % 12 !== rot[i]) m++;
+              notes.push(m);
+            }
+            if (notes[notes.length - 1] > hi) break;
+            const dist = Math.abs(notes.reduce((s, n) => s + n, 0) / notes.length - target);
+            if (dist < bestDist) { best = notes; bestDist = dist; }
+          }
+        }
+      }
+      return best;
+    };
+    let bass = lo;
+    while (bass % 12 !== pcs[0]) bass++;
+    if (bass + 12 < hi) {
+      const right = rightHand(bass + 13);
+      if (right) return [bass, bass + 12, ...right];
+    }
+    return rightHand(lo) || [];
+  }
+
+  _isPianoKeyActive(midi) {
+    if (this.pianoActiveLo === null) return true;
+    return midi >= this.pianoActiveLo && midi <= this.pianoActiveHi;
+  }
+
+  _shadeIfInactive(k, radius) {
+    if (this._isPianoKeyActive(k.midi)) return;
+    noStroke();
+    fill(0, 0, 0, GTDisabledAlpha);
+    rect(k.x, k.y, k.w, k.h, 0, 0, radius, radius);
+  }
+
   // Clic sur un numéro de frette : 1er clic = début, 2e clic = fin de la zone active
   _handleFretStripClick(mx) {
     const g = this._guitarGeom();
-    const fret = this.guitarZoneStart + Math.floor((mx - g.nx) / g.cellW);
+    this._pickFretBound(this.guitarZoneStart + Math.floor((mx - g.nx) / g.cellW));
+  }
+
+  _pickFretBound(fret) {
     if (this._pendingFret === null) {
       this._pendingFret = fret;
     } else if (this._pendingFret === fret) {
@@ -345,7 +450,9 @@ class PianoComponent {
     return Math.min(PNSwitchLockW, switchWidth * 0.35);
   }
 
-  handleMousePressed(mx, my) {
+  handleMousePressed(mx, my, button = 0) {
+    if (button === 2) { this._rightHeld = true; return this._handleRightClick(mx, my); }
+    this._rightHeld = false;
     const btnH = ry(PNHoldBtnH);
     const btnY = this.y - btnH - ry(0.8);
     const { holdW, holdX, clearW, clearX, octW, octX, swW, swX } = this._controlLayout();
@@ -450,7 +557,7 @@ class PianoComponent {
       if (typeof redraw === 'function') redraw();
       return;
     }
-    if (this._holdActive()) return;
+    if (this._holdActive() || this._rightHeld) return;
     const hitKey = this._getKeyAt(mx, my);
     if (hitKey && hitKey.midi !== this._lastDraggedMidi) {
       this.velocities.clear();
@@ -462,6 +569,7 @@ class PianoComponent {
   }
 
   handleMouseReleased() {
+    this._rightHeld = false;
     if (this._draggingZone) {
       this._draggingZone = false;
       return;
@@ -786,6 +894,7 @@ class PianoComponent {
       textStyle(BOLD);
       textAlign(CENTER, CENTER);
       text(formatMusicNotation(this.engine.spellNote(k.midi, { includeOctave: k.pc === 0 })), k.x + k.w / 2, k.y + k.h - ry(2.4));
+      this._shadeIfInactive(k, radius);
     }
 
     // 3. Touches Noires
@@ -820,6 +929,7 @@ class PianoComponent {
       const label = formatMusicNotation(this.engine.spellNote(k.midi));
       if (k.partial) fitTextToWidth(label, k.w - 2);
       text(label, k.x + k.w / 2, k.y + k.h - ry(2.1));
+      this._shadeIfInactive(k, radius * 0.8);
     }
 
     pop();
