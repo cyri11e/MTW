@@ -8,9 +8,9 @@ class TheoryData {
   // Gammes de référence définies en degrés humains (index 0 = mode 1)
   static SCALES = {
     major: {
-      label: 'Majeure',
+      label: 'Majeur',
       degrees: ['1', '2', '3', '4', '5', '6', '7'],
-      modes: ['Ionien (Majeur)', 'Dorien', 'Phrygien', 'Lydien', 'Mixolydien', 'Éolien (Mineur naturel)', 'Locrien']
+      modes: ['Ionien', 'Dorien', 'Phrygien', 'Lydien', 'Mixolydien', 'Éolien', 'Locrien']
     },
     harmonic_minor: {
       label: 'Min. Harm.',
@@ -23,14 +23,14 @@ class TheoryData {
       modes: ['Mineur mélodique', 'Dorien b2', 'Lydien augmenté', 'Lydien dominant', 'Mixolydien b6', 'Locrien ♮2', 'Altéré (Super-locrien)']
     },
     pentatonic: {
-      label: 'Penta',
+      label: 'Pentatonique',
       degrees: ['1', '2', '3', '5', '6'],
-      modes: ['Majeure', 'Mode 2', 'Mode 3', 'Mode 4', 'Mineure']
+      modes: ['Majeur', 'Mode 2', 'Mode 3', 'Mode 4', 'Mineur']
     },
     blues: {
       label: 'Blues',
       degrees: ['1', 'b3', '4', '#4', '5', 'b7'],
-      modes: ['Blues mineure', 'Blues majeure']
+      modes: ['Mineur', 'Majeur']
     }
   };
 
