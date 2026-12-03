@@ -373,7 +373,7 @@ class ModalWheelComponent {
         textLeading(this._rf(MWModeFont) * 1.1);
         rectMode(CENTER);
         textAlign(CENTER, CENTER);
-        text(formatMusicNotation(modeEntry.label), mx, my, (this.rMid - this.rInner) * 1.35, (this.rMid - this.rInner) * 0.85);
+        text(formatMusicNotation(TheoryData.shortMode(modeEntry.label)), mx, my, (this.rMid - this.rInner) * 1.35, (this.rMid - this.rInner) * 0.85);
         rectMode(CORNER);
       } else {
         fill(15, 18, 25);
@@ -533,7 +533,7 @@ class ModalWheelComponent {
       noStroke();
       fill(this.lockMode ? AppTextMuted : (isSelected ? AppTextPrimary : AppTextSecondary));
       textStyle(isSelected ? BOLD : NORMAL);
-      const label = TheoryData.SCALES[key].label;
+      const label = TheoryData.SCALES[key].shortLabel || TheoryData.SCALES[key].label;
       const baseSize = wheelRf(MWFamilyFont);
       textSize(baseSize);
       textSize(Math.min(baseSize, baseSize * Math.max(0, btnW - wheelRx(MWFamilyBtnMargin)) / textWidth(label)));

@@ -97,7 +97,7 @@ class DegreesGridComponent {
     textSize(rf(DGRomanFont));
     textStyle(BOLD);
     textAlign(LEFT, CENTER);
-    const title = formatMusicNotation(`${rootName} ${sc.modeLabel}`);
+    const title = formatMusicNotation(TheoryData.SCALES[sc.type]?.fullLabel || sc.modeLabel);
     if (appIsCompact()) textSize(Math.min(textSize(), textSize() * Math.max(0, flagX - gap - x) / textWidth(title)));
     text(title, x, y + btnH / 2);
 

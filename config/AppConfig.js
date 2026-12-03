@@ -52,8 +52,13 @@ function drawPadlock(cx, cy, isLocked, s, activeColor = MWLockActiveInk) {
 // ============================================================================
 const AppDefaultLatin    = false;         // Notation par défaut : false = Lettres (C D E), true = Latin (Do Ré Mi)
 const AppDebugFonts      = true;          // Logs console du chargement des polices
-const AppRomanFontFamily = "'PT Serif', 'Noto Serif', serif";  // Chiffres romains (degrés), serif étroite
-const AppFontFamily      = "'Noto Sans', 'Noto Sans Symbols', 'Noto Sans Symbols 2', 'Noto Music', sans-serif";  // Police globale (identique Mac / PC)
+const AppIsMac           = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);  // Polices natives sur Mac, Noto ailleurs
+const AppRomanFontFamily = AppIsMac
+  ? "'Baskerville', 'Hoefler Text', 'PT Serif', serif"
+  : "'PT Serif', 'Noto Serif', serif";  // Chiffres romains (degrés), serif étroite
+const AppFontFamily      = AppIsMac
+  ? "'Helvetica Neue', 'Noto Sans', 'Noto Sans Symbols', 'Noto Sans Symbols 2', 'Noto Music', sans-serif"
+  : "'Noto Sans', 'Noto Sans Symbols', 'Noto Sans Symbols 2', 'Noto Music', sans-serif";  // Police globale (Noto sur PC, Helvetica Neue sur Mac)
 const AppMinW            = 900;           // Seuil de largeur du mode compact (px)
 const AppCompactMinW     = 320;           // Largeur minimale en mode compact (px)
 const AppCompactColumnMinW = 32;          // Espace minimal à droite de la roue (px)
@@ -296,7 +301,7 @@ const PNBlackOutBg       = '#0f172a';     // Touche noire hors gamme
 const PNBlackPressedBg   = '#2563eb';     // Touche noire enfoncée
 
 const PNRootDotInk       = '#ef4444';     // Point tonique
-const GTWoodBg           = '#e6c98e';     // Manche guitare (érable)
+const GTWoodBg           = '#e9d6b0';     // Manche guitare (érable)
 const GTOpenMidi         = [64, 59, 55, 50, 45, 40]; // Cordes à vide, de haut en bas (E4 B3 G3 D3 A2 E2)
 const GTFrets            = 24;            // Nombre de frettes (0 = corde à vide)
 const GTZoneSize         = 13;            // Nombre de cases visibles (fenêtre glissante)
@@ -306,7 +311,7 @@ const GTSliderH          = 3.2;           // Hauteur ascenseur de zone (% height
 const GTStripH           = 3.0;           // Hauteur bandeau des numéros de frettes (% height)
 const GTGap              = 0.8;           // Espace entre manche, bandeau et ascenseur (% height)
 const GTNoteFont         = 1.8;           // Police nom des notes sur le manche
-const GTFretNumFont      = 1.4;           // Police numéros de frettes
+const GTFretNumFont      = 1.6;           // Police numéros de frettes
 const GTNoteDiaRowPct    = 0.86;          // Diamètre cercle de note (% hauteur de corde)
 const GTNoteDiaColPct    = 0.72;          // Diamètre cercle de note (% largeur de case)
 const GTRingWeight       = 2.5;           // Épaisseur du liseret gamme / tonique (px)
@@ -353,6 +358,7 @@ const GTSliderMarkerPct  = 0.22;          // Pastilles repères dans l'ascenseur
 const GTSliderZoneAlpha  = 25;            // Opacité du rectangle de zone (0-255)
 const GTSliderZoneWeight = 2;             // Contour du rectangle de zone (px)
 const PNStatusFont       = 1.55;          // Police statut MIDI / clavier PC
+const PNTonalityFont     = 5.2;           // Police tonalité (ex. C Dorien) au-dessus du clavier
 const PNHoldFont         = 1.55;          // Police bouton Maintien
 const PNClearFont        = 1.65;          // Police bouton Effacer
 const PNSwitchFont       = 1.5;           // Police bouton Piano / Guitare

@@ -9,26 +9,32 @@ class TheoryData {
   static SCALES = {
     major: {
       label: 'Majeur',
+      fullLabel: 'Gamme majeure',
       degrees: ['1', '2', '3', '4', '5', '6', '7'],
       modes: ['Ionien', 'Dorien', 'Phrygien', 'Lydien', 'Mixolydien', 'Éolien', 'Locrien']
     },
     harmonic_minor: {
       label: 'Min. Harm.',
+      fullLabel: 'Gamme mineure harmonique',
       degrees: ['1', '2', 'b3', '4', '5', 'b6', '7'],
       modes: ['Mineur harmonique', 'Locrien ♮6', 'Ionien augmenté', 'Dorien #4', 'Phrygien dominant', 'Lydien #2', 'Super-locrien bb7']
     },
     melodic_minor: {
       label: 'Min. Mél.',
+      fullLabel: 'Gamme mineure mélodique',
       degrees: ['1', '2', 'b3', '4', '5', '6', '7'],
       modes: ['Mineur mélodique', 'Dorien b2', 'Lydien augmenté', 'Lydien dominant', 'Mixolydien b6', 'Locrien ♮2', 'Altéré (Super-locrien)']
     },
     pentatonic: {
       label: 'Pentatonique',
+      shortLabel: 'Penta',
+      fullLabel: 'Gamme pentatonique',
       degrees: ['1', '2', '3', '5', '6'],
       modes: ['Majeur', 'Mode 2', 'Mode 3', 'Mode 4', 'Mineur']
     },
     blues: {
       label: 'Blues',
+      fullLabel: 'Gamme blues',
       degrees: ['1', 'b3', '4', '#4', '5', 'b7'],
       modes: ['Mineur', 'Majeur']
     }
@@ -50,6 +56,17 @@ class TheoryData {
     m7b5:   { degrees: ['1', 'b3', 'b5', 'b7'],label: 'Demi-diminué',    symbol: 'm7b5' },
     dim7:   { degrees: ['1', 'b3', 'b5', 'bb7'],label: 'Diminué 7',      symbol: 'dim7' }
   };
+
+  static MODE_ABBREVIATIONS = [
+    [/Phrygien/g, 'Phryg.'], [/Mixolydien/g, 'Mixo.'], [/Mineur/g, 'Min.'],
+    [/harmonique/g, 'harm.'], [/mélodique/g, 'mél.'], [/augmenté/g, 'aug.'],
+    [/dominant/g, 'dom.'], [/Super-locrien/g, 'Super-locr.']
+  ];
+
+  // Nom de mode abrégé pour les espaces restreints (roue)
+  static shortMode(label) {
+    return TheoryData.MODE_ABBREVIATIONS.reduce((s, [re, abbr]) => s.replace(re, abbr), label);
+  }
 
   static getLetters() {
     return Object.keys(TheoryData.NATURAL_PC);

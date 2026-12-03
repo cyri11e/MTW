@@ -736,19 +736,6 @@ class PianoComponent {
           textStyle(BOLD);
           tx = cx - lift;
           ty = cy - lift;
-        } else if (fret === 0) {
-          noStroke();
-          fill(GTDotShadowInk);
-          circle(cx, cy, dia);
-          fill(GTNoteBg);
-          stroke(GTOutlineInk);
-          strokeWeight(1);
-          circle(cx - lift, cy - lift, dia);
-          noStroke();
-          fill(GTNoteDimInk);
-          textStyle(NORMAL);
-          tx = cx - lift;
-          ty = cy - lift;
         } else {
           noStroke();
           fill(GTNoteDimInk);
@@ -836,6 +823,19 @@ class PianoComponent {
     textStyle(NORMAL);
     textAlign(LEFT, CENTER);
     text(`${this.midiStatus}  |  Clavier PC : Q-M / Z-P (Octave ${this.baseKeyboardOctave}, W/X : +/-)`, this.x, this.y + this.height + ry(1.4));
+
+    // Tonalité courante dans la zone libre à gauche des boutons
+    const sc = this.engine.currentScale;
+    const tonality = formatMusicNotation(`${sc.root.getName({ latin: this.engine.latin, forcedNote: sc.rootLetter })} ${sc.modeLabel}`);
+    fill(AppAccentCyan);
+    textSize(rf(PNTonalityFont));
+    textStyle(BOLD);
+    textAlign(LEFT, CENTER);
+    const tonalityW = Math.max(0, swX - ry(0.8) - this.x);
+    if (tonalityW > 0) {
+      textSize(Math.min(textSize(), textSize() * tonalityW / textWidth(tonality)));
+      text(tonality, this.x, btnY + btnH / 2);
+    }
 
     fill(this._holdActive() ? AppAccentOrange : DGTileMinorBg);
     stroke(this._holdActive() ? '#fdba74' : DGTileBorder);
@@ -966,7 +966,7 @@ class PianoComponent {
       textSize(rf(PNWhiteLabelFont));
       textStyle(BOLD);
       textAlign(CENTER, CENTER);
-      if (!this._sequenceOnly() || isPressed) text(formatMusicNotation(this.engine.spellNote(k.midi, { includeOctave: k.pc === 0 })), k.x + k.w / 2, k.y + k.h - ry(2.4) - d * 0.5);
+      if (!this._sequenceOnly() || isPressed) text(formatMusicNotation(this.engine.spellNote(k.midi, { includeOctave: k.pc === 0 && this.engine.activeNotes.size === 0 })), k.x + k.w / 2, k.y + k.h - ry(2.4) - d * 0.5);
       this._shadeIfInactive(k, radius);
     }
 
