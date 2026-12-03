@@ -322,6 +322,21 @@ const GTNoteBg           = '#ffffff';     // Fond des pastilles de notes
 const GTNoteInk          = '#111827';     // Texte note de la gamme
 const GTNoteDimInk       = '#6b5b3a';     // Texte note hors gamme
 const GTPressedInk       = '#ffffff';     // Texte note jouée
+
+// Animations d'impact (clavier / manche)
+const FXPressMs          = 70;            // Durée d'enfoncement d'une touche
+const FXReleaseMs        = 160;           // Durée de retour au repos
+const FXFlashMs          = 240;           // Durée du flash à l'impact
+const FXFlashAlpha       = 150;           // Intensité max du flash (0-255)
+const FXKeyDepth         = 1.1;           // Enfoncement d'une touche blanche (% height)
+const FXBlackDepthRatio  = 0.6;           // Enfoncement touche noire (ratio de la blanche)
+const FXKeyShadeAlpha    = 0.55;          // Ombre intérieure d'une touche blanche enfoncée
+const FXBlackSheenAlpha  = 0.22;          // Reflet des touches noires au repos
+const FXRingMs           = 340;           // Durée de l'onde de choc (guitare)
+const FXPopScale         = 0.22;          // Grossissement de la pastille à l'impact
+const FXDotShadowBlur    = 7;             // Flou de l'ombre des pastilles (px)
+const FXDotShadowOffset  = 2.5;           // Décalage de l'ombre des pastilles (px)
+const FXDotShadowInk     = 'rgba(0,0,0,0.5)'; // Couleur de l'ombre des pastilles
 const GTDisabledAlpha    = 150;            // Opacité du voile sur frettes désactivées (0-255)
 const GTStripBg          = '#ffffff';     // Fond bandeau des numéros
 const GTStripPendingBg   = '#bfdbfe';     // Fond de la frette de départ en attente

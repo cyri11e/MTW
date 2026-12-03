@@ -638,8 +638,65 @@ class PianoComponent {
     };
     return (k in map) ? (this.baseKeyboardOctave + 1) * 12 + map[k] : null;
   }
+  // Animation d'une note : enfoncement (p), flash, onde de choc (ring, 0..1 ou -1 si terminée)
+  _syncAnim() {
+    const now = performance.now();
+    if (!this._anim) this._anim = new Map();
+    for (const midi of this.engine.activeNotes.keys()) {
+      const a = this._anim.get(midi);
+      if (!a) this._anim.set(midi, { on: true, t: now, p0: 0 });
+      else if (!a.on) { a.on = true; a.t = now; a.p0 = a.p ?? 0; }
+    }
+    let busy = false;
+    for (const [midi, a] of this._anim) {
+      const age = now - a.t;
+      const active = this.engine.activeNotes.has(midi);
+      if (a.on && !active) { a.on = false; a.t = now; a.p0 = a.p ?? 1; continue; }
+      if (a.on) {
+        a.p = a.p0 + (1 - a.p0) * Math.min(1, age / FXPressMs);
+        a.flash = Math.max(0, 1 - age / FXFlashMs);
+        a.ring = age < FXRingMs ? age / FXRingMs : -1;
+        busy = busy || age < Math.max(FXPressMs, FXFlashMs, FXRingMs);
+      } else {
+        a.p = a.p0 * Math.max(0, 1 - age / FXReleaseMs);
+        a.flash = 0;
+        a.ring = -1;
+        if (a.p <= 0) this._anim.delete(midi);
+        else busy = true;
+      }
+    }
+    if (busy && !this._animFrame && typeof requestAnimationFrame === 'function' && typeof redraw === 'function') {
+      this._animFrame = requestAnimationFrame(() => { this._animFrame = null; redraw(); });
+    }
+  }
+
+  _animOf(midi) {
+    return this._anim?.get(midi) ?? { p: 0, flash: 0, ring: -1 };
+  }
+
+  _gradientRect(x, y, w, h, x0, y0, x1, y1, stops) {
+    const ctx = drawingContext;
+    const g = ctx.createLinearGradient(x0, y0, x1, y1);
+    for (const [pos, col] of stops) g.addColorStop(pos, col);
+    ctx.save();
+    ctx.fillStyle = g;
+    ctx.fillRect(x, y, w, h);
+    ctx.restore();
+  }
+
+  _withDotShadow(draw, strength = 1) {
+    const ctx = drawingContext;
+    ctx.save();
+    ctx.shadowColor = FXDotShadowInk;
+    ctx.shadowBlur = FXDotShadowBlur * strength;
+    ctx.shadowOffsetY = FXDotShadowOffset * strength;
+    draw();
+    ctx.restore();
+  }
+
   _drawGuitar(radius, scalePCs, rootPC) {
     this._autoFollowNotes();
+    this._syncAnim();
     const g = this._guitarGeom();
     const n = this.guitarOpenMidi.length;
 
@@ -680,16 +737,24 @@ class PianoComponent {
         if (this._sequenceOnly() && !pressed) continue;
 
         if (pressed) {
+          const a = this._animOf(midi);
+          const d = dia * (1 + FXPopScale * a.flash);
+          if (a.ring >= 0) {
+            noFill();
+            stroke(96, 165, 250, 200 * (1 - a.ring));
+            strokeWeight(2);
+            circle(cx, cy, dia * (1 + 1.1 * a.ring));
+          }
           noStroke();
-          fill(AppAccentBlue);
-          circle(cx, cy, dia);
+          fill(lerpColor(color(AppAccentBlue), color(219, 234, 254), a.flash * 0.8));
+          this._withDotShadow(() => circle(cx, cy, d), 1.4);
           fill(GTPressedInk);
           textStyle(BOLD);
         } else if (inScale) {
           fill(GTNoteBg);
           stroke(isRoot ? PNRootDotInk : PNScaleDotInk);
           strokeWeight(GTRingWeight);
-          circle(cx, cy, dia);
+          this._withDotShadow(() => circle(cx, cy, dia), 0.6);
           noStroke();
           fill(GTNoteInk);
           textStyle(BOLD);
@@ -869,28 +934,51 @@ class PianoComponent {
     }
 
     // 2. Touches Blanches
+    this._syncAnim();
+    const keyDepth = ry(FXKeyDepth);
     for (let k of this.whiteKeys) {
       const isPressed = this.engine.activeNotes.has(k.midi);
       const inScale = scalePCs.has(k.pc);
       const isRoot = k.pc === rootPC;
+      const a = this._animOf(k.midi);
+      const d = keyDepth * a.p;
 
-      if (isPressed) {
-        fill(PNWhitePressedBg);
-      } else if (inScale) {
-        fill(PNWhiteScaleBg);
-      } else {
-        fill(PNWhiteOutBg);
+      const baseBg = inScale ? PNWhiteScaleBg : PNWhiteOutBg;
+      fill(a.p > 0 ? lerpColor(color(baseBg), color(PNWhitePressedBg), Math.min(1, a.p * 1.5)) : baseBg);
+
+      // Espace laissé par la touche qui s'enfonce
+      if (d > 0) {
+        noStroke();
+        fill(15, 23, 42, 120 * a.p);
+        rect(k.x, k.y + k.h - keyDepth, k.w, keyDepth, 0, 0, radius, radius);
+        fill(lerpColor(color(baseBg), color(PNWhitePressedBg), Math.min(1, a.p * 1.5)));
       }
 
       stroke('#475569');
       strokeWeight(1);
-      rect(k.x, k.y, k.w, k.h, 0, 0, radius, radius);
+      rect(k.x, k.y, k.w, k.h - d, 0, 0, radius, radius);
+
+      if (a.p > 0) {
+        const kh = k.h - d;
+        const s = FXKeyShadeAlpha * a.p;
+        this._gradientRect(k.x, k.y, k.w, kh * 0.45, 0, k.y, 0, k.y + kh * 0.45,
+          [[0, `rgba(15,23,100,${s})`], [1, 'rgba(15,23,100,0)']]);
+        this._gradientRect(k.x, k.y, k.w * 0.2, kh, k.x, 0, k.x + k.w * 0.2, 0,
+          [[0, `rgba(15,23,100,${s * 0.7})`], [1, 'rgba(15,23,100,0)']]);
+        this._gradientRect(k.x + k.w * 0.8, k.y, k.w * 0.2, kh, k.x + k.w, 0, k.x + k.w * 0.8, 0,
+          [[0, `rgba(15,23,100,${s * 0.7})`], [1, 'rgba(15,23,100,0)']]);
+        if (a.flash > 0) {
+          noStroke();
+          fill(255, 255, 255, FXFlashAlpha * a.flash);
+          rect(k.x, k.y, k.w, kh, 0, 0, radius, radius);
+        }
+      }
 
       // Pastille tonique ou degré
       if (inScale && !(this._sequenceOnly() && !isPressed)) {
         noStroke();
         fill(isRoot ? PNRootDotInk : PNScaleDotInk);
-        circle(k.x + k.w / 2, k.y + k.h - ry(4.8), rf(1.0));
+        circle(k.x + k.w / 2, k.y + k.h - ry(4.8) - d * 0.5, rf(1.0));
       }
 
       // Étiquette de la note
@@ -899,7 +987,7 @@ class PianoComponent {
       textSize(rf(PNWhiteLabelFont));
       textStyle(BOLD);
       textAlign(CENTER, CENTER);
-      if (!this._sequenceOnly() || isPressed) text(formatMusicNotation(this.engine.spellNote(k.midi, { includeOctave: k.pc === 0 })), k.x + k.w / 2, k.y + k.h - ry(2.4));
+      if (!this._sequenceOnly() || isPressed) text(formatMusicNotation(this.engine.spellNote(k.midi, { includeOctave: k.pc === 0 })), k.x + k.w / 2, k.y + k.h - ry(2.4) - d * 0.5);
       this._shadeIfInactive(k, radius);
     }
 
@@ -908,23 +996,34 @@ class PianoComponent {
       const isPressed = this.engine.activeNotes.has(k.midi);
       const inScale = scalePCs.has(k.pc);
       const isRoot = k.pc === rootPC;
+      const a = this._animOf(k.midi);
+      const d = keyDepth * FXBlackDepthRatio * a.p;
 
-      if (isPressed) {
-        fill(PNBlackPressedBg);
-      } else if (inScale) {
-        fill(PNBlackScaleBg);
-      } else {
-        fill(PNBlackOutBg);
-      }
+      const baseBg = inScale ? PNBlackScaleBg : PNBlackOutBg;
+      fill(a.p > 0 ? lerpColor(color(baseBg), color(PNBlackPressedBg), Math.min(1, a.p * 1.5)) : baseBg);
 
       stroke('#020617');
       strokeWeight(1);
-      rect(k.x, k.y, k.w, k.h, 0, 0, radius * 0.8, radius * 0.8);
+      rect(k.x, k.y, k.w, k.h - d, 0, 0, radius * 0.8, radius * 0.8);
+
+      // Reflet : bande claire en haut, qui glisse vers le bas quand la touche s'enfonce
+      const kh = k.h - d;
+      const sheen = FXBlackSheenAlpha * (1 - 0.6 * a.p);
+      const sy = k.y + kh * 0.35 * a.p;
+      this._gradientRect(k.x + 1, sy, k.w - 2, kh * 0.4, 0, sy, 0, sy + kh * 0.4,
+        [[0, `rgba(255,255,255,${sheen})`], [1, 'rgba(255,255,255,0)']]);
+      this._gradientRect(k.x + k.w * 0.12, k.y + 1, k.w * 0.16, kh * 0.85, k.x + k.w * 0.12, 0, k.x + k.w * 0.28, 0,
+        [[0, 'rgba(255,255,255,0)'], [0.5, `rgba(255,255,255,${sheen * 0.7})`], [1, 'rgba(255,255,255,0)']]);
+      if (a.flash > 0) {
+        noStroke();
+        fill(147, 197, 253, FXFlashAlpha * a.flash);
+        rect(k.x, k.y, k.w, kh, 0, 0, radius * 0.8, radius * 0.8);
+      }
 
       if (inScale && !(this._sequenceOnly() && !isPressed)) {
         noStroke();
         fill(isRoot ? PNRootDotInk : AppAccentCyan);
-        circle(k.x + k.w / 2, k.y + k.h - ry(4.4), rf(0.85));
+        circle(k.x + k.w / 2, k.y + k.h - ry(4.4) - d * 0.5, rf(0.85));
       }
 
       noStroke();
@@ -934,7 +1033,7 @@ class PianoComponent {
       textAlign(CENTER, CENTER);
       const label = formatMusicNotation(this.engine.spellNote(k.midi));
       if (k.partial) fitTextToWidth(label, k.w - 2);
-      if (!this._sequenceOnly() || isPressed) text(label, k.x + k.w / 2, k.y + k.h - ry(2.1));
+      if (!this._sequenceOnly() || isPressed) text(label, k.x + k.w / 2, k.y + k.h - ry(2.1) - d * 0.5);
       this._shadeIfInactive(k, radius * 0.8);
     }
 
