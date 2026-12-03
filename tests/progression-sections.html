@@ -162,6 +162,25 @@
     piano.lockViewMode = false;
     progression._triggerNextMeasure();
     expect(piano.mode === 'guitar', 'Lecture : vue restaurée sans verrou');
+
+    const timed = new ProgressionComponent(engine, { x: 0, y: 0, width: 900, height: 100 });
+    timed.addChordObject(Chord.fromName('C', 'maj'));
+    timed.addChordObject(Chord.fromName('G', 'maj'));
+    expect(timed.changeStepBeats(0, 1) && timed.steps[0].beats === 8, '×2 = 8 temps');
+    timed.changeStepBeats(0, 1);
+    expect(!timed.changeStepBeats(0, 1) && timed.steps[0].beats === 16, 'Maximum ×4');
+    timed.changeStepBeats(1, -1);
+    timed.changeStepBeats(1, -1);
+    expect(!timed.changeStepBeats(1, -1) && timed.steps[1].beats === 1, 'Minimum 1 temps');
+    timed.currentStepIndex = -1;
+    const seq = [];
+    timed._triggerNextMeasure();
+    for (let i = 0; i < 17; i++) { seq.push(timed.currentStepIndex); timed._onBeat(); }
+    expect(seq.slice(0, 16).every(i => i === 0) && seq[16] === 1, 'Une tuile ×4 dure 16 temps');
+    timed._onBeat();
+    expect(timed.currentStepIndex === 0, 'Une tuile à 1 temps dure 1 temps');
+    const reloaded = JSON.parse(JSON.stringify({ chord: timed._serializeChord(timed.steps[0].chord), beats: 16 }));
+    expect(reloaded.beats === 16, 'Durée sérialisable');
     document.getElementById('result').textContent = 'Tous les tests des sections ont réussi.';
   } catch (error) {
     document.getElementById('result').textContent = `ÉCHEC : ${error.stack}`;

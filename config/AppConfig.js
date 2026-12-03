@@ -193,6 +193,14 @@ const PGMaxBpm           = 240;           // Tempo max
 const PGBpmStep          = 2;             // Pas des raccourcis clavier +/- BPM
 const PGBpmClickSteps    = [1, 5, 10];    // Pas des boutons BPM, du centre vers l'extérieur
 const PGBeatsPerMeasure  = 4;             // 4 temps par mesure
+const PGMaxBottom        = 59;            // Bas du séquenceur agrandi (% height)
+const PGMaxFontScale     = 2.2;           // Facteur de taille des textes des tuiles en mode agrandi
+const PGBeatLevels       = [1, 2, 4, 8, 16]; // Durées d'une tuile en temps (÷4 … ×4)
+const PGBeatBtnW         = 2.4;           // Largeur des boutons ÷ / × (échelle rf)
+const PGBeatBtnH         = 2.4;           // Hauteur des boutons ÷ / × (échelle rf)
+const PGBeatBtnFont      = 1.15;          // Police des boutons ÷ / ×
+const PGRepeatFont       = 2.0;           // Police du décompte de répétitions (×4, ×3, ×2)
+const PGBeatBtnInk       = 'rgba(255,255,255,0.55)'; // Encre des boutons ÷ / ×
 const PGMaxSlots         = 8;             // 8 mesures max
 
 const PGHeaderH          = 3.6;           // Hauteur barre Play/BPM/Capture
@@ -228,7 +236,7 @@ const PGChordFont        = 3;           // Police nom accord
 
 const PGBallInk          = '#fef08a';     // Couleur balle karaoké
 const PGBallRadius       = 1.1;           // Diamètre balle karaoké
-const PGBallBounceH      = 2.6;           // Hauteur rebond balle
+const PGBallBounceH      = 5.2;           // Hauteur rebond balle
 const PGPlotActiveInk    = '#fbbf24';     // Couleur plot temps actif
 const PGProgressBarH     = 0.6;           // Épaisseur barre progression globale
 const PGProgressBarInk   = '#38bdf8';     // Couleur barre progression globale
@@ -245,6 +253,7 @@ const HMPanelRadius      = 1.2;           // Arrondi panneau
 const HMNotesFont        = 2.85;          // Police liste notes jouées
 const HMChordFont        = 5.0;           // Police accord/intervalle
 const HMFunctionFont     = 3;          // Police fonction harmonique
+const MWMaxInfoY         = 1.5;           // Haut des infos en mode séquenceur max (% hauteur)
 const HMCompactY         = 40.5;          // Haut des informations en mode compact (% hauteur)
 
 const HMDiatonicInk      = '#4ade80';     // Couleur accord diatonique

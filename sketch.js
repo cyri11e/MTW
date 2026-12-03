@@ -151,21 +151,32 @@ function _applyRightColumn() {
   progression.x = x;
   progression.width = w;
   progression.compactWheel = modalWheel.focus;
+  progression.y = ry(PGY);
+  progression.height = progression.maximized ? ry(PGMaxBottom) - ry(PGY) : ry(PGH);
+  if (progression.maximized) {
+    progression.x = rx(DGX);
+    progression.width = rx(DGW);
+  }
   monitor.x = x;
   monitor.width = w;
   degreesGrid.compact = modalWheel.focus;
   degreesGrid.columnX = x;
   degreesGrid.columnW = w;
+  // En mode max, les infos occupent la place libérée par la roue (haut à gauche)
+  const areaW = degreesGrid._bounds().x - rx(DGX) - rx(MWFocusColumnGap);
+  monitor.area = progression.maximized && areaW > rx(10)
+    ? { x: rx(DGX), y: ry(MWMaxInfoY), w: areaW }
+    : null;
 }
 
 function draw() {
   background(AppCanvasBg);
   _applyRightColumn();
   degreesGrid.draw();
-  modalWheel.draw();
+  if (!progression.maximized) modalWheel.draw();
   progression.draw();
   piano.draw();
-  monitor.draw();
+  if (!progression.maximized || monitor.area) monitor.draw();
   degreesGrid.drawZoomedCard();
 }
 
@@ -194,7 +205,7 @@ function mousePressed(event) {
 
   if (progression.handleMousePressed(mouseX, mouseY, event.button)) return;
   const previousFocus = modalWheel.focus;
-  if (modalWheel.handleMousePressed(mouseX, mouseY, event.button)) {
+  if (!progression.maximized && modalWheel.handleMousePressed(mouseX, mouseY, event.button)) {
     if (modalWheel.focus !== previousFocus && width !== _canvasWidth(modalWheel.focus)) windowResized();
     return;
   }

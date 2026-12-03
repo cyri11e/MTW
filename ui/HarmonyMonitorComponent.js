@@ -39,10 +39,11 @@ class HarmonyMonitorComponent {
 
   draw() {
     push();
-    const x = this.x ?? rx(HMX);
-    const compact = appIsCompact();
-    const y = ry(compact ? HMCompactY : HMY);
-    const w = this.width ?? rx(HMW);
+    const area = this.area;
+    const x = area ? area.x : this.x ?? rx(HMX);
+    const compact = area ? true : appIsCompact();
+    const y = area ? area.y : ry(compact ? HMCompactY : HMY);
+    const w = area ? area.w : this.width ?? rx(HMW);
     const h = ry(HMH);
     const radius = ry(HMPanelRadius);
     const padX = rx(1.5);
