@@ -176,6 +176,11 @@ class PianoComponent {
       const right = rightHand(bass + 13);
       if (right) return [bass, bass + 12, ...right];
     }
+    // Pas la place pour l'octave : fondamentale seule + accord au-dessus, sinon accord seul
+    for (let b = bass; b + 1 <= hi; b += 12) {
+      const right = rightHand(b + 1);
+      if (right && right[0] > b) return [b, ...right];
+    }
     return rightHand(lo) || [];
   }
 
