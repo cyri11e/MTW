@@ -111,7 +111,7 @@ class DegreesGridComponent {
     textSize(rf(DGBtnFont));
     textStyle(NORMAL);
     textAlign(CENTER, CENTER);
-    const orderLabel = `${appIsCompact() ? '' : 'Ordre : '}${this.gridOrderMode === 'fifths' ? 'Harmonique' : 'Mélodique'}`;
+    const orderLabel = `${appIsCompact() ? '' : '⮁ : '}${this.gridOrderMode === 'fifths' ? 'Harmonique' : 'Mélodique'}`;
     if (appIsCompact()) textSize(Math.min(textSize(), textSize() * Math.max(0, ordW - 4) / textWidth(orderLabel)));
     text(orderLabel, ordX + ordW / 2, y + btnH / 2);
 

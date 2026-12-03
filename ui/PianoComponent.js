@@ -647,6 +647,11 @@ class PianoComponent {
   _syncAnim() {
     const now = performance.now();
     if (!this._anim) this._anim = new Map();
+    // Un effacement + nouvelles notes dans le même tick : les notes communes doivent se ré-enfoncer
+    if (this._clearEpoch !== this.engine.clearEpoch) {
+      this._clearEpoch = this.engine.clearEpoch;
+      this._anim.clear();
+    }
     for (const midi of this.engine.activeNotes.keys()) {
       if (!this._anim.has(midi)) this._anim.set(midi, { t: now, p: 1, flash: 1 });
     }

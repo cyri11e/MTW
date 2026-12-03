@@ -75,6 +75,7 @@ class MusicEngine {
   clearNotes() {
     if (this.activeNotes.size > 0) {
       this.activeNotes.clear();
+      this.clearEpoch = (this.clearEpoch || 0) + 1;
       this.detectedChords = [];
       this.detectedInterval = null;
       this.notify('notesChanged');
