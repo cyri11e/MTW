@@ -323,20 +323,23 @@ const GTNoteInk          = '#111827';     // Texte note de la gamme
 const GTNoteDimInk       = '#6b5b3a';     // Texte note hors gamme
 const GTPressedInk       = '#ffffff';     // Texte note jouée
 
-// Animations d'impact (clavier / manche)
-const FXPressMs          = 70;            // Durée d'enfoncement d'une touche
-const FXReleaseMs        = 160;           // Durée de retour au repos
-const FXFlashMs          = 240;           // Durée du flash à l'impact
-const FXFlashAlpha       = 150;           // Intensité max du flash (0-255)
+// Impact (clavier / manche) : enfoncement immédiat + flash court, sans transition
+const FXFlashMs          = 120;           // Durée du flash à l'impact
+const FXFlashInk         = '#dbeafe';     // Couleur du flash à l'impact (opaque)
 const FXKeyDepth         = 1.1;           // Enfoncement d'une touche blanche (% height)
 const FXBlackDepthRatio  = 0.6;           // Enfoncement touche noire (ratio de la blanche)
-const FXKeyShadeAlpha    = 0.55;          // Ombre intérieure d'une touche blanche enfoncée
-const FXBlackSheenAlpha  = 0.22;          // Reflet des touches noires au repos
-const FXRingMs           = 340;           // Durée de l'onde de choc (guitare)
-const FXPopScale         = 0.22;          // Grossissement de la pastille à l'impact
-const FXDotShadowBlur    = 7;             // Flou de l'ombre des pastilles (px)
-const FXDotShadowOffset  = 2.5;           // Décalage de l'ombre des pastilles (px)
-const FXDotShadowInk     = 'rgba(0,0,0,0.5)'; // Couleur de l'ombre des pastilles
+const FXKeyShadeInk      = '#3b4fd0';     // Liseré haut d'une touche blanche enfoncée
+const FXKeyTriangleInk   = '#3b4fd0';     // Triangle d'ombre sur le bord gauche d'une touche blanche enfoncée
+const FXKeyTriangleW     = 0.14;          // Largeur du triangle en bas (% largeur touche)
+const FXGapInk           = '#334155';     // Espace sous une touche blanche enfoncée
+const FXBlackLabelRestY  = 2.9;           // Hauteur du nom sur touche noire au repos (% height, depuis le bas)
+const FXBlackLabelPressedY = 1.9;         // Idem touche enfoncée (légèrement plus bas : effet de bascule)
+const FXBlackSheenInk    = '#2b3544';     // Reflet des touches noires (rectangle plein)
+const FXBlackSheenPressedInk = '#6b8cf0'; // Reflet d'une touche noire enfoncée (bleu clair)
+const FXBlackGapSpread   = 0.5;           // Débord latéral (px) du fond sous une touche noire enfoncée (= demi-contour)
+const FXBlackGapInk      = '#0b1220';     // Fond laissé sous une touche noire enfoncée
+const GTDotLiftPct       = 0.1;           // Décalage haut-gauche des pastilles au repos (% diamètre)
+const GTDotShadowInk     = '#a16207';     // Ombre pleine sous les pastilles au repos
 const GTDisabledAlpha    = 150;            // Opacité du voile sur frettes désactivées (0-255)
 const GTStripBg          = '#ffffff';     // Fond bandeau des numéros
 const GTStripPendingBg   = '#bfdbfe';     // Fond de la frette de départ en attente
