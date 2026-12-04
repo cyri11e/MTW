@@ -414,14 +414,7 @@ function mousePressed(event) {
     return;
   }
 
-  if (progression.handleMousePressed(mouseX, mouseY, event.button)) {
-    // Arrêter les notes du piano si on clique sur une tuile (sauf si hold mode)
-    if (piano && !piano._holdActive()) {
-      piano.velocities.clear();
-      engine.clearNotes();
-    }
-    return;
-  }
+  if (progression.handleMousePressed(mouseX, mouseY, event.button)) return;
   const previousFocus = modalWheel.focus;
   if (!progression.maximized && modalWheel.handleMousePressed(mouseX, mouseY, event.button)) {
     if (modalWheel.focus !== previousFocus && width !== _canvasWidth(modalWheel.focus)) windowResized();
