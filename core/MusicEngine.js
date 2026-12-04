@@ -51,14 +51,14 @@ class MusicEngine {
   // GESTION DES NOTES JOUÉES (Clavier MIDI, clic Piano, clic Tonnetz...)
   // =========================================================================
 
-  noteOn(midiOrNote, { source = 'app' } = {}) {
+  noteOn(midiOrNote, { source = 'app', velocity = 100 } = {}) {
     const note = typeof midiOrNote === 'number' ? Note.fromMidi(midiOrNote) : midiOrNote;
     const key = note.midi !== null ? note.midi : `pc_${note.pc}`;
 
     if (!this.activeNotes.has(key)) {
       this.activeNotes.set(key, note);
       this._recomputeHarmony();
-      this.notify('notesChanged', { action: 'on', midi: note.midi, source });
+      this.notify('notesChanged', { action: 'on', midi: note.midi, source, velocity });
     }
   }
 

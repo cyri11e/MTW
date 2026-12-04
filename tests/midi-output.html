@@ -44,6 +44,12 @@
     same(messages.at(-1), [0x92, 60, 100], 'Ajout d’un canal pendant une note');
     engine.noteOff(60);
     same(messages.slice(-2), [[0x80, 60, 0], [0x82, 60, 0]], 'Note off sur les canaux cochés');
+    engine.noteOn(62, { velocity: 127 });
+    same(messages.slice(-2), [[0x90, 62, 127], [0x92, 62, 127]], 'Vélocité accentuée transmise aux canaux');
+    output.setMuted(true);
+    output.setMuted(false);
+    same(messages.slice(-2), [[0x90, 62, 127], [0x92, 62, 127]], 'Vélocité conservée après mute');
+    engine.noteOff(62);
 
     messages.length = 0;
     const inputPiano = Object.create(PianoComponent.prototype);

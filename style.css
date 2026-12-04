@@ -59,6 +59,79 @@ canvas {
   height: 18px;
   accent-color: #3b82f6;
 }
+.rhythm-default {
+  margin-top: 14px;
+}
+.rhythm-buttons {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 8px;
+}
+#midi-settings .rhythm-labels {
+  display: flex;
+  padding-top: 15px;
+}
+#midi-settings .accent-control {
+  position: relative;
+  width: 50%;
+  min-height: 28px;
+  padding: 0;
+  color: #ffffff;
+  background: none;
+  border: 0;
+  font: inherit;
+}
+#midi-settings .accent-control[aria-pressed="true"]::before {
+  position: absolute;
+  top: -14px;
+  left: 0;
+  width: 100%;
+  color: #fbbf24;
+  content: ">";
+}
+.rhythm-cell {
+  position: relative;
+  height: 64px;
+  background: #26334d;
+  border: 1px solid #475569;
+  border-radius: 4px;
+}
+#midi-settings .rhythm-symbol {
+  position: absolute;
+  width: 50%;
+  height: 55%;
+  padding: 0;
+  border: 0;
+  color: #e2e8f0;
+  background: none;
+  font: bold 26px "Noto Sans", sans-serif;
+}
+#midi-settings .rhythm-symbol.beat {
+  top: 0;
+  left: 0;
+}
+#midi-settings .rhythm-symbol.offbeat {
+  right: 0;
+  bottom: 0;
+  font-size: 17px;
+}
+.rhythm-default small {
+  color: #e2e8f0;
+}
+.accent-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 10px;
+}
+#midi-settings .accent-presets button {
+  padding: 6px 8px;
+}
+#midi-settings .accent-presets button[aria-pressed="true"] {
+  color: #ffffff;
+  background: #2563eb;
+}
 #midi-settings button {
   padding: 8px 16px;
 }

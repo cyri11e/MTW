@@ -6,7 +6,7 @@ class MidiOutput {
     this.channels = new Set([0]);
     this.drumsEnabled = false;
     this.drumNote = null;
-    this.notes = new Set();
+    this.notes = new Map();
     this.sent = new Map();
     this.error = '';
     this.onChange = onChange;
@@ -15,7 +15,7 @@ class MidiOutput {
       if (details.action === 'clear') this.notes.clear();
       else if (details.action === 'off') this.notes.delete(details.midi);
       else if (details.action === 'on' && details.source !== 'midi' && details.midi !== null) {
-        this.notes.add(details.midi);
+        this.notes.set(details.midi, details.velocity);
       }
       this._sync();
     });
@@ -128,8 +128,8 @@ class MidiOutput {
     const wanted = new Map();
     if (!this.muted && port) {
       for (const channel of this.channels) {
-        for (const midi of this.notes) {
-          wanted.set(`${port.id}:${channel}:${midi}`, { port, channel, midi });
+        for (const [midi, velocity] of this.notes) {
+          wanted.set(`${port.id}:${channel}:${midi}`, { port, channel, midi, velocity });
         }
       }
     }
@@ -150,7 +150,7 @@ class MidiOutput {
     if (this.muted) return;
     for (const [key, note] of wanted) {
       if (!this.sent.has(key)) {
-        if (!this._send(note.port, [0x90 + note.channel, note.midi, 100])) {
+        if (!this._send(note.port, [0x90 + note.channel, note.midi, note.velocity])) {
           this._sync();
           this.onChange();
           return;

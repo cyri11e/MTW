@@ -120,6 +120,56 @@ function _setupMidiSettings() {
   const select = document.getElementById('midi-output');
   const status = document.getElementById('midi-output-status');
   const channels = dialog.querySelectorAll('.midi-channels input[type="checkbox"]');
+  const rhythmGrid = dialog.querySelector('.rhythm-buttons');
+  if (rhythmGrid) {
+    for (let beat = 0; beat < PGBeatsPerMeasure; beat++) {
+      const column = document.createElement('div');
+      column.className = 'rhythm-column';
+      const labels = document.createElement('div');
+      labels.className = 'rhythm-labels';
+      const cell = document.createElement('div');
+      cell.className = 'rhythm-cell';
+      for (let part = 0; part < 2; part++) {
+        const label = document.createElement('button');
+        label.type = 'button';
+        label.className = 'accent-control';
+        label.dataset.index = String(beat * 2 + part);
+        label.textContent = part ? '&' : String(beat + 1);
+        labels.appendChild(label);
+        const symbol = document.createElement('button');
+        symbol.type = 'button';
+        symbol.className = `rhythm-symbol ${part ? 'offbeat' : 'beat'}`;
+        symbol.dataset.beat = String(beat);
+        cell.appendChild(symbol);
+      }
+      column.append(labels, cell);
+      rhythmGrid.appendChild(column);
+    }
+  }
+  const rhythmButtons = dialog.querySelectorAll('.rhythm-symbol');
+  const accentButtons = dialog.querySelectorAll('.accent-control');
+  const presetButtons = dialog.querySelectorAll('.accent-presets button');
+  const updateRhythm = () => {
+    for (const button of rhythmButtons) {
+      const beat = Number(button.dataset.beat);
+      const offbeat = button.classList.contains('offbeat');
+      const state = (offbeat ? progression.defaultOffbeats : progression.defaultRhythm)[beat];
+      button.textContent = PGRhythmSymbols[state];
+      const label = `${offbeat ? 'Contretemps' : 'Temps'} ${beat + 1} : ${PGRhythmLabels[state]}`;
+      button.setAttribute('aria-label', label);
+      button.title = label;
+    }
+    for (const button of accentButtons) {
+      const index = Number(button.dataset.index);
+      const accented = progression.defaultAccents[index];
+      button.setAttribute('aria-pressed', String(accented));
+      button.setAttribute('aria-label', `Accent ${Math.floor(index / 2) + 1}${index % 2 ? ' et' : ''}`);
+    }
+    for (const button of presetButtons) {
+      const preset = PGAccentPresets[button.dataset.preset];
+      button.setAttribute('aria-pressed', String(progression.defaultAccents.every((accent, index) => accent === preset.includes(index))));
+    }
+  };
   const update = () => {
     const outputs = piano.midiOutput.outputs();
     select.replaceChildren();
@@ -133,10 +183,32 @@ function _setupMidiSettings() {
     select.disabled = !outputs.length;
     for (const input of channels) input.checked = piano.midiOutput.channels.has(Number(input.value));
     status.textContent = piano.midiOutput.error || (!outputs.length ? piano.midiStatus : '');
+    updateRhythm();
   };
   select.addEventListener('change', () => piano.midiOutput.selectOutput(select.value));
   for (const input of channels) {
     input.addEventListener('change', () => piano.midiOutput.setChannel(Number(input.value), input.checked));
+  }
+  for (const button of rhythmButtons) {
+    button.addEventListener('click', () => {
+      const beat = Number(button.dataset.beat);
+      if (button.classList.contains('offbeat')) progression.changeDefaultOffbeat(beat);
+      else progression.changeDefaultRhythm(beat);
+      updateRhythm();
+    });
+  }
+  for (const button of accentButtons) {
+    button.addEventListener('click', () => {
+      progression.toggleAccent(Number(button.dataset.index));
+      updateRhythm();
+    });
+  }
+  for (const button of presetButtons) {
+    button.addEventListener('click', () => {
+      const preset = PGAccentPresets[button.dataset.preset];
+      progression.setAccents(progression.defaultAccents.map((_, index) => preset.includes(index)));
+      updateRhythm();
+    });
   }
   piano.onMidiOutputChange = update;
   piano.onMidiSettings = () => {
