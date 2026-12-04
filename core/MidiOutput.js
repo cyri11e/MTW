@@ -5,7 +5,7 @@ class MidiOutput {
     this.muted = true;
     this.channels = new Set([0]);
     this.drumsEnabled = false;
-    this.drumNote = null;
+    this.drumNotes = new Map();
     this.notes = new Map();
     this.sent = new Map();
     this.error = '';
@@ -85,26 +85,33 @@ class MidiOutput {
     this.onChange();
   }
 
-  playDrum() {
+  playDrum(midi = PGDrumNotes.kick) {
     if (this.muted || !this.drumsEnabled) return;
     const port = this.outputs().find(output => output.id === this.outputId);
     if (!port) return;
-    this.stopDrum();
+    if (midi === PGDrumNotes.closed) this.stopDrum(PGDrumNotes.open);
+    if (midi === PGDrumNotes.open) this.stopDrum(PGDrumNotes.closed);
+    this.stopDrum(midi);
     if (this.muted) return;
-    if (!this._send(port, [0x99, 36, 100])) {
+    if (!this._send(port, [0x99, midi, PGDrumVelocity])) {
       this._sync();
       this.onChange();
       return;
     }
-    this.drumNote = { port, timer: setTimeout(() => this.stopDrum(), 60) };
+    this.drumNotes.set(midi, { port, timer: setTimeout(() => this.stopDrum(midi), PGDrumNoteMs) });
   }
 
-  stopDrum() {
-    const note = this.drumNote;
-    if (!note) return;
-    this.drumNote = null;
-    clearTimeout(note.timer);
-    if (note.port.state !== 'disconnected' && !this._send(note.port, [0x89, 36, 0])) {
+  stopDrum(midi = null) {
+    const notes = midi === null ? [...this.drumNotes] : [...this.drumNotes].filter(([key]) => key === midi);
+    for (const [key, note] of notes) {
+      this.drumNotes.delete(key);
+      clearTimeout(note.timer);
+    }
+    let failed = false;
+    for (const [key, note] of notes) {
+      if (note.port.state !== 'disconnected' && !this._send(note.port, [0x89, key, 0])) failed = true;
+    }
+    if (failed) {
       this._sync();
       this.onChange();
     }

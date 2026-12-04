@@ -546,15 +546,16 @@
     groove.addChordObject(Chord.fromName('G', 'maj'));
     groove.selectSection(0);
     groove.changeDefaultOffbeat(1);
-    expect(groove.defaultOffbeats[1] === 'hit' && groove.sections.every(s => !s.steps.length || s.steps[0].offbeats[1] === 'hit'),
-      'Le contretemps modifié s’applique à toutes les sections');
+    expect(groove.defaultOffbeats[1] === 'hit' && groove.sections.every(s => !s.steps.length || s.steps[0].offbeats[1] === 'hold'),
+      'Le contretemps modifié ne change pas les tuiles existantes');
     groove.toggleAccent(3);
-    expect(groove.defaultAccents[3] && groove.sections[0].steps[0].accents[3]
-      && groove.sections[1].steps[0].accents[3], 'Accent appliqué à toutes les tuiles');
+    expect(groove.defaultAccents[3] && !groove.sections[0].steps[0].accents[3]
+      && !groove.sections[1].steps[0].accents[3], 'Accent limité au réglage courant');
     groove.toggleAccent(2);
-    expect(groove.defaultRhythm[1] === 'hit' && groove.sections[0].steps[0].rhythm[1] === 'hit',
-      'Un accent transforme une note tenue en frappé');
+    expect(groove.defaultRhythm[1] === 'hit' && groove.sections[0].steps[0].rhythm[1] === 'hold',
+      'Un accent transforme une note tenue en frappé dans le réglage courant');
     groove.maximized = true;
+    groove.changeStepRhythm(0, 1);
     groove.changeStepRhythm(0, 1);
     groove.changeStepRhythm(0, 1);
     expect(groove.steps[0].rhythm[1] === 'rest' && !groove.steps[0].accents[2],
@@ -562,16 +563,57 @@
     const tresillo = Array.from({ length: 8 }, (_, index) => PGAccentPresets.tresillo.includes(index));
     groove.setAccents(tresillo);
     expect(groove.defaultAccents.join(',') === tresillo.join(',')
-      && groove.sections.every(s => !s.steps.length || s.steps[0].accents.join(',') === tresillo.join(','))
-      && groove.steps[0].offbeats[1] === 'hit' && groove.steps[0].rhythm[3] === 'hit',
-      'Preset tresillo : 1, deuxième contretemps et 4, frappés si nécessaire');
+      && groove.defaultOffbeats[1] === 'hit' && groove.defaultRhythm[3] === 'hit'
+      && groove.steps[0].offbeats[1] === 'hold',
+      'Preset tresillo dans le réglage courant sans modifier les tuiles');
     groove.addChordObject(Chord.fromName('F', 'maj'));
     expect(groove.steps[1].accents.join(',') === tresillo.join(',') && groove.steps[1].offbeats[1] === 'hit',
       'Nouvelles tuiles héritent des paramètres');
+    const savedConfirm = window.confirm;
+    const savedAlert = window.alert;
+    let applyConfirmations = 0, applyAlerts = 0;
+    window.alert = () => { applyAlerts++; };
+    window.confirm = () => { applyConfirmations++; return false; };
+    expect(!groove.applyRhythm('measure') && applyAlerts === 1 && applyConfirmations === 0,
+      'Mesure sans sélection : avertissement, aucune confirmation');
+    groove.slotRects = [{ index: 0, x: 100, y: 200, w: 100, h: 100 }];
+    groove.x = 0; groove.y = 0; groove.width = 900; groove.height = 400;
+    groove.handleMousePressed(150, 230, LEFT);
+    groove.handleMouseReleased(150, 230);
+    expect(groove.selectedStepLocation().stepIndex === 0, 'Un clic sélectionne la mesure');
+    const beforeApply = JSON.stringify(groove._sequenceData());
+    expect(!groove.applyRhythm('measure') && applyConfirmations === 1
+      && JSON.stringify(groove._sequenceData()) === beforeApply, 'Annulation sans modification');
+    window.confirm = () => { applyConfirmations++; return true; };
+    expect(groove.applyRhythm('measure') && groove.steps[0].accents.join(',') === tresillo.join(',')
+      && groove.sections[1].steps[0].accents.every(accent => !accent), 'Application à la mesure sélectionnée uniquement');
+    groove.steps[1].rhythm[0] = 'rest';
+    expect(groove.applyRhythm('section') && groove.steps[1].rhythm[0] === groove.defaultRhythm[0]
+      && groove.sections[1].steps[0].accents.every(accent => !accent), 'Application à la section seule');
+    expect(groove.applyRhythm('all') && groove.sections[1].steps[0].accents.join(',') === tresillo.join(','),
+      'Application à toutes les sections');
+    groove.steps[0].rhythm[0] = 'rest';
+    expect(groove.steps[1].rhythm[0] === groove.defaultRhythm[0], 'Motifs appliqués indépendants');
+    groove.applyRhythm('measure');
+    groove.slotRects.push({ index: 1, x: 220, y: 200, w: 100, h: 100 });
+    groove.handleMousePressed(150, 230, LEFT);
+    groove.handleMouseDragged(270, 230);
+    groove.handleMouseReleased(270, 230);
+    expect(groove.selectedStepLocation().stepIndex === 1, 'La sélection suit la tuile déplacée');
+    groove.removeStep(1);
+    expect(groove.selectedStepLocation() === null, 'Suppression de la tuile : plus de sélection');
+    groove.play();
+    const playingBeforeApply = JSON.stringify(groove._sequenceData());
+    expect(!groove.applyRhythm('all') && JSON.stringify(groove._sequenceData()) === playingBeforeApply,
+      'Application interdite en lecture');
+    groove.stop();
+    window.confirm = savedConfirm;
+    window.alert = savedAlert;
     const grooveData = groove._sequenceData('Groove');
     groove._applySequence(grooveData);
     expect(groove.defaultAccents.join(',') === tresillo.join(',') && groove.steps[0].accents.join(',') === tresillo.join(',')
-      && !groove._isSequenceModified(), 'Paramètres et tuiles rechargés sans modification');
+      && !groove._isSequenceModified() && groove.selectedStepLocation() === null,
+      'Paramètres et tuiles rechargés sans modification ni ancienne sélection');
     groove.changeDefaultOffbeat(1);
     expect(groove._isSequenceModified(), 'Contretemps modifié détecté');
     const oldGroove = JSON.parse(JSON.stringify(grooveData));
@@ -655,8 +697,100 @@
       }
       expect(velocities.length === 2 * count && velocities.every(v => v === PGAccentVelocity),
         'Le contretemps et son accent se répètent sur une tuile de 8 temps');
+
+      subdivision.stop();
+      subdivision.sections[1].steps = [{ ...subdivision.steps[0], midiNotes: [72, 76, 79],
+        rhythm: ['rest', 'rest', 'rest', 'rest'], offbeats: ['hold', 'hold', 'hold', 'hold'],
+        accents: Array(8).fill(false) }];
+      subdivision.defaultRhythm = ['hit', 'hold', 'hold', 'hold'];
+      subdivision.defaultOffbeats = ['staccato', 'hold', 'hold', 'hold'];
+      subdivision.defaultAccents = [true, true, false, false, false, false, false, false];
+      const beforePreview = JSON.stringify(subdivision._sequenceData());
+      subdivision.rhythmPreview = true;
+      velocities.length = 0;
+      subdivision.play(true);
+      expect(velocities.length === count && velocities.every(v => v === PGAccentVelocity),
+        'Preview joue le temps du réglage courant avec son accent');
+      grooveTimers.get(subdivision._offbeatTimer).callback();
+      expect(velocities.length === 2 * count && velocities.slice(count).every(v => v === PGAccentVelocity)
+        && grooveTimers.get(subdivision._staccatoTimer).delay === subdivision._beatMs() * PGStaccatoFraction,
+        'Preview joue le contretemps staccato accentué');
+      for (let i = 0; i < 8; i++) subdivision._onBeat();
+      expect(subdivision.sectionIndex === 1 && subdivisionEngine.activeNotes.has(72),
+        'Preview fonctionne dans la section suivante');
+      subdivision.rhythmPreview = false;
+      subdivision._playStepBeat(subdivision.steps[0], 0);
+      expect(subdivisionEngine.activeNotes.size === 0, 'Preview décochée : rythme enregistré repris');
+      expect(JSON.stringify(subdivision._sequenceData()).replace(/"sectionIndex":1/, '"sectionIndex":0') === beforePreview,
+        'Preview ne modifie pas les données enregistrées');
     } finally {
       subdivision.stop();
+      window.setTimeout = originalSetTimeout;
+      window.clearTimeout = originalClearTimeout;
+    }
+
+    const drums = new ProgressionComponent(new MusicEngine());
+    drums.addChordObject(Chord.fromName('C', 'maj'));
+    drums.steps[0].beats = 1;
+    drums.steps.push(null);
+    drums.selectSection(1);
+    drums.addChordObject(Chord.fromName('G', 'maj'));
+    drums.steps[0].beats = 1;
+    drums.selectSection(0);
+    expect(drums.drumPattern.kick.join(',') === 'true,false,true,false,true,false,true,false'
+      && drums.drumPattern.snare.every(value => !value)
+      && drums.drumPattern.hihat.every(value => value === 'off'), 'Batterie four on the floor par défaut');
+    drums.changeDrumStep('snare', 1);
+    drums.changeDrumStep('hihat', 0);
+    drums.changeDrumStep('hihat', 3);
+    drums.changeDrumStep('hihat', 3);
+    const drumData = drums._sequenceData('Batterie');
+    drums._applySequence(drumData);
+    expect(drums.drumPattern.snare[1] && drums.drumPattern.hihat[0] === 'closed'
+      && drums.drumPattern.hihat[3] === 'open' && !drums._isSequenceModified(),
+      'Motif de batterie sauvegardé et rechargé');
+    drums.changeDrumStep('kick', 1);
+    expect(drums._isSequenceModified(), 'Modification du motif de batterie détectée');
+    drums.changeDrumStep('kick', 1);
+    expect(!drums._isSequenceModified(), 'Retour au motif sauvegardé');
+    const invalidDrums = JSON.parse(JSON.stringify(drumData));
+    invalidDrums.drumPattern.hihat[0] = 'both';
+    const beforeInvalidDrums = drums.sections;
+    let invalidDrumsRejected = false;
+    try { drums._applySequence(invalidDrums); } catch (error) { invalidDrumsRejected = true; }
+    expect(invalidDrumsRejected && drums.sections === beforeInvalidDrums, 'Motif invalide rejeté sans perte');
+    const legacyDrums = JSON.parse(JSON.stringify(drumData));
+    delete legacyDrums.drumPattern;
+    drums._applySequence(legacyDrums);
+    expect(drums.drumPattern.kick[0] && !drums.drumPattern.kick[1]
+      && drums.drumPattern.snare.every(value => !value)
+      && drums.drumPattern.hihat.every(value => value === 'off'), 'Ancien fichier : batterie par défaut');
+    drums._applySequence(drumData);
+    const drumEvents = [];
+    drums.onDrumStep = (notes, index) => drumEvents.push([index, notes]);
+    const drumTimers = new Map();
+    let drumTimerId = 0;
+    window.setTimeout = (callback, delay) => { const id = ++drumTimerId; drumTimers.set(id, { callback, delay }); return id; };
+    window.clearTimeout = id => drumTimers.delete(id);
+    try {
+      drums.play(true);
+      drumTimers.get(drums._offbeatTimer).callback();
+      drums._onBeat();
+      drumTimers.get(drums._offbeatTimer).callback();
+      drums._onBeat();
+      drumTimers.get(drums._offbeatTimer).callback();
+      drums._onBeat();
+      drumTimers.get(drums._offbeatTimer).callback();
+      drums._onBeat();
+      expect(JSON.stringify(drumEvents) === JSON.stringify([
+        [0, [36, 42]], [1, [38]], [2, [36]], [3, [46]],
+        [4, [36]], [5, []], [6, [36]], [7, []], [0, [36, 42]]
+      ]), 'Motif continu sur temps et contretemps, silences, sections et boucles');
+      const pendingDrumOffbeat = drums._offbeatTimer;
+      drums.stop();
+      expect(!drumTimers.has(pendingDrumOffbeat), 'Arrêt annule les contretemps de batterie');
+    } finally {
+      drums.stop();
       window.setTimeout = originalSetTimeout;
       window.clearTimeout = originalClearTimeout;
     }

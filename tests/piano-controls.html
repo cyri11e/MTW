@@ -37,7 +37,14 @@
     piano.velocities = new Map();
     const expect = (condition, message) => { if (!condition) throw new Error(message); };
     const y = piano.y - ry(PNHoldBtnH) / 2 - ry(0.8);
-    const { holdX, holdW, clearX, clearW, octX, octW } = piano._controlLayout();
+    const { holdX, holdW, clearX, clearW, octX, octW, midiW, settingsX, rhythmX } = piano._controlLayout();
+    let midiSettings = 0, rhythmSettings = 0;
+    piano.onMidiSettings = () => { midiSettings++; };
+    piano.onRhythmSettings = () => { rhythmSettings++; };
+    expect(piano.handleMousePressed(settingsX + midiW / 2, y) && midiSettings === 1 && rhythmSettings === 0,
+      'Le bouton MIDI ouvre ses propres paramètres');
+    expect(piano.handleMousePressed(rhythmX + midiW / 2, y) && rhythmSettings === 1 && midiSettings === 1,
+      'Le bouton tambour ouvre les paramètres rythmiques');
 
     expect(piano.handleMousePressed(clearX + clearW / 2, y) && cleared === 1, 'Bouton Effacer');
     expect(piano.handleMousePressed(holdX + holdW / 2, y) && piano.holdMode, 'Bouton Hold');

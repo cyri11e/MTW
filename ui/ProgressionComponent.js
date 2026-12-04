@@ -33,6 +33,10 @@ class ProgressionComponent {
     this.defaultRhythm = [...PGDefaultRhythm];
     this.defaultOffbeats = Array(PGBeatsPerMeasure).fill('hold');
     this.defaultAccents = Array(PGBeatsPerMeasure * 2).fill(false);
+    this.rhythmPreview = false;
+    this.selectedStep = null;
+    this.drumPattern = this._defaultDrumPattern();
+    this._drumBeatIndex = 0;
 
     this.draggedPayload = null;
     this._sectionDragScroll = null;
@@ -208,7 +212,9 @@ class ProgressionComponent {
     this.playAll = all;
     this.currentStepIndex = -1;
     this._sectionPass = 0;
+    this._drumBeatIndex = 0;
     this._triggerNextMeasure();
+    if (this.isPlaying) this._triggerDrumStep(false);
     this._scheduleOffbeat();
     if (this.isPlaying && typeof this.onBeat === 'function') this.onBeat();
 
@@ -268,10 +274,83 @@ class ProgressionComponent {
     return step && step.accents ? step.accents : Array(PGBeatsPerMeasure * 2).fill(false);
   }
 
-  _forEachStep(callback) {
-    for (const section of this.sections) {
-      for (const step of section.steps) if (step) callback(step);
+  _defaultDrumPattern() {
+    return {
+      kick: Array.from({ length: PGBeatsPerMeasure * 2 }, (_, index) => index % 2 === 0),
+      snare: Array(PGBeatsPerMeasure * 2).fill(false),
+      hihat: Array(PGBeatsPerMeasure * 2).fill('off')
+    };
+  }
+
+  changeDrumStep(instrument, index) {
+    if (!['kick', 'snare', 'hihat'].includes(instrument) ||
+        !Number.isInteger(index) || index < 0 || index >= PGBeatsPerMeasure * 2) {
+      throw new Error('Case de batterie invalide');
     }
+    const row = this.drumPattern[instrument];
+    if (instrument === 'hihat') {
+      const states = ['off', 'closed', 'open'];
+      row[index] = states[(states.indexOf(row[index]) + 1) % states.length];
+    } else {
+      row[index] = !row[index];
+    }
+    if (typeof redraw === 'function') redraw();
+  }
+
+  _triggerDrumStep(offbeat) {
+    if (typeof this.onDrumStep !== 'function') return;
+    const index = this._drumBeatIndex * 2 + Number(offbeat);
+    const notes = [];
+    if (this.drumPattern.kick[index]) notes.push(PGDrumNotes.kick);
+    if (this.drumPattern.snare[index]) notes.push(PGDrumNotes.snare);
+    const hihat = this.drumPattern.hihat[index];
+    if (hihat !== 'off') notes.push(PGDrumNotes[hihat]);
+    this.onDrumStep(notes, index);
+  }
+
+  selectedStepLocation() {
+    for (let sectionIndex = 0; sectionIndex < this.sections.length; sectionIndex++) {
+      const stepIndex = this.sections[sectionIndex].steps.indexOf(this.selectedStep);
+      if (this.selectedStep && stepIndex !== -1) return { sectionIndex, stepIndex };
+    }
+    return null;
+  }
+
+  applyRhythm(scope) {
+    if (this.isPlaying) {
+      window.alert("Arrêtez la lecture avant d'appliquer le rythme.");
+      return false;
+    }
+    const location = this.selectedStepLocation();
+    let targets;
+    let description;
+    if (scope === 'measure') {
+      targets = location ? [this.sections[location.sectionIndex].steps[location.stepIndex]] : [];
+      description = location
+        ? `la mesure ${location.stepIndex + 1} de « ${this.sections[location.sectionIndex].name} »`
+        : 'la mesure sélectionnée';
+    } else if (scope === 'section') {
+      targets = this.steps.filter(Boolean);
+      description = `la section « ${this.sections[this.sectionIndex].name} »`;
+    } else if (scope === 'all') {
+      targets = this.sections.flatMap(section => section.steps.filter(Boolean));
+      description = 'tout le morceau';
+    } else {
+      window.alert("Portée d'application invalide.");
+      return false;
+    }
+    if (!targets.length) {
+      window.alert(scope === 'measure' ? "Sélectionnez d'abord une tuile." : "Aucune tuile dans la portée choisie.");
+      return false;
+    }
+    if (!window.confirm(`Remplacer le rythme de ${description} par le réglage courant ?`)) return false;
+    for (const step of targets) {
+      step.rhythm = [...this.defaultRhythm];
+      step.offbeats = [...this.defaultOffbeats];
+      step.accents = [...this.defaultAccents];
+    }
+    if (typeof redraw === 'function') redraw();
+    return true;
   }
 
   _nextRhythmState(state) {
@@ -288,12 +367,6 @@ class ProgressionComponent {
     const state = this._nextRhythmState(this.defaultOffbeats[index]);
     this.defaultOffbeats[index] = state;
     if (!['hit', 'staccato'].includes(state)) this.defaultAccents[index * 2 + 1] = false;
-    this._forEachStep(step => {
-      if (!step.offbeats) step.offbeats = [...this._stepOffbeats(step)];
-      if (!step.accents) step.accents = [...this._stepAccents(step)];
-      step.offbeats[index] = state;
-      if (!['hit', 'staccato'].includes(state)) step.accents[index * 2 + 1] = false;
-    });
     if (typeof redraw === 'function') redraw();
   }
 
@@ -307,26 +380,12 @@ class ProgressionComponent {
     for (let index = 0; index < accents.length; index++) {
       this._setAccent(index % 2 ? this.defaultOffbeats : this.defaultRhythm, this.defaultAccents, index, accents[index]);
     }
-    this._forEachStep(step => {
-      if (!step.rhythm) step.rhythm = [...PGDefaultRhythm];
-      if (!step.offbeats) step.offbeats = [...this._stepOffbeats(step)];
-      if (!step.accents) step.accents = [...this._stepAccents(step)];
-      for (let index = 0; index < accents.length; index++) {
-        this._setAccent(index % 2 ? step.offbeats : step.rhythm, step.accents, index, accents[index]);
-      }
-    });
     if (typeof redraw === 'function') redraw();
   }
 
   toggleAccent(index) {
     const enabled = !this.defaultAccents[index];
     this._setAccent(index % 2 ? this.defaultOffbeats : this.defaultRhythm, this.defaultAccents, index, enabled);
-    this._forEachStep(step => {
-      if (!step.rhythm) step.rhythm = [...PGDefaultRhythm];
-      if (!step.offbeats) step.offbeats = [...this._stepOffbeats(step)];
-      if (!step.accents) step.accents = [...this._stepAccents(step)];
-      this._setAccent(index % 2 ? step.offbeats : step.rhythm, step.accents, index, enabled);
-    });
     if (typeof redraw === 'function') redraw();
   }
 
@@ -355,11 +414,15 @@ class ProgressionComponent {
       return;
     }
     const index = beat % PGBeatsPerMeasure;
-    const state = (offbeat ? this._stepOffbeats(step) : this._stepRhythm(step))[index];
+    const preview = this.isPlaying && this.rhythmPreview;
+    const state = (preview
+      ? (offbeat ? this.defaultOffbeats : this.defaultRhythm)
+      : (offbeat ? this._stepOffbeats(step) : this._stepRhythm(step)))[index];
     if (state === 'hold') return;
     this.engine.clearNotes();
     if (state === 'rest') return;
-    const velocity = this._stepAccents(step)[index * 2 + Number(offbeat)] ? PGAccentVelocity : PGNoteVelocity;
+    const accents = preview ? this.defaultAccents : this._stepAccents(step);
+    const velocity = accents[index * 2 + Number(offbeat)] ? PGAccentVelocity : PGNoteVelocity;
     for (const midi of step.midiNotes) this.engine.noteOn(midi, { velocity });
     if (state === 'staccato') {
       const clearEpoch = this.engine.clearEpoch || 0;
@@ -390,6 +453,7 @@ class ProgressionComponent {
       this._offbeatTimer = null;
       this._offbeatPlayed = true;
       this._playStepBeat(this.steps.at(this.currentStepIndex), this._stepBeatIndex, true);
+      this._triggerDrumStep(true);
     }, this._beatMs() / 2);
   }
 
@@ -429,6 +493,8 @@ class ProgressionComponent {
     } else {
       this._triggerNextMeasure();
     }
+    this._drumBeatIndex = (this._drumBeatIndex + 1) % PGBeatsPerMeasure;
+    if (this.isPlaying) this._triggerDrumStep(false);
     this._scheduleOffbeat();
     if (this.isPlaying && typeof this.onBeat === 'function') this.onBeat();
   }
@@ -632,6 +698,8 @@ class ProgressionComponent {
       if (mx >= slot.x && mx <= slot.x + slot.w && my >= slot.y && my <= slot.y + slot.h) {
         if (slot.index < this.steps.length && this.steps[slot.index]) {
           if (!isRightClick) {
+            this.selectedStep = this.steps[slot.index];
+            if (typeof redraw === 'function') redraw();
             if (this.maximized && !this.isPlaying) {
               const beat = this._rhythmHit(slot, mx, my);
               if (beat !== null) {
@@ -820,6 +888,11 @@ class ProgressionComponent {
         offbeats: [...this.defaultOffbeats],
         accents: [...this.defaultAccents]
       },
+      drumPattern: {
+        kick: [...this.drumPattern.kick],
+        snare: [...this.drumPattern.snare],
+        hihat: [...this.drumPattern.hihat]
+      },
       scale: {
         root: sc.root.getName({ latin: false, forcedNote: sc.rootLetter, includeOctave: false }),
         type: sc.type,
@@ -916,6 +989,14 @@ class ProgressionComponent {
       if (!settings || typeof settings !== 'object') throw new Error('paramètres de rythme invalides');
       this._validateRhythm(settings.rhythm, settings.offbeats, settings.accents);
     }
+    const drums = data.drumPattern === undefined ? this._defaultDrumPattern() : data.drumPattern;
+    if (!drums || typeof drums !== 'object' ||
+        !['kick', 'snare', 'hihat'].every(key => Array.isArray(drums[key]) && drums[key].length === PGBeatsPerMeasure * 2) ||
+        drums.kick.some(value => typeof value !== 'boolean') ||
+        drums.snare.some(value => typeof value !== 'boolean') ||
+        drums.hihat.some(value => !['off', 'closed', 'open'].includes(value))) {
+      throw new Error('motif de batterie invalide');
+    }
     const scale = data.scale && data.scale.type && data.scale.type !== 'custom'
       ? Scale.fromName(data.scale.root, data.scale.type, data.scale.mode || 1)
       : this.engine.currentScale;
@@ -959,6 +1040,8 @@ class ProgressionComponent {
     this.stop();
     if (scale !== this.engine.currentScale) this.engine.setScale(data.scale.root, data.scale.type, data.scale.mode || 1);
     this.sections = sections;
+    this.selectedStep = null;
+    this.drumPattern = { kick: [...drums.kick], snare: [...drums.snare], hihat: [...drums.hihat] };
     if (settings !== undefined) {
       this.defaultRhythm = [...settings.rhythm];
       this.defaultOffbeats = [...settings.offbeats];
@@ -1121,9 +1204,10 @@ class ProgressionComponent {
   _drawRhythmDots(slot, step, editable = false) {
     const dots = editable ? PGBeatsPerMeasure : Math.min(this.beatsPerChord, this._stepBeats);
     const currentBeatIdx = editable ? -1 : Math.floor(this._stepPosition().beat % dots);
-    const rhythm = step ? this._stepRhythm(step) : Array(PGBeatsPerMeasure).fill('rest');
-    const offbeats = step ? this._stepOffbeats(step) : Array(PGBeatsPerMeasure).fill('rest');
-    const accents = this._stepAccents(step);
+    const preview = step && this.isPlaying && this.rhythmPreview && !editable;
+    const rhythm = preview ? this.defaultRhythm : step ? this._stepRhythm(step) : Array(PGBeatsPerMeasure).fill('rest');
+    const offbeats = preview ? this.defaultOffbeats : step ? this._stepOffbeats(step) : Array(PGBeatsPerMeasure).fill('rest');
+    const accents = preview ? this.defaultAccents : this._stepAccents(step);
     const { firstX, plotStep, groundY } = this._plotGeometry(slot, editable);
     noStroke();
     textStyle(BOLD);
@@ -1243,6 +1327,10 @@ class ProgressionComponent {
       fill(isMinor ? DGTileMinorBg : DGTileMajorBg);
       stroke(DGTileBorder);
       strokeWeight(1.2);
+    }
+    if (!this.isPlaying && step === this.selectedStep) {
+      stroke(DGTileRootBorder);
+      strokeWeight(2);
     }
     rect(x, y, w, h, radius);
     noStroke();

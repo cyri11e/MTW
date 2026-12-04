@@ -59,7 +59,9 @@ function _buildResponsiveComponents() {
 
   piano.onSustainPedal = () => progression.captureFromSustain();
   piano.isSequencePlaying = () => progression.isPlaying;
-  progression.onBeat = () => piano.midiOutput.playDrum();
+  progression.onDrumStep = notes => {
+    for (const note of notes) piano.midiOutput.playDrum(note);
+  };
   progression.onPlaybackStop = () => piano.midiOutput.stopDrum();
   progression.getFretboardState = () => piano.getFretboardState();
   progression.applyFretboardState = (state) => piano.applyFretboardState(state);
@@ -108,6 +110,7 @@ async function setup() {
   monitor = new HarmonyMonitorComponent(engine);
   _buildResponsiveComponents();
   _setupMidiSettings();
+  _setupRhythmSettings();
 
   engine.subscribe(() => {
     if (!progression.isPlaying) redraw();
@@ -115,11 +118,106 @@ async function setup() {
   noLoop();
 }
 
+function _closeOnOutsideClick(dialog) {
+  let pressedOutside = false;
+  const outside = event => {
+    const rect = dialog.getBoundingClientRect();
+    return event.clientX < rect.left || event.clientX > rect.right
+      || event.clientY < rect.top || event.clientY > rect.bottom;
+  };
+  dialog.addEventListener('pointerdown', event => {
+    pressedOutside = event.target === dialog && outside(event);
+  });
+  dialog.addEventListener('click', event => {
+    if (pressedOutside && event.target === dialog && outside(event)) dialog.close();
+    pressedOutside = false;
+  });
+}
+
 function _setupMidiSettings() {
   const dialog = document.getElementById('midi-settings');
+  _closeOnOutsideClick(dialog);
   const select = document.getElementById('midi-output');
   const status = document.getElementById('midi-output-status');
   const channels = dialog.querySelectorAll('.midi-channels input[type="checkbox"]');
+  const update = () => {
+    const outputs = piano.midiOutput.outputs();
+    select.replaceChildren();
+    if (!outputs.length) {
+      select.add(new Option('Aucune sortie MIDI disponible', ''));
+    } else {
+      if (!piano.midiOutput.outputId) select.add(new Option('Choisir une sortie', ''));
+      for (const output of outputs) select.add(new Option(output.name || output.id, output.id));
+    }
+    select.value = piano.midiOutput.outputId || '';
+    select.disabled = !outputs.length;
+    for (const input of channels) input.checked = piano.midiOutput.channels.has(Number(input.value));
+    status.textContent = piano.midiOutput.error || (!outputs.length ? piano.midiStatus : '');
+    if (typeof piano.onRhythmOutputChange === 'function') piano.onRhythmOutputChange();
+  };
+  select.addEventListener('change', () => piano.midiOutput.selectOutput(select.value));
+  for (const input of channels) {
+    input.addEventListener('change', () => piano.midiOutput.setChannel(Number(input.value), input.checked));
+  }
+  piano.onMidiOutputChange = update;
+  piano.onMidiSettings = () => {
+    piano._setPianoZoneHover(false);
+    update();
+    if (!dialog.open) dialog.showModal();
+  };
+  window.addEventListener('pagehide', () => piano.midiOutput.setMuted(true));
+  update();
+}
+
+function _setupRhythmSettings() {
+  const dialog = document.getElementById('rhythm-settings');
+  _closeOnOutsideClick(dialog);
+  const drums = document.getElementById('midi-drums');
+  const drumGrid = dialog.querySelector('.drum-grid');
+  const drumNames = { kick: 'Kick', snare: 'Snare', hihat: 'Charley' };
+  const drumStates = { off: 'éteint', closed: 'fermé', open: 'ouvert' };
+  drumGrid.appendChild(document.createElement('span'));
+  for (let index = 0; index < PGBeatsPerMeasure * 2; index++) {
+    const label = document.createElement('span');
+    label.className = 'drum-count';
+    label.textContent = index % 2 ? '&' : String(index / 2 + 1);
+    drumGrid.appendChild(label);
+  }
+  for (const [instrument, name] of Object.entries(drumNames)) {
+    const label = document.createElement('span');
+    label.className = 'drum-label';
+    label.textContent = name;
+    drumGrid.appendChild(label);
+    for (let index = 0; index < PGBeatsPerMeasure * 2; index++) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'drum-step';
+      button.dataset.instrument = instrument;
+      button.dataset.index = String(index);
+      button.addEventListener('click', () => {
+        progression.changeDrumStep(instrument, index);
+        updateDrums();
+      });
+      drumGrid.appendChild(button);
+    }
+  }
+  const updateDrums = () => {
+    drums.checked = piano.midiOutput.drumsEnabled;
+    for (const button of drumGrid.querySelectorAll('.drum-step')) {
+      const instrument = button.dataset.instrument;
+      const index = Number(button.dataset.index);
+      const value = progression.drumPattern[instrument][index];
+      const active = instrument === 'hihat' ? value !== 'off' : value;
+      const state = instrument === 'hihat' ? drumStates[value] : active ? 'actif' : 'éteint';
+      const label = `${drumNames[instrument]} ${Math.floor(index / 2) + 1}${index % 2 ? ' et' : ''} : ${state}`;
+      button.textContent = instrument === 'hihat' ? (value === 'closed' ? 'F' : value === 'open' ? 'O' : '—') : (active ? '●' : '—');
+      button.setAttribute('aria-label', label);
+      button.setAttribute('aria-pressed', String(active));
+      button.title = label;
+    }
+  };
+  drums.addEventListener('change', () => piano.midiOutput.setDrums(drums.checked));
+  piano.onRhythmOutputChange = updateDrums;
   const rhythmGrid = dialog.querySelector('.rhythm-buttons');
   if (rhythmGrid) {
     for (let beat = 0; beat < PGBeatsPerMeasure; beat++) {
@@ -149,6 +247,21 @@ function _setupMidiSettings() {
   const rhythmButtons = dialog.querySelectorAll('.rhythm-symbol');
   const accentButtons = dialog.querySelectorAll('.accent-control');
   const presetButtons = dialog.querySelectorAll('.accent-presets button');
+  const applyControls = document.getElementById('rhythm-apply-controls');
+  const applyButton = document.getElementById('rhythm-apply');
+  const previewControl = document.getElementById('rhythm-preview-control');
+  const preview = document.getElementById('rhythm-preview');
+  const target = document.getElementById('rhythm-target');
+  const scopes = dialog.querySelectorAll('input[name="rhythm-scope"]');
+  const updateTarget = () => {
+    const scope = dialog.querySelector('input[name="rhythm-scope"]:checked').value;
+    const location = progression.selectedStepLocation();
+    target.textContent = scope === 'measure'
+      ? location
+        ? `Mesure ${location.stepIndex + 1} · ${progression.sections[location.sectionIndex].name}`
+        : "Sélectionnez d'abord une tuile."
+      : scope === 'section' ? `Section : ${progression.sections[progression.sectionIndex].name}` : 'Toutes les sections';
+  };
   const updateRhythm = () => {
     for (const button of rhythmButtons) {
       const beat = Number(button.dataset.beat);
@@ -171,24 +284,14 @@ function _setupMidiSettings() {
     }
   };
   const update = () => {
-    const outputs = piano.midiOutput.outputs();
-    select.replaceChildren();
-    if (!outputs.length) {
-      select.add(new Option('Aucune sortie MIDI disponible', ''));
-    } else {
-      if (!piano.midiOutput.outputId) select.add(new Option('Choisir une sortie', ''));
-      for (const output of outputs) select.add(new Option(output.name || output.id, output.id));
-    }
-    select.value = piano.midiOutput.outputId || '';
-    select.disabled = !outputs.length;
-    for (const input of channels) input.checked = piano.midiOutput.channels.has(Number(input.value));
-    status.textContent = piano.midiOutput.error || (!outputs.length ? piano.midiStatus : '');
+    applyControls.hidden = progression.isPlaying;
+    applyButton.hidden = progression.isPlaying;
+    previewControl.hidden = !progression.isPlaying;
+    preview.checked = progression.rhythmPreview;
+    updateTarget();
     updateRhythm();
+    updateDrums();
   };
-  select.addEventListener('change', () => piano.midiOutput.selectOutput(select.value));
-  for (const input of channels) {
-    input.addEventListener('change', () => piano.midiOutput.setChannel(Number(input.value), input.checked));
-  }
   for (const button of rhythmButtons) {
     button.addEventListener('click', () => {
       const beat = Number(button.dataset.beat);
@@ -210,17 +313,23 @@ function _setupMidiSettings() {
       updateRhythm();
     });
   }
-  piano.onMidiOutputChange = update;
-  piano.onMidiSettings = () => {
+  for (const input of scopes) input.addEventListener('change', updateTarget);
+  applyButton.addEventListener('click', () => {
+    progression.applyRhythm(dialog.querySelector('input[name="rhythm-scope"]:checked').value);
+  });
+  preview.addEventListener('change', () => {
+    progression.rhythmPreview = preview.checked;
+  });
+  piano.onRhythmSettings = () => {
     piano._setPianoZoneHover(false);
     update();
     if (!dialog.open) dialog.showModal();
   };
-  const drums = document.getElementById('midi-drums');
-  drums.checked = piano.midiOutput.drumsEnabled;
-  drums.addEventListener('change', () => piano.midiOutput.setDrums(drums.checked));
-  window.addEventListener('pagehide', () => piano.midiOutput.setMuted(true));
   update();
+}
+
+function _settingsOpen() {
+  return Boolean(document.querySelector('#midi-settings[open], #rhythm-settings[open]'));
 }
 
 function windowResized() {
@@ -294,7 +403,7 @@ function draw() {
 }
 
 function mousePressed(event) {
-  if (document.getElementById('midi-settings')?.open) return;
+  if (_settingsOpen()) return;
   if (piano && event.pointerType === 'touch') piano._setPianoZoneHover(false);
   degreesGrid.compact = modalWheel.focus;
   const gridAction = degreesGrid.handleMousePressed(mouseX, mouseY);
@@ -328,26 +437,26 @@ function mousePressed(event) {
 }
 
 function mouseMoved(event) {
-  if (document.getElementById('midi-settings')?.open) return;
+  if (_settingsOpen()) return;
   if (piano) piano.handleMouseMoved(mouseX, mouseY, event.pointerType !== 'touch');
 }
 
 function mouseDragged() {
-  if (document.getElementById('midi-settings')?.open) return;
+  if (_settingsOpen()) return;
   if (piano) piano._setPianoZoneHover(false);
   if (progression.draggedPayload) { progression.handleMouseDragged(mouseX, mouseY); redraw(); return; }
   piano.handleMouseDragged(mouseX, mouseY);
 }
 
 function mouseReleased(event) {
-  if (document.getElementById('midi-settings')?.open) return;
+  if (_settingsOpen()) return;
   progression.handleMouseReleased(mouseX, mouseY);
   piano.handleMouseReleased();
   piano.handleMouseMoved(mouseX, mouseY, event.pointerType !== 'touch');
 }
 
 function keyPressed() {
-  if (document.getElementById('midi-settings')?.open) return;
+  if (_settingsOpen()) return;
   if (key === ' ') { progression.captureCurrentChord(); return false; }
   if (key === 'Enter' || key.toLowerCase() === 'p') { progression.togglePlay(); return false; }
   if (key === '+' || key === '=') { progression.setBpm(progression.bpm + PGBpmStep); return false; }
@@ -374,7 +483,7 @@ function keyPressed() {
 }
 
 function keyReleased(event) {
-  if (document.getElementById('midi-settings')?.open && event.key.toLowerCase() !== 'shift'
+  if (_settingsOpen() && event.key.toLowerCase() !== 'shift'
       && !piano.keyboardNotes.has(event.key.toLowerCase())) return;
   piano.handleKeyReleased(event.key);
 }

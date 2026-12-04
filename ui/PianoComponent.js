@@ -28,6 +28,7 @@ class PianoComponent {
       if (typeof redraw === 'function') redraw();
     });
     this.onMidiSettings = null;
+    this.onRhythmSettings = null;
     this.onSustainPedal = null;
     this.sustainPedals = new WeakMap();
 
@@ -467,7 +468,7 @@ class PianoComponent {
       clearW = Math.max(clearW, PNCompactClearW);
       octW = Math.max(octW, PNCompactOctW);
       swW = Math.max(swW, PNCompactSwitchW);
-      const factor = Math.min(1, (this.width - gap * 5) / (holdW + 2 * midiW + clearW + octW + swW));
+      const factor = Math.min(1, (this.width - gap * 6) / (holdW + 3 * midiW + clearW + octW + swW));
       holdW *= factor;
       midiW *= factor;
       clearW *= factor;
@@ -477,10 +478,11 @@ class PianoComponent {
     const holdX = this.x + this.width - holdW;
     const soundX = holdX - gap - midiW;
     const settingsX = soundX - gap - midiW;
-    const clearX = settingsX - gap - clearW;
+    const rhythmX = settingsX - gap - midiW;
+    const clearX = rhythmX - gap - clearW;
     const octX = clearX - gap - octW;
     const swX = octX - gap - swW;
-    return { holdW, holdX, midiW, soundX, settingsX, clearW, clearX, octW, octX, swW, swX };
+    return { holdW, holdX, midiW, soundX, settingsX, rhythmX, clearW, clearX, octW, octX, swW, swX };
   }
 
   _pianoScrollRects() {
@@ -500,7 +502,7 @@ class PianoComponent {
     this._rightHeld = false;
     const btnH = ry(PNHoldBtnH);
     const btnY = this.y - btnH - ry(0.8);
-    const { holdW, holdX, midiW, soundX, settingsX, clearW, clearX, octW, octX, swW, swX } = this._controlLayout();
+    const { holdW, holdX, midiW, soundX, settingsX, rhythmX, clearW, clearX, octW, octX, swW, swX } = this._controlLayout();
 
     if (mx >= soundX && mx <= soundX + midiW && my >= btnY && my <= btnY + btnH) {
       if (!this.midiOutput.setMuted(!this.midiOutput.muted) && this.onMidiSettings) this.onMidiSettings();
@@ -508,6 +510,10 @@ class PianoComponent {
     }
     if (mx >= settingsX && mx <= settingsX + midiW && my >= btnY && my <= btnY + btnH) {
       if (this.onMidiSettings) this.onMidiSettings();
+      return true;
+    }
+    if (mx >= rhythmX && mx <= rhythmX + midiW && my >= btnY && my <= btnY + btnH) {
+      if (this.onRhythmSettings) this.onRhythmSettings();
       return true;
     }
 
@@ -868,7 +874,7 @@ class PianoComponent {
   draw() {
     push();
 
-    const { holdW: btnW, holdX: btnX, midiW, soundX, settingsX, clearW, clearX, octW, octX, swW, swX } = this._controlLayout();
+    const { holdW: btnW, holdX: btnX, midiW, soundX, settingsX, rhythmX, clearW, clearX, octW, octX, swW, swX } = this._controlLayout();
     const btnH = ry(PNHoldBtnH);
     const btnY = this.y - btnH - ry(0.8);
     const radius = ry(0.7);
@@ -913,6 +919,8 @@ class PianoComponent {
     rect(soundX, btnY, midiW, btnH, radius);
     fill(DGTileMinorBg);
     rect(settingsX, btnY, midiW, btnH, radius);
+    fill(this.midiOutput.drumsEnabled ? AppAccentBlue : DGTileMinorBg);
+    rect(rhythmX, btnY, midiW, btnH, radius);
     const iconX = soundX + midiW / 2;
     const iconY = btnY + btnH / 2;
     const iconSize = Math.min(midiW, btnH) * 0.6;
@@ -935,6 +943,17 @@ class PianoComponent {
     fill(AppTextPrimary);
     textSize(Math.min(rf(2.2), btnH * 0.7));
     text('⚙', settingsX + midiW / 2, btnY + btnH / 2);
+    const drumX = rhythmX + midiW / 2;
+    const drumY = btnY + btnH / 2;
+    const drumSize = Math.min(midiW, btnH) * 0.48;
+    noFill();
+    stroke(AppTextPrimary);
+    strokeWeight(1.5);
+    rect(drumX - drumSize * 0.5, drumY - drumSize * 0.2, drumSize, drumSize * 0.55);
+    line(drumX - drumSize * 0.6, drumY - drumSize * 0.2, drumX + drumSize * 0.6, drumY - drumSize * 0.2);
+    line(drumX - drumSize * 0.45, drumY - drumSize * 0.65, drumX + drumSize * 0.25, drumY - drumSize * 0.2);
+    line(drumX + drumSize * 0.45, drumY - drumSize * 0.65, drumX - drumSize * 0.25, drumY - drumSize * 0.2);
+    noStroke();
 
     fill(PNClearBtnBg);
     rect(clearX, btnY, clearW, btnH, radius);

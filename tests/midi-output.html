@@ -9,8 +9,21 @@
     <input type="checkbox" value="0">
     <input type="checkbox" value="1">
   </div>
-  <input id="midi-drums" type="checkbox">
   <p id="midi-output-status"></p>
+</dialog>
+<dialog id="rhythm-settings">
+  <input id="midi-drums" type="checkbox">
+  <div class="drum-grid"></div>
+  <div class="rhythm-buttons"></div>
+  <div class="accent-presets"><button type="button" data-preset="tresillo">Tresillo</button></div>
+  <div id="rhythm-apply-controls">
+    <input type="radio" name="rhythm-scope" value="measure" checked>
+    <input type="radio" name="rhythm-scope" value="section">
+    <input type="radio" name="rhythm-scope" value="all">
+    <button id="rhythm-apply" type="button">Appliquer</button>
+    <small id="rhythm-target"></small>
+  </div>
+  <label id="rhythm-preview-control" hidden><input id="rhythm-preview" type="checkbox">Preview</label>
 </dialog>
 <script src="../config/AppConfig.js"></script>
 <script src="../core/TheoryData.js"></script>
@@ -75,9 +88,9 @@
     secondMessages.length = 0;
 
     window.millis = () => 0;
-    const progression = new ProgressionComponent(engine);
+    progression = new ProgressionComponent(engine);
     progression.steps = [{ midiNotes: [60, 64], beats: 1 }, { midiNotes: [60, 67], beats: 1 }];
-    progression.onBeat = () => output.playDrum();
+    progression.onDrumStep = notes => notes.forEach(note => output.playDrum(note));
     progression.onPlaybackStop = () => output.stopDrum();
     output.setDrums(true);
     output.setMuted(false);
@@ -92,6 +105,19 @@
     progression.stop();
     same(secondMessages.slice(-3), [[0x89, 36, 0], [0x80, 60, 0], [0x80, 67, 0]],
       'Arrêt : libération des notes et de la grosse caisse');
+    secondMessages.length = 0;
+    output.playDrum(PGDrumNotes.kick);
+    output.playDrum(PGDrumNotes.snare);
+    output.playDrum(PGDrumNotes.open);
+    same(secondMessages, [[0x99, 36, 100], [0x99, 38, 100], [0x99, 46, 100]],
+      'Kick, snare et charley peuvent jouer simultanément');
+    output.playDrum(PGDrumNotes.closed);
+    same(secondMessages.slice(-2), [[0x89, 46, 0], [0x99, 42, 100]],
+      'Le charley fermé coupe le charley ouvert');
+    output.setMuted(true);
+    same(secondMessages.slice(-3), [[0x89, 36, 0], [0x89, 38, 0], [0x89, 42, 0]],
+      'Mute libère tous les instruments simultanément');
+    output.setMuted(false);
     secondMessages.length = 0;
     progression.play();
     output.setMuted(true);
@@ -146,11 +172,82 @@
 
     piano = { midiOutput: output, midiStatus: 'Test', _setPianoZoneHover() {} };
     _setupMidiSettings();
+    _setupRhythmSettings();
+    const clickDialog = (dialog, downOutside, upOutside) => {
+      const rect = dialog.getBoundingClientRect();
+      const eventAt = (type, outside) => {
+        const options = { bubbles: true, clientX: outside ? rect.left - 10 : rect.left + 1, clientY: rect.top + 1 };
+        dialog.dispatchEvent(type === 'pointerdown' ? new PointerEvent(type, options) : new MouseEvent(type, options));
+      };
+      eventAt('pointerdown', downOutside);
+      eventAt('click', upOutside);
+    };
+    piano.onMidiSettings();
+    expect(document.getElementById('midi-settings').open && !document.getElementById('rhythm-settings').open,
+      'Le bouton MIDI ouvre uniquement les paramètres MIDI');
+    const midiDialog = document.getElementById('midi-settings');
+    clickDialog(midiDialog, false, false);
+    expect(midiDialog.open, 'Un clic dans la fenêtre ne la ferme pas');
+    clickDialog(midiDialog, false, true);
+    expect(midiDialog.open, 'Un glisser depuis la fenêtre ne la ferme pas');
+    clickDialog(midiDialog, true, true);
+    expect(!midiDialog.open, 'Un clic extérieur ferme les paramètres MIDI');
     document.getElementById('midi-drums').click();
     same([...output.channels], [0], 'Drums ne modifie pas les canaux mélodiques');
     expect(!output.drumsEnabled, 'La case Drums pilote la batterie');
     document.querySelector('.midi-channels input[value="1"]').click();
     same([...output.channels], [0, 1], 'La case de canal pilote le routage mélodique');
+    progression.selectedStep = progression.steps[0];
+    piano.onRhythmSettings();
+    expect(document.getElementById('rhythm-settings').open && !document.getElementById('midi-settings').open,
+      'Le bouton rythme ouvre uniquement les paramètres de rythme');
+    clickDialog(document.getElementById('rhythm-settings'), true, true);
+    expect(!document.getElementById('rhythm-settings').open, 'Un clic extérieur ferme les paramètres rythmiques');
+    piano.onRhythmSettings();
+    expect(document.querySelectorAll('.drum-step').length === 24, 'Trois rangées de huit cases');
+    const hat = document.querySelector('.drum-step[data-instrument="hihat"][data-index="1"]');
+    hat.click();
+    expect(progression.drumPattern.hihat[1] === 'closed' && hat.textContent === 'F', 'Charley fermé');
+    hat.click();
+    expect(progression.drumPattern.hihat[1] === 'open' && hat.textContent === 'O', 'Charley ouvert exclusif');
+    hat.click();
+    expect(progression.drumPattern.hihat[1] === 'off' && hat.getAttribute('aria-pressed') === 'false',
+      'Charley désactivé');
+    expect(!document.getElementById('rhythm-apply-controls').hidden
+      && !document.getElementById('rhythm-apply').hidden
+      && document.getElementById('rhythm-preview-control').hidden
+      && document.getElementById('rhythm-target').textContent.includes('Mesure 1'),
+      'À l’arrêt : portée et mesure sélectionnée visibles, preview masquée');
+    document.querySelector('.accent-presets button').click();
+    expect(!progression.steps[0].accents, 'Preset sans application immédiate');
+    const savedConfirm = window.confirm;
+    window.confirm = () => true;
+    document.getElementById('rhythm-apply').click();
+    window.confirm = savedConfirm;
+    expect(progression.steps[0].accents[3] && !progression.steps[1].accents,
+      'Le bouton Appliquer modifie seulement la mesure sélectionnée');
+    document.getElementById('rhythm-settings').close();
+    progression.play();
+    piano.onRhythmSettings();
+    expect(document.getElementById('rhythm-apply-controls').hidden
+      && document.getElementById('rhythm-apply').hidden
+      && !document.getElementById('rhythm-preview-control').hidden, 'En lecture : preview seule');
+    document.getElementById('rhythm-preview').click();
+    expect(progression.rhythmPreview, 'La case active Preview');
+    output.setMuted(false);
+    messages.length = 0;
+    progression._onBeat();
+    expect(messages.some(data => data[0] === 0x90 && data[1] === 60 && data[2] === PGAccentVelocity),
+      'Preview transmet la vélocité accentuée au MIDI');
+    document.getElementById('rhythm-preview').click();
+    expect(!progression.rhythmPreview, 'La case désactive Preview');
+    progression._onBeat();
+    messages.length = 0;
+    progression._onBeat();
+    expect(messages.some(data => data[0] === 0x90 && data[1] === 60 && data[2] === PGNoteVelocity),
+      'Sans Preview, le MIDI utilise le rythme enregistré');
+    document.getElementById('rhythm-settings').close();
+    progression.stop();
     document.getElementById('result').textContent = 'Tous les tests de sortie MIDI ont réussi.';
   } catch (error) {
     document.getElementById('result').textContent = `ÉCHEC : ${error.stack}`;
