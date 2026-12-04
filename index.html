@@ -16,6 +16,27 @@
   <body>
     <main>
     </main>
+      <dialog id="midi-settings" aria-labelledby="midi-settings-title">
+        <h2 id="midi-settings-title">Sortie MIDI</h2>
+        <label for="midi-output">Appareil</label>
+        <select id="midi-output"></select>
+        <fieldset>
+          <legend>Canaux de sortie</legend>
+          <div class="midi-channels">
+            <label><input type="checkbox" value="0"> 1</label>
+            <label><input type="checkbox" value="1"> 2</label>
+            <label><input type="checkbox" value="2"> 3</label>
+            <label><input type="checkbox" value="3"> 4</label>
+            <label><input type="checkbox" value="4"> 5</label>
+            <label><input type="checkbox" value="5"> 6</label>
+            <label><input type="checkbox" value="6"> 7</label>
+            <label><input type="checkbox" value="7"> 8</label>
+          </div>
+        </fieldset>
+        <label class="midi-drums"><input id="midi-drums" type="checkbox"> Drums (canal 10)</label>
+        <p id="midi-output-status" role="status"></p>
+        <form method="dialog"><button type="submit">Fermer</button></form>
+      </dialog>
       <script src="config/AppConfig.js"></script>
       <script src="core/TheoryData.js"></script>
       <script src="core/Note.js"></script>
@@ -23,6 +44,7 @@
       <script src="core/Scale.js"></script>
       <script src="core/Chord.js"></script>
       <script src="core/MusicEngine.js"></script>
+      <script src="core/MidiOutput.js"></script>
       <script src="ui/DegreesGridComponent.js"></script>
       <script src="ui/ModalWheelComponent.js"></script>
       <script src="ui/ProgressionComponent.js"></script>

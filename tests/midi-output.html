@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>Test sortie MIDI</title></head>
+<body>
+<pre id="result">Test en cours...</pre>
+<dialog id="midi-settings">
+  <select id="midi-output"></select>
+  <div class="midi-channels">
+    <input type="checkbox" value="0">
+    <input type="checkbox" value="1">
+  </div>
+  <input id="midi-drums" type="checkbox">
+  <p id="midi-output-status"></p>
+</dialog>
+<script src="../config/AppConfig.js"></script>
+<script src="../core/TheoryData.js"></script>
+<script src="../core/Note.js"></script>
+<script src="../core/Interval.js"></script>
+<script src="../core/Scale.js"></script>
+<script src="../core/Chord.js"></script>
+<script src="../core/MusicEngine.js"></script>
+<script src="../core/MidiOutput.js"></script>
+<script src="../ui/PianoComponent.js"></script>
+<script src="../ui/ProgressionComponent.js"></script>
+<script src="../sketch.js"></script>
+<script>
+  try {
+    const expect = (condition, message) => { if (!condition) throw new Error(message); };
+    const same = (actual, expected, message) =>
+      expect(JSON.stringify(actual) === JSON.stringify(expected), `${message} : ${JSON.stringify(actual)}`);
+    const messages = [];
+    const first = { id: 'first', name: 'Synthé', state: 'connected', send: data => messages.push([...data]) };
+    const secondMessages = [];
+    const second = { id: 'second', name: 'Autre', state: 'connected', send: data => secondMessages.push([...data]) };
+    const access = { outputs: new Map([[first.id, first], [second.id, second]]) };
+    const engine = new MusicEngine();
+    const output = new MidiOutput(engine);
+    output.updateAccess(access);
+    engine.noteOn(60);
+    expect(output.muted && messages.length === 0, 'Sortie muette par défaut');
+    expect(output.setMuted(false), 'Activation avec sortie et canal disponibles');
+    same(messages, [[0x90, 60, 100]], 'Activation d’une note interne maintenue');
+    output.setChannel(2, true);
+    same(messages.at(-1), [0x92, 60, 100], 'Ajout d’un canal pendant une note');
+    engine.noteOff(60);
+    same(messages.slice(-2), [[0x80, 60, 0], [0x82, 60, 0]], 'Note off sur les canaux cochés');
+
+    messages.length = 0;
+    const inputPiano = Object.create(PianoComponent.prototype);
+    Object.assign(inputPiano, { engine, mode: 'guitar', velocities: new Map(), sustainPedals: new WeakMap() });
+    const input = {};
+    inputPiano._handleMIDIMessage({ data: [0x90, 64, 90] }, input);
+    engine.noteOn(67);
+    same(messages, [[0x90, 67, 100], [0x92, 67, 100]], 'L’entrée MIDI n’est jamais retransmise');
+    inputPiano._handleMIDIMessage({ data: [0x80, 64, 0] }, input);
+    engine.clearNotes();
+    same(messages.slice(-2), [[0x80, 67, 0], [0x82, 67, 0]], 'Effacement libère les notes émises');
+
+    engine.noteOn(60);
+    messages.length = 0;
+    output.selectOutput('second');
+    same(messages, [[0x80, 60, 0], [0x82, 60, 0]], 'Changement de sortie libère l’ancienne');
+    same(secondMessages, [[0x90, 60, 100], [0x92, 60, 100]], 'Changement de sortie reprend la note');
+    output.setChannel(2, false);
+    same(secondMessages.at(-1), [0x82, 60, 0], 'Décoche un canal sans note coincée');
+    output.setMuted(true);
+    same(secondMessages.at(-1), [0x80, 60, 0], 'Mute libère les notes');
+    engine.clearNotes();
+    secondMessages.length = 0;
+
+    window.millis = () => 0;
+    const progression = new ProgressionComponent(engine);
+    progression.steps = [{ midiNotes: [60, 64], beats: 1 }, { midiNotes: [60, 67], beats: 1 }];
+    progression.onBeat = () => output.playDrum();
+    progression.onPlaybackStop = () => output.stopDrum();
+    output.setDrums(true);
+    output.setMuted(false);
+    progression.play();
+    same(secondMessages, [[0x90, 60, 100], [0x90, 64, 100], [0x99, 36, 100]],
+      'Premier temps : accord et grosse caisse canal 10');
+    progression._onBeat();
+    same(secondMessages.slice(3), [
+      [0x80, 60, 0], [0x80, 64, 0], [0x90, 60, 100], [0x90, 67, 100],
+      [0x89, 36, 0], [0x99, 36, 100]
+    ], 'Temps suivant : réattaque des notes communes et grosse caisse');
+    progression.stop();
+    same(secondMessages.slice(-3), [[0x89, 36, 0], [0x80, 60, 0], [0x80, 67, 0]],
+      'Arrêt : libération des notes et de la grosse caisse');
+    secondMessages.length = 0;
+    progression.play();
+    output.setMuted(true);
+    expect(secondMessages.some(data => data[0] === 0x89 && data[1] === 36),
+      'Mute coupe aussi la grosse caisse');
+    progression._onBeat();
+    expect(secondMessages.filter(data => data[0] === 0x99).length === 1,
+      'Aucune grosse caisse tant que la sortie est muette');
+    progression.stop();
+
+    output.setChannel(0, false);
+    expect(output.setMuted(false), 'Drums peut fonctionner sans canal mélodique coché');
+    secondMessages.length = 0;
+    progression.play();
+    same(secondMessages, [[0x99, 36, 100]], 'Drums seul ne joue que sur le canal 10');
+    progression.stop();
+    output.setDrums(false);
+    expect(output.muted, 'Désactiver Drums sans canal mélodique coupe la sortie');
+    output.setChannel(0, true);
+    output.setDrums(true);
+
+    output.setMuted(false);
+    engine.noteOn(72);
+    second.state = 'disconnected';
+    output.updateAccess(access);
+    expect(output.muted && output.outputId === null && output.error.includes('déconnectée'),
+      'Déconnexion signalée et sortie mise en sourdine');
+    expect(!output.setMuted(false), 'Impossible d’activer une sortie absente');
+    engine.clearNotes();
+
+    output.selectOutput('first');
+    output.setMuted(false);
+    engine.noteOn(70);
+    const send = first.send;
+    first.send = data => {
+      if (data[0] === 0x90 && data[1] === 71) throw new Error('test');
+      send(data);
+    };
+    const logError = console.error;
+    const errors = [];
+    console.error = (...args) => errors.push(args);
+    try {
+      engine.noteOn(71);
+    } finally {
+      console.error = logError;
+      first.send = send;
+    }
+    expect(output.muted && output.error.includes('test') && errors.length === 1,
+      'Erreur d’envoi signalée et sortie mise en sourdine');
+    same(messages.at(-1), [0x80, 70, 0], 'Une erreur libère les notes déjà envoyées');
+    engine.clearNotes();
+
+    piano = { midiOutput: output, midiStatus: 'Test', _setPianoZoneHover() {} };
+    _setupMidiSettings();
+    document.getElementById('midi-drums').click();
+    same([...output.channels], [0], 'Drums ne modifie pas les canaux mélodiques');
+    expect(!output.drumsEnabled, 'La case Drums pilote la batterie');
+    document.querySelector('.midi-channels input[value="1"]').click();
+    same([...output.channels], [0, 1], 'La case de canal pilote le routage mélodique');
+    document.getElementById('result').textContent = 'Tous les tests de sortie MIDI ont réussi.';
+  } catch (error) {
+    document.getElementById('result').textContent = `ÉCHEC : ${error.stack}`;
+  }
+</script>
+</body>
+</html>

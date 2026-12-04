@@ -59,6 +59,8 @@ function _buildResponsiveComponents() {
 
   piano.onSustainPedal = () => progression.captureFromSustain();
   piano.isSequencePlaying = () => progression.isPlaying;
+  progression.onBeat = () => piano.midiOutput.playDrum();
+  progression.onPlaybackStop = () => piano.midiOutput.stopDrum();
   progression.getFretboardState = () => piano.getFretboardState();
   progression.applyFretboardState = (state) => piano.applyFretboardState(state);
 }
@@ -105,11 +107,48 @@ async function setup() {
   degreesGrid = new DegreesGridComponent(engine);
   monitor = new HarmonyMonitorComponent(engine);
   _buildResponsiveComponents();
+  _setupMidiSettings();
 
   engine.subscribe(() => {
     if (!progression.isPlaying) redraw();
   });
   noLoop();
+}
+
+function _setupMidiSettings() {
+  const dialog = document.getElementById('midi-settings');
+  const select = document.getElementById('midi-output');
+  const status = document.getElementById('midi-output-status');
+  const channels = dialog.querySelectorAll('.midi-channels input[type="checkbox"]');
+  const update = () => {
+    const outputs = piano.midiOutput.outputs();
+    select.replaceChildren();
+    if (!outputs.length) {
+      select.add(new Option('Aucune sortie MIDI disponible', ''));
+    } else {
+      if (!piano.midiOutput.outputId) select.add(new Option('Choisir une sortie', ''));
+      for (const output of outputs) select.add(new Option(output.name || output.id, output.id));
+    }
+    select.value = piano.midiOutput.outputId || '';
+    select.disabled = !outputs.length;
+    for (const input of channels) input.checked = piano.midiOutput.channels.has(Number(input.value));
+    status.textContent = piano.midiOutput.error || (!outputs.length ? piano.midiStatus : '');
+  };
+  select.addEventListener('change', () => piano.midiOutput.selectOutput(select.value));
+  for (const input of channels) {
+    input.addEventListener('change', () => piano.midiOutput.setChannel(Number(input.value), input.checked));
+  }
+  piano.onMidiOutputChange = update;
+  piano.onMidiSettings = () => {
+    piano._setPianoZoneHover(false);
+    update();
+    if (!dialog.open) dialog.showModal();
+  };
+  const drums = document.getElementById('midi-drums');
+  drums.checked = piano.midiOutput.drumsEnabled;
+  drums.addEventListener('change', () => piano.midiOutput.setDrums(drums.checked));
+  window.addEventListener('pagehide', () => piano.midiOutput.setMuted(true));
+  update();
 }
 
 function windowResized() {
@@ -183,6 +222,7 @@ function draw() {
 }
 
 function mousePressed(event) {
+  if (document.getElementById('midi-settings')?.open) return;
   if (piano && event.pointerType === 'touch') piano._setPianoZoneHover(false);
   degreesGrid.compact = modalWheel.focus;
   const gridAction = degreesGrid.handleMousePressed(mouseX, mouseY);
@@ -216,22 +256,26 @@ function mousePressed(event) {
 }
 
 function mouseMoved(event) {
+  if (document.getElementById('midi-settings')?.open) return;
   if (piano) piano.handleMouseMoved(mouseX, mouseY, event.pointerType !== 'touch');
 }
 
 function mouseDragged() {
+  if (document.getElementById('midi-settings')?.open) return;
   if (piano) piano._setPianoZoneHover(false);
   if (progression.draggedPayload) { progression.handleMouseDragged(mouseX, mouseY); redraw(); return; }
   piano.handleMouseDragged(mouseX, mouseY);
 }
 
 function mouseReleased(event) {
+  if (document.getElementById('midi-settings')?.open) return;
   progression.handleMouseReleased(mouseX, mouseY);
   piano.handleMouseReleased();
   piano.handleMouseMoved(mouseX, mouseY, event.pointerType !== 'touch');
 }
 
 function keyPressed() {
+  if (document.getElementById('midi-settings')?.open) return;
   if (key === ' ') { progression.captureCurrentChord(); return false; }
   if (key === 'Enter' || key.toLowerCase() === 'p') { progression.togglePlay(); return false; }
   if (key === '+' || key === '=') { progression.setBpm(progression.bpm + PGBpmStep); return false; }
@@ -258,5 +302,7 @@ function keyPressed() {
 }
 
 function keyReleased(event) {
+  if (document.getElementById('midi-settings')?.open && event.key.toLowerCase() !== 'shift'
+      && !piano.keyboardNotes.has(event.key.toLowerCase())) return;
   piano.handleKeyReleased(event.key);
 }

@@ -109,6 +109,12 @@
       piano._buildKeys();
       expect(piano._displayOctaves() === 2 && piano.whiteKeys.length === 14, 'Deux octaves sur écran étroit');
       expect(piano.octaves === 4, 'Le choix initial des octaves est conservé');
+      const controls = piano._controlLayout();
+      expect(controls.swX >= piano.x && controls.settingsX >= controls.clearX + controls.clearW
+        && controls.soundX >= controls.settingsX + controls.midiW
+        && controls.holdX >= controls.soundX + controls.midiW
+        && controls.holdX + controls.holdW <= piano.x + piano.width,
+        'Commandes MIDI et Hold sans chevauchement en mode compact');
 
       resizeCanvas(1200, 800);
       piano.width = 1100;

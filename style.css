@@ -5,3 +5,64 @@ html, body {
 canvas {
   display: block;
 }
+
+#midi-settings {
+  box-sizing: border-box;
+  width: min(360px, calc(100vw - 32px));
+  padding: 20px;
+  color: #ffffff;
+  background: #1e2430;
+  border: 1px solid #38bdf8;
+  border-radius: 8px;
+  font: 14px "Noto Sans", sans-serif;
+}
+#midi-settings::backdrop {
+  background: none;
+}
+#midi-settings h2 {
+  margin: 0 0 16px;
+  font-size: 18px;
+}
+#midi-settings select {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  margin: 6px 0 14px;
+  padding: 8px;
+}
+#midi-settings fieldset {
+  border: 1px solid #475569;
+}
+.midi-channels {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+}
+.midi-channels label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.midi-channels input {
+  width: 18px;
+  height: 18px;
+  accent-color: #3b82f6;
+}
+.midi-drums {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 14px;
+}
+.midi-drums input {
+  width: 18px;
+  height: 18px;
+  accent-color: #3b82f6;
+}
+#midi-settings button {
+  padding: 8px 16px;
+}
+#midi-output-status {
+  min-height: 1.4em;
+  color: #fdba74;
+}

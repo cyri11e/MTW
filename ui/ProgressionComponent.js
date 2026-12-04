@@ -196,6 +196,7 @@ class ProgressionComponent {
     this.currentStepIndex = -1;
     this._sectionPass = 0;
     this._triggerNextMeasure();
+    if (this.isPlaying && typeof this.onBeat === 'function') this.onBeat();
 
     this._timerId = setInterval(() => this._onBeat(), this._beatMs());
 
@@ -210,6 +211,7 @@ class ProgressionComponent {
       clearInterval(this._timerId);
       this._timerId = null;
     }
+    if (typeof this.onPlaybackStop === 'function') this.onPlaybackStop();
     this.engine.clearNotes();
     if (typeof noLoop === 'function') noLoop();
     if (typeof redraw === 'function') redraw();
@@ -265,9 +267,10 @@ class ProgressionComponent {
     if (this._beatsLeft > 0) {
       this._beatsLeft--;
       this._stepBeatIndex++;
-      return;
+    } else {
+      this._triggerNextMeasure();
     }
-    this._triggerNextMeasure();
+    if (this.isPlaying && typeof this.onBeat === 'function') this.onBeat();
   }
 
   // Position (en temps) dans la tuile en cours, et temps total de la tuile
@@ -1125,13 +1128,14 @@ class ProgressionComponent {
       drawingContext.restore();
     }
 
-    fill(DGTileMinorBg);
-    stroke(DGTileBorder);
-    rect(clrX, hy, clrW, headerH, radius);
+    fill(PNClearBtnBg);
     noStroke();
-    fill(AppTextSecondary);
-    textSize(rf(PGHeaderFont) * headerScale);
+    rect(clrX, hy, clrW, headerH, radius);
+    fill(AppTextPrimary);
+    textSize(rf(PNClearFont));
+    textStyle(BOLD);
     textAlign(CENTER, CENTER);
+    fitTextToWidth("Vider", clrW - 4);
     text("Vider", clrX + clrW / 2, hy + headerH / 2);
 
     // Bouton agrandir / réduire le séquenceur (même icône que la roue)

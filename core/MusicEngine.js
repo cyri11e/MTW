@@ -17,8 +17,8 @@ class MusicEngine {
     return () => this.listeners.delete(callback);
   }
 
-  notify(eventType = 'update') {
-    this.listeners.forEach(fn => fn(this, eventType));
+  notify(eventType = 'update', details = null) {
+    this.listeners.forEach(fn => fn(this, eventType, details));
   }
 
   // =========================================================================
@@ -51,14 +51,14 @@ class MusicEngine {
   // GESTION DES NOTES JOUÉES (Clavier MIDI, clic Piano, clic Tonnetz...)
   // =========================================================================
 
-  noteOn(midiOrNote) {
+  noteOn(midiOrNote, { source = 'app' } = {}) {
     const note = typeof midiOrNote === 'number' ? Note.fromMidi(midiOrNote) : midiOrNote;
     const key = note.midi !== null ? note.midi : `pc_${note.pc}`;
 
     if (!this.activeNotes.has(key)) {
       this.activeNotes.set(key, note);
       this._recomputeHarmony();
-      this.notify('notesChanged');
+      this.notify('notesChanged', { action: 'on', midi: note.midi, source });
     }
   }
 
@@ -68,7 +68,7 @@ class MusicEngine {
 
     if (this.activeNotes.delete(key)) {
       this._recomputeHarmony();
-      this.notify('notesChanged');
+      this.notify('notesChanged', { action: 'off', midi: note.midi });
     }
   }
 
@@ -78,7 +78,7 @@ class MusicEngine {
       this.clearEpoch = (this.clearEpoch || 0) + 1;
       this.detectedChords = [];
       this.detectedInterval = null;
-      this.notify('notesChanged');
+      this.notify('notesChanged', { action: 'clear' });
     }
   }
 

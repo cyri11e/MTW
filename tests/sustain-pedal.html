@@ -19,6 +19,7 @@
     const progression = new ProgressionComponent(engine, { x: 0, y: 0, width: 1000, height: 200, maxSlots: 8 });
     const piano = Object.create(PianoComponent.prototype);
     piano.engine = engine;
+    piano.midiOutput = { updateAccess() {} };
     piano.velocities = new Map();
     piano.sustainPedals = new WeakMap();
     piano.onSustainPedal = () => progression.captureFromSustain();

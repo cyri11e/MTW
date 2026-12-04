@@ -23,6 +23,11 @@ class PianoComponent {
     this.baseKeyboardOctave = 4;
     this.velocities = new Map();
     this.midiStatus = 'MIDI : En attente...';
+    this.midiOutput = new MidiOutput(engine, () => {
+      if (typeof this.onMidiOutputChange === 'function') this.onMidiOutputChange();
+      if (typeof redraw === 'function') redraw();
+    });
+    this.onMidiSettings = null;
     this.onSustainPedal = null;
     this.sustainPedals = new WeakMap();
 
@@ -396,23 +401,29 @@ class PianoComponent {
 
     navigator.requestMIDIAccess()
       .then((access) => {
+        this.midiOutput.updateAccess(access);
         const inputs = Array.from(access.inputs.values());
         this.midiStatus = inputs.length > 0 ? `MIDI : ${inputs[0].name}` : 'MIDI : Aucun clavier détecté';
         inputs.forEach(input => { input.onmidimessage = (msg) => this._handleMIDIMessage(msg, input); });
 
         access.onstatechange = (event) => {
+          this.midiOutput.updateAccess(access);
           if (event.port.type === 'input' && event.port.state === 'disconnected') {
             this.sustainPedals.delete(event.port);
           }
           const updatedInputs = Array.from(access.inputs.values());
           this.midiStatus = updatedInputs.length > 0 ? `MIDI : ${updatedInputs[0].name}` : 'MIDI : Déconnecté';
           updatedInputs.forEach(input => { input.onmidimessage = (msg) => this._handleMIDIMessage(msg, input); });
+          if (typeof this.onMidiOutputChange === 'function') this.onMidiOutputChange();
           if (typeof redraw === 'function') redraw();
         };
+        if (typeof this.onMidiOutputChange === 'function') this.onMidiOutputChange();
         if (typeof redraw === 'function') redraw();
-      })
-      .catch(() => {
+      }, (error) => {
+        console.error('Accès MIDI impossible :', error);
         this.midiStatus = 'MIDI : Accès refusé';
+        if (typeof this.onMidiOutputChange === 'function') this.onMidiOutputChange();
+        if (typeof redraw === 'function') redraw();
       });
   }
 
@@ -422,7 +433,7 @@ class PianoComponent {
 
     if (command === 144 && velocity > 0) {
       this.velocities.set(midi, velocity);
-      this.engine.noteOn(midi);
+      this.engine.noteOn(midi, { source: 'midi' });
       if (this.mode === 'piano') this._followMidiNotes(midi);
     } else if (command === 128 || (command === 144 && velocity === 0)) {
       this.velocities.delete(midi);
@@ -446,25 +457,30 @@ class PianoComponent {
   _controlLayout() {
     const gap = rx(0.6);
     let holdW = rx(PNHoldBtnW);
+    let midiW = rx(PNMidiBtnW);
     let clearW = rx(PNClearBtnW);
     let octW = rx(PNOctBoxW);
     let swW = octW;
     if (appIsCompact()) {
       holdW = Math.max(holdW, PNCompactHoldW);
+      midiW = Math.max(midiW, PNCompactMidiW);
       clearW = Math.max(clearW, PNCompactClearW);
       octW = Math.max(octW, PNCompactOctW);
       swW = Math.max(swW, PNCompactSwitchW);
-      const factor = Math.min(1, (this.width - gap * 3) / (holdW + clearW + octW + swW));
+      const factor = Math.min(1, (this.width - gap * 5) / (holdW + 2 * midiW + clearW + octW + swW));
       holdW *= factor;
+      midiW *= factor;
       clearW *= factor;
       octW *= factor;
       swW *= factor;
     }
     const holdX = this.x + this.width - holdW;
-    const clearX = holdX - gap - clearW;
+    const soundX = holdX - gap - midiW;
+    const settingsX = soundX - gap - midiW;
+    const clearX = settingsX - gap - clearW;
     const octX = clearX - gap - octW;
     const swX = octX - gap - swW;
-    return { holdW, holdX, clearW, clearX, octW, octX, swW, swX };
+    return { holdW, holdX, midiW, soundX, settingsX, clearW, clearX, octW, octX, swW, swX };
   }
 
   _pianoScrollRects() {
@@ -484,7 +500,16 @@ class PianoComponent {
     this._rightHeld = false;
     const btnH = ry(PNHoldBtnH);
     const btnY = this.y - btnH - ry(0.8);
-    const { holdW, holdX, clearW, clearX, octW, octX, swW, swX } = this._controlLayout();
+    const { holdW, holdX, midiW, soundX, settingsX, clearW, clearX, octW, octX, swW, swX } = this._controlLayout();
+
+    if (mx >= soundX && mx <= soundX + midiW && my >= btnY && my <= btnY + btnH) {
+      if (!this.midiOutput.setMuted(!this.midiOutput.muted) && this.onMidiSettings) this.onMidiSettings();
+      return true;
+    }
+    if (mx >= settingsX && mx <= settingsX + midiW && my >= btnY && my <= btnY + btnH) {
+      if (this.onMidiSettings) this.onMidiSettings();
+      return true;
+    }
 
     if (mx >= clearX && mx <= clearX + clearW && my >= btnY && my <= btnY + btnH) {
       this.engine.clearNotes();
@@ -843,7 +868,7 @@ class PianoComponent {
   draw() {
     push();
 
-    const { holdW: btnW, holdX: btnX, clearW, clearX, octW, octX, swW, swX } = this._controlLayout();
+    const { holdW: btnW, holdX: btnX, midiW, soundX, settingsX, clearW, clearX, octW, octX, swW, swX } = this._controlLayout();
     const btnH = ry(PNHoldBtnH);
     const btnY = this.y - btnH - ry(0.8);
     const radius = ry(0.7);
@@ -853,7 +878,8 @@ class PianoComponent {
     textSize(rf(PNStatusFont));
     textStyle(NORMAL);
     textAlign(LEFT, CENTER);
-    text(`${this.midiStatus}  |  Clavier PC : Q-M / Z-P (Octave ${this.baseKeyboardOctave}, W/X : +/-)`, this.x, this.y + this.height + ry(1.4));
+    const outputStatus = this.midiOutput.error ? `  |  ${this.midiOutput.error}` : '';
+    text(`${this.midiStatus}${outputStatus}  |  Clavier PC : Q-M / Z-P (Octave ${this.baseKeyboardOctave}, W/X : +/-)`, this.x, this.y + this.height + ry(1.4));
 
     // Tonalité courante dans la zone libre à gauche des boutons
     const sc = this.engine.currentScale;
@@ -877,9 +903,38 @@ class PianoComponent {
     textSize(rf(PNHoldFont));
     textStyle(BOLD);
     textAlign(CENTER, CENTER);
-    const holdLabel = `Maintien (Hold) : ${this._holdActive() ? 'ON' : 'OFF'}`;
+    const holdLabel = 'Hold';
     if (appIsCompact()) textSize(Math.min(textSize(), textSize() * Math.max(0, btnW - 4) / textWidth(holdLabel)));
     text(holdLabel, btnX + btnW / 2, btnY + btnH / 2);
+
+    fill(this.midiOutput.muted ? DGTileMinorBg : AppAccentBlue);
+    stroke(DGTileBorder);
+    strokeWeight(1);
+    rect(soundX, btnY, midiW, btnH, radius);
+    fill(DGTileMinorBg);
+    rect(settingsX, btnY, midiW, btnH, radius);
+    const iconX = soundX + midiW / 2;
+    const iconY = btnY + btnH / 2;
+    const iconSize = Math.min(midiW, btnH) * 0.6;
+    noStroke();
+    fill(AppTextPrimary);
+    rect(iconX - iconSize * 0.4, iconY - iconSize * 0.2, iconSize * 0.25, iconSize * 0.4);
+    triangle(iconX - iconSize * 0.15, iconY - iconSize * 0.2,
+      iconX + iconSize * 0.15, iconY - iconSize * 0.4, iconX + iconSize * 0.15, iconY + iconSize * 0.4);
+    triangle(iconX - iconSize * 0.15, iconY - iconSize * 0.2,
+      iconX - iconSize * 0.15, iconY + iconSize * 0.2, iconX + iconSize * 0.15, iconY + iconSize * 0.4);
+    stroke(this.midiOutput.muted ? '#ef4444' : AppTextPrimary);
+    strokeWeight(2);
+    if (this.midiOutput.muted) {
+      line(iconX - iconSize * 0.4, iconY - iconSize * 0.4, iconX + iconSize * 0.45, iconY + iconSize * 0.4);
+    } else {
+      line(iconX + iconSize * 0.3, iconY - iconSize * 0.2, iconX + iconSize * 0.4, iconY);
+      line(iconX + iconSize * 0.4, iconY, iconX + iconSize * 0.3, iconY + iconSize * 0.2);
+    }
+    noStroke();
+    fill(AppTextPrimary);
+    textSize(Math.min(rf(2.2), btnH * 0.7));
+    text('⚙', settingsX + midiW / 2, btnY + btnH / 2);
 
     fill(PNClearBtnBg);
     rect(clearX, btnY, clearW, btnH, radius);

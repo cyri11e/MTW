@@ -37,13 +37,11 @@
     piano.velocities = new Map();
     const expect = (condition, message) => { if (!condition) throw new Error(message); };
     const y = piano.y - ry(PNHoldBtnH) / 2 - ry(0.8);
-    const holdX = piano.x + piano.width - rx(PNHoldBtnW);
-    const clearX = holdX - rx(0.6) - rx(PNClearBtnW);
-    const octX = clearX - rx(0.6) - rx(PNOctBoxW);
+    const { holdX, holdW, clearX, clearW, octX, octW } = piano._controlLayout();
 
-    expect(piano.handleMousePressed(clearX + rx(PNClearBtnW) / 2, y) && cleared === 1, 'Bouton Effacer');
-    expect(piano.handleMousePressed(holdX + rx(PNHoldBtnW) / 2, y) && piano.holdMode, 'Bouton Hold');
-    expect(piano.handleMousePressed(octX + rx(PNOctBoxW) * 0.75, y) && piano.octaves === PNOctaves + 1, 'Sélecteur d’octaves');
+    expect(piano.handleMousePressed(clearX + clearW / 2, y) && cleared === 1, 'Bouton Effacer');
+    expect(piano.handleMousePressed(holdX + holdW / 2, y) && piano.holdMode, 'Bouton Hold');
+    expect(piano.handleMousePressed(octX + octW * 0.75, y) && piano.octaves === PNOctaves + 1, 'Sélecteur d’octaves');
     expect(cleared === 1, 'Les autres contrôles ne doivent pas effacer les notes');
 
     const { swX, swW } = piano._controlLayout();
