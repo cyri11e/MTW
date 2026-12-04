@@ -68,8 +68,7 @@ function _buildResponsiveComponents() {
 }
 
 function _debugFonts() {
-  const checks = [['400 16px "Noto Sans"'], ['700 16px "Noto Sans"'], ['400 16px "Noto Serif"'], ['700 16px "Noto Serif"'],
-    ['16px "Noto Sans Symbols"', '♯♭♮'], ['16px "Noto Sans Symbols 2"', '♯♭♮'], ['16px "Noto Music"', '♯♭♮']];
+  const checks = [['400 16px "Helvetica Neue"'], ['700 16px "Helvetica Neue"']];
   checks.forEach(([f, txt]) => console.log('[fonts] check', f, txt || '', '=', document.fonts.check(f, txt)));
   console.log('[fonts] faces chargées :', [...document.fonts].filter(f => f.status === 'loaded').map(f => `${f.family} ${f.weight}`));
   console.log('[fonts] faces en erreur :', [...document.fonts].filter(f => f.status === 'error').map(f => f.family));
@@ -79,21 +78,9 @@ function _debugFonts() {
 
 async function setup() {
   if (AppDebugFonts) console.log('[fonts] avant chargement, statut :', document.fonts.status);
-  // Attendre le chargement des polices Noto avant de dessiner (rendu identique Mac / PC)
-  try {
-    const results = await Promise.all([
-      document.fonts.load('400 16px "Noto Sans"'),
-      document.fonts.load('700 16px "Noto Sans"'),
-      document.fonts.load('400 16px "PT Serif"'),
-      document.fonts.load('700 16px "PT Serif"'),
-      document.fonts.load('16px "Noto Sans Symbols"', '♯♭♮'),
-      document.fonts.load('16px "Noto Sans Symbols 2"', '♯♭♮'),
-      document.fonts.load('16px "Noto Music"', '♯♭♮')
-    ]);
-    if (AppDebugFonts) console.log('[fonts] load() ->', results.map(r => r.length + ' face(s)'));
-  } catch (e) {
-    console.error('[fonts] échec du chargement :', e);
-  }
+  // Helvetica Neue est une fonte système sur macOS, pas besoin de chargement
+  if (AppDebugFonts) console.log('[fonts] utilisation de Helvetica Neue (fonte système)');
+
 
   const w = _canvasWidth(false);
   const h = Math.max(AppMinH, windowHeight);
@@ -427,7 +414,14 @@ function mousePressed(event) {
     return;
   }
 
-  if (progression.handleMousePressed(mouseX, mouseY, event.button)) return;
+  if (progression.handleMousePressed(mouseX, mouseY, event.button)) {
+    // Arrêter les notes du piano si on clique sur une tuile (sauf si hold mode)
+    if (piano && !piano._holdActive()) {
+      piano.velocities.clear();
+      engine.clearNotes();
+    }
+    return;
+  }
   const previousFocus = modalWheel.focus;
   if (!progression.maximized && modalWheel.handleMousePressed(mouseX, mouseY, event.button)) {
     if (modalWheel.focus !== previousFocus && width !== _canvasWidth(modalWheel.focus)) windowResized();

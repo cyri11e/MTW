@@ -52,13 +52,8 @@ function drawPadlock(cx, cy, isLocked, s, activeColor = MWLockActiveInk) {
 // ============================================================================
 const AppDefaultLatin    = false;         // Notation par défaut : false = Lettres (C D E), true = Latin (Do Ré Mi)
 const AppDebugFonts      = true;          // Logs console du chargement des polices
-const AppIsMac           = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);  // Polices natives sur Mac, Noto ailleurs
-const AppRomanFontFamily = AppIsMac
-  ? "'Baskerville', 'Hoefler Text', 'PT Serif', serif"
-  : "'PT Serif', 'Noto Serif', serif";  // Chiffres romains (degrés), serif étroite
-const AppFontFamily      = AppIsMac
-  ? "'Helvetica Neue', 'Noto Sans', 'Noto Sans Symbols', 'Noto Sans Symbols 2', 'Noto Music', sans-serif"
-  : "'Noto Sans', 'Noto Sans Symbols', 'Noto Sans Symbols 2', 'Noto Music', sans-serif";  // Police globale (Noto sur PC, Helvetica Neue sur Mac)
+const AppRomanFontFamily = '"Helvetica Neue", sans-serif';  // Chiffres romains (degrés)
+const AppFontFamily      = '"Helvetica Neue", sans-serif';  // Police globale sans-serif
 const AppMinW            = 900;           // Seuil de largeur du mode compact (px)
 const AppCompactMinW     = 320;           // Largeur minimale en mode compact (px)
 const AppCompactColumnMinW = 32;          // Espace minimal à droite de la roue (px)
