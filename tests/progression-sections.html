@@ -19,7 +19,13 @@
     const progression = new ProgressionComponent(engine, { x: 0, y: 0, width: 900, height: 100 });
     window.millis = () => 0;
     expect(progression.sections.map(s => s.name).join(',') === 'Intro,Couplet,Refrain', 'Sections initiales');
+    expect(!progression._hasSequenceContent(), 'Séquence vide détectée');
+    let emptySavePrompted = false;
+    window.prompt = () => { emptySavePrompted = true; return 'Vide'; };
+    progression.saveSequence();
+    expect(!emptySavePrompted, 'Séquence vide non enregistrable');
     progression.addChordObject(Chord.fromName('C', 'maj'), 2);
+    expect(progression._hasSequenceContent(), 'Séquence avec accord détectée');
     progression.selectSection(2);
     progression.addChordObject(Chord.fromName('G', 'maj'));
     expect(progression.sections[0].steps[0] === null && progression.steps.length === 1, 'Sections indépendantes et silences');
@@ -50,16 +56,48 @@
     HTMLAnchorElement.prototype.click = () => {};
     progression.saveSequence();
     const saved = JSON.parse(await blob.text());
+    expect(!progression._isSequenceModified(), 'Séquence propre après enregistrement');
+    progression.selectSection(1);
+    expect(!progression._isSequenceModified(), 'Changer de section ne modifie pas la séquence');
+    progression.setBpm(saved.bpm + 1);
+    expect(progression._isSequenceModified(), 'Tempo modifié');
+    progression.setBpm(saved.bpm);
+    expect(!progression._isSequenceModified(), 'Tempo restauré');
+    progression.selectSection(2);
+    progression.changeStepBeats(0, 1);
+    expect(progression._isSequenceModified(), 'Durée modifiée');
+    progression.changeStepBeats(0, -1);
+    expect(!progression._isSequenceModified(), 'Durée restaurée');
+    engine.setScale('D', 'major', 1);
+    expect(progression._isSequenceModified(), 'Gamme modifiée');
+    engine.setScale(saved.scale.root, saved.scale.type, saved.scale.mode);
+    expect(!progression._isSequenceModified(), 'Gamme restaurée');
+    progression.addChordObject(Chord.fromName('F', 'maj'));
+    expect(progression._isSequenceModified(), 'Accord ajouté');
+    window.prompt = () => null;
+    progression.saveSequence();
+    expect(progression._isSequenceModified(), 'Enregistrement annulé reste modifié');
+    progression.removeStep(1);
+    expect(!progression._isSequenceModified(), 'Suppression de l’accord ajouté');
+    progression.sections[0].name = 'Autre intro';
+    expect(progression._isSequenceModified(), 'Modification d’une autre section');
+    progression.sections[0].name = 'Intro';
+    progression.changeStepBeats(0, 1);
+    window.prompt = () => 'Test';
+    progression.saveSequence();
+    expect(!progression._isSequenceModified(), 'Nouvel enregistrement remet la séquence à jour');
     URL.createObjectURL = originalUrl;
     URL.revokeObjectURL = originalRevoke;
     HTMLAnchorElement.prototype.click = originalClick;
     progression._applySequence(saved);
+    expect(!progression._isSequenceModified(), 'Séquence propre après chargement');
     expect(progression.sections.length === 3 && progression.sectionIndex === 2, 'Sections et sélection restaurées');
     expect(progression.sections[0].steps[0] === null && progression.sections[0].steps[2].chord.root.pc === 0, 'Accords et silences restaurés');
     expect(progression.steps[0].chord.root.pc === 7, 'Accord de la section sélectionnée restauré');
 
     progression._applySequence({ steps: saved.sections[0].steps });
     expect(progression.sections.length === 1 && progression.steps.length === 3, 'Chargement ancien format');
+    expect(!progression._isSequenceModified(), 'Ancien format chargé sans modification');
     const before = progression.sections;
     try { progression._applySequence({ sections: [{ name: 'Erreur', steps: [{}] }] }); }
     catch (error) { expect(progression.sections === before, 'Chargement invalide sans perte'); }
@@ -73,6 +111,8 @@
 
     window.width = 1200;
     window.height = 800;
+    progression.x = 0;
+    progression.y = 0;
     window.LEFT = 'left';
     window.RIGHT = 'right';
     window.BOLD = 'bold';
@@ -81,6 +121,8 @@
     window.textStyle = () => {};
     window.textSize = () => {};
     window.textWidth = text => text.length * 8;
+    const iconRects = progression._iconButtonRects();
+    expect(iconRects.load.x < iconRects.save.x, 'Bouton Charger avant Enregistrer');
     const fixedWidth = progression._bpmWidth();
     for (const bpm of [40, 99, 100, 111, 240]) {
       progression.setBpm(bpm);

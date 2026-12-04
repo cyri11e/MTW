@@ -28,11 +28,16 @@ class ProgressionComponent {
     this.draggedPayload = null;
     this.sustainCaptureEnabled = true;
     this.title = '';
+    this._savedSequence = null;
     this.statusHint = "Glissez un degré ci-dessus ou appuyez sur Espace / Sustain";
   }
 
   get steps() {
     return this.sections[this.sectionIndex].steps;
+  }
+
+  _hasSequenceContent() {
+    return this.sections.some(section => section.steps.some(Boolean));
   }
 
   set steps(steps) {
@@ -386,9 +391,11 @@ class ProgressionComponent {
 
     // 3b. Boutons Enregistrer / Charger
     const icons = this._iconButtonRects();
-    for (const [key, r] of [['save', icons.save], ['load', icons.load]]) {
+    for (const [key, r] of [['load', icons.load], ['save', icons.save]]) {
       if (!isRightClick && mx >= r.x && mx <= r.x + r.w && my >= hy - 2 && my <= hy + headerH + 2) {
-        if (key === 'save') this.saveSequence();
+        if (key === 'save') {
+          if (this._hasSequenceContent()) this.saveSequence();
+        }
         else this.loadSequence();
         return true;
       }
@@ -499,17 +506,9 @@ class ProgressionComponent {
     return new Chord(data.root, intervals, { inversion: data.inversion || 0 });
   }
 
-  saveSequence() {
-    const input = window.prompt('Titre de la séquence :', this.title || '');
-    if (input === null) return;
-    const title = input.trim();
-    if (!title) {
-      window.alert("Titre obligatoire pour enregistrer la séquence");
-      return;
-    }
-
+  _sequenceData(title = this.title) {
     const sc = this.engine.currentScale;
-    const data = {
+    return {
       version: 2,
       title,
       bpm: this.bpm,
@@ -529,8 +528,29 @@ class ProgressionComponent {
         })
       }))
     };
+  }
 
-    this.title = title;
+  _sequenceSnapshot() {
+    const { sectionIndex, ...content } = this._sequenceData();
+    return JSON.stringify(content);
+  }
+
+  _isSequenceModified() {
+    return this._savedSequence !== null && this._sequenceSnapshot() !== this._savedSequence;
+  }
+
+  saveSequence() {
+    if (!this._hasSequenceContent()) return;
+    const input = window.prompt('Titre de la séquence :', this.title || '');
+    if (input === null) return;
+    const title = input.trim();
+    if (!title) {
+      window.alert("Titre obligatoire pour enregistrer la séquence");
+      return;
+    }
+
+    const data = this._sequenceData(title);
+
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -541,6 +561,8 @@ class ProgressionComponent {
     a.remove();
     URL.revokeObjectURL(url);
 
+    this.title = title;
+    this._savedSequence = this._sequenceSnapshot();
     if (typeof redraw === 'function') redraw();
   }
 
@@ -602,6 +624,7 @@ class ProgressionComponent {
 
     if (data.bpm) this.setBpm(data.bpm);
     this.title = data.title || '';
+    this._savedSequence = this._sequenceSnapshot();
     this.statusHint = "Clic gauche : écouter  •  Clic droit : supprimer";
     if (typeof redraw === 'function') redraw();
   }
@@ -621,19 +644,19 @@ class ProgressionComponent {
     const headerH = ry(PGHeaderH);
     const { gap, playW, bpmW, capW, iconW } = this._headerLayout();
     const capX = this.x + 2 * (playW + gap) + bpmW + gap;
-    const saveX = capX + capW + gap;
-    const loadX = saveX + iconW + gap;
+    const loadX = capX + capW + gap;
+    const saveX = loadX + iconW + gap;
     return {
       save: { x: saveX, y: hy, w: iconW, h: headerH },
       load: { x: loadX, y: hy, w: iconW, h: headerH },
-      end: loadX + iconW
+      end: saveX + iconW
     };
   }
 
   // Icônes classiques : disquette (enregistrer) et dossier (charger)
-  _drawIconButton(r, kind, radius) {
+  _drawIconButton(r, kind, radius, enabled = true) {
     fill(DGTileMinorBg);
-    stroke(DGTileBorder);
+    stroke(enabled ? DGTileBorder : AppTextMuted);
     strokeWeight(1);
     rect(r.x, r.y, r.w, r.h, radius);
 
@@ -642,7 +665,7 @@ class ProgressionComponent {
     const cy = r.y + r.h / 2;
     const x0 = cx - s / 2;
     const y0 = cy - s / 2;
-    stroke(PGIconInk);
+    stroke(enabled ? PGIconInk : AppTextMuted);
     strokeWeight(1.5);
     noFill();
 
@@ -874,8 +897,8 @@ class ProgressionComponent {
 
     // 3b. Boutons Enregistrer / Charger
     const icons = this._iconButtonRects();
-    this._drawIconButton(icons.save, 'save', radius);
     this._drawIconButton(icons.load, 'load', radius);
+    this._drawIconButton(icons.save, 'save', radius, this._hasSequenceContent());
 
     // 4. Bouton Vider
     const clrX = this.x + this.width - clrW;
@@ -888,10 +911,13 @@ class ProgressionComponent {
       drawingContext.rect(titleX, hy, titleW, headerH);
       drawingContext.clip();
       textAlign(LEFT, CENTER);
-      fill(this.title ? PGTitleInk : AppTextMuted);
+      const modified = this.title && this._isSequenceModified();
+      fill(this.title ? (modified ? AppAccentOrange : PGTitleInk) : AppTextMuted);
       textSize(rf(this.title ? PGTitleFont : PGHeaderFont * 0.95));
       textStyle(this.title ? BOLD : NORMAL);
-      text(this.title || this.statusHint, titleX, hy + headerH / 2);
+      const titleLabel = this.title ? `${this.title}${modified ? '*' : ''}` : this.statusHint;
+      if (modified) fitTextToWidth(titleLabel, titleW);
+      text(titleLabel, titleX, hy + headerH / 2);
       drawingContext.restore();
     }
 
