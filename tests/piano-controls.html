@@ -11,7 +11,15 @@
   try {
     const piano = Object.create(PianoComponent.prototype);
     let cleared = 0;
-    piano.engine = { clearNotes() { cleared++; } };
+    piano.engine = { clearNotes() { cleared++; }, activeNotes: new Map() };
+    piano.pianoActiveLo = null;
+    piano.pianoActiveHi = null;
+    piano._pendingMidi = null;
+    piano._pendingFret = null;
+    piano.guitarOpenMidi = GTOpenMidi;
+    piano.guitarFrets = GTFrets;
+    piano.guitarZoneSize = GTZoneSize;
+    piano.guitarZoneStart = 0;
     piano.x = rx(PNX);
     piano.y = ry(PNY);
     piano.width = rx(PNW);
@@ -31,6 +39,43 @@
     expect(piano.handleMousePressed(holdX + rx(PNHoldBtnW) / 2, y) && piano.holdMode, 'Bouton Hold');
     expect(piano.handleMousePressed(octX + rx(PNOctBoxW) * 0.75, y) && piano.octaves === PNOctaves + 1, 'Sélecteur d’octaves');
     expect(cleared === 1, 'Les autres contrôles ne doivent pas effacer les notes');
+
+    const { swX, swW } = piano._controlLayout();
+    const lockX = swX + swW - piano._switchLockWidth(swW) / 2;
+    const switchX = swX + (swW - piano._switchLockWidth(swW)) / 2;
+    piano.handleMousePressed(lockX, y);
+    expect(piano.lockViewMode && piano.mode === 'piano', 'Cadenas activé sans changer la vue');
+    piano.applyFretboardState({ mode: 'guitar', zoneStart: 4, lo: 2, hi: 9 });
+    expect(piano.mode === 'piano' && piano.guitarZoneStart === 4 && piano.guitarActiveLo === 2,
+      'Le verrou conserve la vue mais restaure la zone guitare');
+    piano.handleMousePressed(switchX, y);
+    expect(piano.mode === 'guitar' && piano.lockViewMode, 'Changement manuel possible malgré le verrou');
+    piano.applyFretboardState({ mode: 'piano', zoneStart: 1, lo: 0, hi: 24 });
+    expect(piano.mode === 'guitar', 'Le verrou fonctionne aussi en vue guitare');
+    piano.handleMousePressed(lockX, y);
+    piano.applyFretboardState({ mode: 'piano', zoneStart: 0, lo: 0, hi: 24 });
+    expect(!piano.lockViewMode && piano.mode === 'piano', 'Vue restaurée après déverrouillage');
+
+    const a = piano.whiteKeys[2], b = piano.whiteKeys[5];
+    const at = (k) => [k.x + k.w / 2, k.y + k.h * 0.8];
+    piano.handleMousePressed(...at(a), 2);
+    piano.handleMousePressed(...at(b), 2);
+    expect(piano.pianoActiveLo === a.midi && piano.pianoActiveHi === b.midi, 'Clic droit piano : zone active');
+    expect(!piano._isPianoKeyActive(piano.whiteKeys[0].midi) && piano._isPianoKeyActive(a.midi), 'Touches hors zone assombries');
+    expect(piano.engine.activeNotes.size === 0, 'Le clic droit ne joue pas de note');
+    piano.handleMousePressed(...at(a), 2);
+    piano.handleMousePressed(...at(a), 2);
+    expect(piano.pianoActiveLo === null, 'Même touche deux fois : zone réinitialisée');
+
+    piano.mode = 'guitar';
+    const g = piano._guitarGeom();
+    const cell = (c) => [g.nx + (c + 0.5) * g.cellW, g.ny + g.rowH * 2.5];
+    piano.guitarZoneStart = 0;
+    piano.guitarActiveLo = 0; piano.guitarActiveHi = piano.guitarFrets;
+    piano.handleMousePressed(...cell(1), 2);
+    piano.handleMousePressed(...cell(3), 2);
+    expect(piano.guitarActiveLo === 1 && piano.guitarActiveHi === 3, 'Clic droit guitare : zone active (case entière)');
+    piano.mode = 'piano';
     document.getElementById('result').textContent = 'Tous les tests des contrôles piano ont réussi.';
   } catch (error) {
     document.getElementById('result').textContent = `ÉCHEC : ${error.stack}`;

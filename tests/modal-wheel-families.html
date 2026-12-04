@@ -11,6 +11,7 @@
 <script src="../core/Chord.js"></script>
 <script src="../core/MusicEngine.js"></script>
 <script src="../ui/ModalWheelComponent.js"></script>
+<script src="../sketch.js"></script>
 <script>
   try {
     const expect = (condition, message) => { if (!condition) throw new Error(message); };
@@ -79,6 +80,49 @@
     wheel.lockMode = false;
     click(0, RIGHT);
     expect(engine.currentScale.type === 'melodic_minor', 'Clic droit sans changement de famille');
+
+    engine.setScale('C', 'major', 1);
+    const clickNote = (slot, button) => {
+      const angle = wheel.slots[slot].midAngle;
+      const radius = (wheel.rMid + wheel.rOuter) / 2;
+      return wheel.handleMousePressed(wheel.x + Math.cos(angle) * radius,
+        wheel.y + Math.sin(angle) * radius, button);
+    };
+    clickNote(2, 2);
+    expect(engine.currentScale.type === 'custom' && !engine.currentScale.notes.some(n => n.pc === 2)
+      && engine.currentScale.root.pc === 0, 'Clic droit retire une note sans changer la tonique');
+    clickNote(2, 2);
+    expect(engine.currentScale.type === 'major' && engine.currentScale.notes.some(n => n.pc === 2),
+      'Second clic droit restaure la note et la gamme');
+    clickNote(6, 2);
+    expect(engine.currentScale.notes.some(n => n.pc === 6), 'Clic droit ajoute une note hors gamme');
+    clickNote(6, 2);
+    expect(engine.currentScale.type === 'major' && !engine.currentScale.notes.some(n => n.pc === 6),
+      'Second clic droit retire la note ajoutée');
+    clickNote(0, 2);
+    expect(engine.currentScale.notes.some(n => n.pc === 0), 'La tonique ne peut pas être retirée');
+    wheel.lockMode = true;
+    clickNote(2, 2);
+    expect(engine.currentScale.type === 'major', 'Verrouillage du mode protège les notes');
+    wheel.lockMode = false;
+    clickNote(2, LEFT);
+    expect(engine.currentScale.root.pc === 2, 'Clic gauche change toujours la tonique');
+
+    window.mouseX = 0;
+    window.mouseY = 0;
+    window.mouseButton = { left: false, right: true, center: false };
+    const routedButtons = [];
+    degreesGrid = { handleMousePressed: () => false };
+    progression = { handleMousePressed: (_x, _y, button) => { routedButtons.push(button); return false; } };
+    modalWheel = { focus: false, handleMousePressed: (_x, _y, button) => { routedButtons.push(button); return true; } };
+    mousePressed({ button: 2 });
+    expect(routedButtons.length === 2 && routedButtons.every(button => button === 2),
+      'Le bouton du clic droit est transmis aux composants malgré le format p5');
+    let releasedKey = null;
+    piano = { handleKeyReleased: key => { releasedKey = key; } };
+    window.key = 's';
+    keyReleased({ key: 'Shift' });
+    expect(releasedKey === 'Shift', 'Le relâchement utilise la touche de l’événement, pas la dernière touche pressée');
     document.getElementById('result').textContent = 'Tous les tests des familles ont réussi.';
   } catch (error) {
     document.getElementById('result').textContent = `ÉCHEC : ${error.stack}`;

@@ -75,6 +75,7 @@ class MusicEngine {
   clearNotes() {
     if (this.activeNotes.size > 0) {
       this.activeNotes.clear();
+      this.clearEpoch = (this.clearEpoch || 0) + 1;
       this.detectedChords = [];
       this.detectedInterval = null;
       this.notify('notesChanged');
@@ -103,7 +104,7 @@ class MusicEngine {
     }
   }
 
-  // Accord principal détecté (null si moins de 3 notes ou accord inconnu)
+  // Accord principal détecté (null si moins de 3 notes distinctes ou accord inconnu)
   get currentChord() {
     return this.detectedChords.at(0) || null;
   }

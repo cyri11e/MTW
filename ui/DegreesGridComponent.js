@@ -97,7 +97,7 @@ class DegreesGridComponent {
     textSize(rf(DGRomanFont));
     textStyle(BOLD);
     textAlign(LEFT, CENTER);
-    const title = formatMusicNotation(`${rootName} ${sc.modeLabel}`);
+    const title = formatMusicNotation(TheoryData.SCALES[sc.type]?.fullLabel || sc.modeLabel);
     if (appIsCompact()) textSize(Math.min(textSize(), textSize() * Math.max(0, flagX - gap - x) / textWidth(title)));
     text(title, x, y + btnH / 2);
 
@@ -111,7 +111,7 @@ class DegreesGridComponent {
     textSize(rf(DGBtnFont));
     textStyle(NORMAL);
     textAlign(CENTER, CENTER);
-    const orderLabel = `${appIsCompact() ? '' : 'Ordre : '}${this.gridOrderMode === 'fifths' ? 'Harmonique' : 'Mélodique'}`;
+    const orderLabel = `${appIsCompact() ? '' : '⮁ : '}${this.gridOrderMode === 'fifths' ? 'Harmonique' : 'Mélodique'}`;
     if (appIsCompact()) textSize(Math.min(textSize(), textSize() * Math.max(0, ordW - 4) / textWidth(orderLabel)));
     text(orderLabel, ordX + ordW / 2, y + btnH / 2);
 

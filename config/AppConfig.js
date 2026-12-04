@@ -26,13 +26,39 @@ function drawRomanText(str, x, y) {
   ctx.restore();
 }
 
+function drawPadlock(cx, cy, isLocked, s, activeColor = MWLockActiveInk) {
+  push();
+  const col = isLocked ? activeColor : MWLockIdleInk;
+  noFill();
+  stroke(col);
+  strokeWeight(1.5 * s);
+  const shackleY = isLocked ? cy - 2 * s : cy - 4 * s;
+  arc(cx, shackleY, 6 * s, 6 * s, PI, TWO_PI);
+  if (isLocked) {
+    fill(col);
+    noStroke();
+  } else {
+    noFill();
+    stroke(col);
+    strokeWeight(1.3 * s);
+  }
+  rectMode(CENTER);
+  rect(cx, cy + 1.5 * s, 8 * s, 6.5 * s);
+  pop();
+}
+
 // ============================================================================
 // APP — RÉGLAGES GLOBAUX & PALETTE PARTAGÉE
 // ============================================================================
 const AppDefaultLatin    = false;         // Notation par défaut : false = Lettres (C D E), true = Latin (Do Ré Mi)
 const AppDebugFonts      = true;          // Logs console du chargement des polices
-const AppRomanFontFamily = "'PT Serif', 'Noto Serif', serif";  // Chiffres romains (degrés), serif étroite
-const AppFontFamily      = "'Noto Sans', 'Noto Sans Symbols', 'Noto Sans Symbols 2', 'Noto Music', sans-serif";  // Police globale (identique Mac / PC)
+const AppIsMac           = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);  // Polices natives sur Mac, Noto ailleurs
+const AppRomanFontFamily = AppIsMac
+  ? "'Baskerville', 'Hoefler Text', 'PT Serif', serif"
+  : "'PT Serif', 'Noto Serif', serif";  // Chiffres romains (degrés), serif étroite
+const AppFontFamily      = AppIsMac
+  ? "'Helvetica Neue', 'Noto Sans', 'Noto Sans Symbols', 'Noto Sans Symbols 2', 'Noto Music', sans-serif"
+  : "'Noto Sans', 'Noto Sans Symbols', 'Noto Sans Symbols 2', 'Noto Music', sans-serif";  // Police globale (Noto sur PC, Helvetica Neue sur Mac)
 const AppMinW            = 900;           // Seuil de largeur du mode compact (px)
 const AppCompactMinW     = 320;           // Largeur minimale en mode compact (px)
 const AppCompactColumnMinW = 32;          // Espace minimal à droite de la roue (px)
@@ -172,6 +198,14 @@ const PGMaxBpm           = 240;           // Tempo max
 const PGBpmStep          = 2;             // Pas des raccourcis clavier +/- BPM
 const PGBpmClickSteps    = [1, 5, 10];    // Pas des boutons BPM, du centre vers l'extérieur
 const PGBeatsPerMeasure  = 4;             // 4 temps par mesure
+const PGMaxBottom        = 59;            // Bas du séquenceur agrandi (% height)
+const PGMaxFontScale     = 2.2;           // Facteur de taille des textes des tuiles en mode agrandi
+const PGBeatLevels       = [1, 2, 4, 8, 16]; // Durées d'une tuile en temps (÷4 … ×4)
+const PGBeatBtnW         = 2.4;           // Largeur des boutons ÷ / × (échelle rf)
+const PGBeatBtnH         = 2.4;           // Hauteur des boutons ÷ / × (échelle rf)
+const PGBeatBtnFont      = 1.15;          // Police des boutons ÷ / ×
+const PGRepeatFont       = 2.0;           // Police du décompte de répétitions (×4, ×3, ×2)
+const PGBeatBtnInk       = 'rgba(255,255,255,0.55)'; // Encre des boutons ÷ / ×
 const PGMaxSlots         = 8;             // 8 mesures max
 
 const PGHeaderH          = 3.6;           // Hauteur barre Play/BPM/Capture
@@ -207,7 +241,7 @@ const PGChordFont        = 3;           // Police nom accord
 
 const PGBallInk          = '#fef08a';     // Couleur balle karaoké
 const PGBallRadius       = 1.1;           // Diamètre balle karaoké
-const PGBallBounceH      = 2.6;           // Hauteur rebond balle
+const PGBallBounceH      = 5.2;           // Hauteur rebond balle
 const PGPlotActiveInk    = '#fbbf24';     // Couleur plot temps actif
 const PGProgressBarH     = 0.6;           // Épaisseur barre progression globale
 const PGProgressBarInk   = '#38bdf8';     // Couleur barre progression globale
@@ -224,6 +258,7 @@ const HMPanelRadius      = 1.2;           // Arrondi panneau
 const HMNotesFont        = 2.85;          // Police liste notes jouées
 const HMChordFont        = 5.0;           // Police accord/intervalle
 const HMFunctionFont     = 3;          // Police fonction harmonique
+const MWMaxInfoY         = 1.5;           // Haut des infos en mode séquenceur max (% hauteur)
 const HMCompactY         = 40.5;          // Haut des informations en mode compact (% hauteur)
 
 const HMDiatonicInk      = '#4ade80';     // Couleur accord diatonique
@@ -241,12 +276,20 @@ const PNH                = 30.0;          // Hauteur totale (% height)
 const PNStartMidi        = 36;            // Note MIDI de départ (36 = C2)
 const PNOctaves          = 4;             // Nombre d'octaves par défaut (4 octaves sur pleine largeur)
 const PNMinOctaves       = 2;             // Minimum d'octaves affichables
-const PNMaxOctaves       = 6;             // Maximum d'octaves affichables
+const PNMaxOctaves       = 8;             // Maximum nominal (limité à 88 touches)
+const PNPianoMidiMin     = 21;            // Première touche du piano : La0
+const PNPianoMidiMax     = 108;           // Dernière touche du piano : Do8
+const PNMaxKeys          = PNPianoMidiMax - PNPianoMidiMin + 1;
+const PNScrollButtonW    = 1.5;           // Largeur des flèches d'octave (% largeur)
+const PNScrollButtonH    = 3;             // Hauteur de la zone cliquable (% hauteur)
+const PNScrollHitMin     = 20;            // Taille minimale de la zone cliquable (px)
+const PNScrollTriangle   = 0.55;          // Taille du triangle dans sa zone cliquable
 const PNCompactWhiteMinW = 26;            // Largeur visée d'une touche blanche en mode compact (px)
 const PNCompactHoldW     = 112;           // Largeurs minimales des commandes compactes (px)
 const PNCompactClearW    = 75;
 const PNCompactOctW      = 70;
 const PNCompactSwitchW   = 65;
+const PNSwitchLockW      = 20;            // Largeur maximale de la zone cadenas (px)
 const PNBlackWidthPct    = 62;            // Largeur touche noire (% blanche)
 const PNBlackHeightPct   = 60;            // Hauteur touche noire (% blanche)
 
@@ -258,7 +301,7 @@ const PNBlackOutBg       = '#0f172a';     // Touche noire hors gamme
 const PNBlackPressedBg   = '#2563eb';     // Touche noire enfoncée
 
 const PNRootDotInk       = '#ef4444';     // Point tonique
-const GTWoodBg           = '#e6c98e';     // Manche guitare (érable)
+const GTWoodBg           = '#e9d6b0';     // Manche guitare (érable)
 const GTOpenMidi         = [64, 59, 55, 50, 45, 40]; // Cordes à vide, de haut en bas (E4 B3 G3 D3 A2 E2)
 const GTFrets            = 24;            // Nombre de frettes (0 = corde à vide)
 const GTZoneSize         = 13;            // Nombre de cases visibles (fenêtre glissante)
@@ -268,7 +311,7 @@ const GTSliderH          = 3.2;           // Hauteur ascenseur de zone (% height
 const GTStripH           = 3.0;           // Hauteur bandeau des numéros de frettes (% height)
 const GTGap              = 0.8;           // Espace entre manche, bandeau et ascenseur (% height)
 const GTNoteFont         = 1.8;           // Police nom des notes sur le manche
-const GTFretNumFont      = 1.4;           // Police numéros de frettes
+const GTFretNumFont      = 1.6;           // Police numéros de frettes
 const GTNoteDiaRowPct    = 0.86;          // Diamètre cercle de note (% hauteur de corde)
 const GTNoteDiaColPct    = 0.72;          // Diamètre cercle de note (% largeur de case)
 const GTRingWeight       = 2.5;           // Épaisseur du liseret gamme / tonique (px)
@@ -280,9 +323,28 @@ const GTFretInk          = '#6b7280';     // Couleur des frettes
 const GTNutInk           = '#000000';     // Couleur du sabot
 const GTStringInk        = '#000000';     // Couleur des cordes
 const GTOutlineInk       = '#000000';     // Contours (manche, notes à vide, bandeau)
+const GTNoteBg           = '#ffffff';     // Fond des pastilles de notes
 const GTNoteInk          = '#111827';     // Texte note de la gamme
 const GTNoteDimInk       = '#6b5b3a';     // Texte note hors gamme
 const GTPressedInk       = '#ffffff';     // Texte note jouée
+
+// Impact (clavier / manche) : enfoncement immédiat + flash court, sans transition
+const FXFlashMs          = 120;           // Durée du flash à l'impact
+const FXFlashInk         = '#dbeafe';     // Couleur du flash à l'impact (opaque)
+const FXKeyDepth         = 1.1;           // Enfoncement d'une touche blanche (% height)
+const FXBlackDepthRatio  = 0.6;           // Enfoncement touche noire (ratio de la blanche)
+const FXKeyShadeInk      = '#3b4fd0';     // Liseré haut d'une touche blanche enfoncée
+const FXKeyTriangleInk   = '#3b4fd0';     // Triangle d'ombre sur le bord gauche d'une touche blanche enfoncée
+const FXKeyTriangleW     = 0.14;          // Largeur du triangle en bas (% largeur touche)
+const FXGapInk           = '#334155';     // Espace sous une touche blanche enfoncée
+const FXBlackLabelRestY  = 2.9;           // Hauteur du nom sur touche noire au repos (% height, depuis le bas)
+const FXBlackLabelPressedY = 1.9;         // Idem touche enfoncée (légèrement plus bas : effet de bascule)
+const FXBlackSheenInk    = '#2b3544';     // Reflet des touches noires (rectangle plein)
+const FXBlackSheenPressedInk = '#6b8cf0'; // Reflet d'une touche noire enfoncée (bleu clair)
+const FXBlackGapSpread   = 0.5;           // Débord latéral (px) du fond sous une touche noire enfoncée (= demi-contour)
+const FXBlackGapInk      = '#0b1220';     // Fond laissé sous une touche noire enfoncée
+const GTDotLiftPct       = 0.1;           // Décalage haut-gauche des pastilles au repos (% diamètre)
+const GTDotShadowInk     = '#a16207';     // Ombre pleine sous les pastilles au repos
 const GTDisabledAlpha    = 150;            // Opacité du voile sur frettes désactivées (0-255)
 const GTStripBg          = '#ffffff';     // Fond bandeau des numéros
 const GTStripPendingBg   = '#bfdbfe';     // Fond de la frette de départ en attente
@@ -296,6 +358,7 @@ const GTSliderMarkerPct  = 0.22;          // Pastilles repères dans l'ascenseur
 const GTSliderZoneAlpha  = 25;            // Opacité du rectangle de zone (0-255)
 const GTSliderZoneWeight = 2;             // Contour du rectangle de zone (px)
 const PNStatusFont       = 1.55;          // Police statut MIDI / clavier PC
+const PNTonalityFont     = 5.2;           // Police tonalité (ex. C Dorien) au-dessus du clavier
 const PNHoldFont         = 1.55;          // Police bouton Maintien
 const PNClearFont        = 1.65;          // Police bouton Effacer
 const PNSwitchFont       = 1.5;           // Police bouton Piano / Guitare

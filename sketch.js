@@ -58,6 +58,7 @@ function _buildResponsiveComponents() {
   }
 
   piano.onSustainPedal = () => progression.captureFromSustain();
+  piano.isSequencePlaying = () => progression.isPlaying;
   progression.getFretboardState = () => piano.getFretboardState();
   progression.applyFretboardState = (state) => piano.applyFretboardState(state);
 }
@@ -150,51 +151,65 @@ function _applyRightColumn() {
   progression.x = x;
   progression.width = w;
   progression.compactWheel = modalWheel.focus;
+  progression.y = ry(PGY);
+  progression.height = progression.maximized ? ry(PGMaxBottom) - ry(PGY) : ry(PGH);
+  if (progression.maximized) {
+    progression.x = rx(DGX);
+    progression.width = rx(DGW);
+  }
   monitor.x = x;
   monitor.width = w;
   degreesGrid.compact = modalWheel.focus;
   degreesGrid.columnX = x;
   degreesGrid.columnW = w;
+  // En mode max, les infos occupent la place libérée par la roue (haut à gauche)
+  const areaW = degreesGrid._bounds().x - rx(DGX) - rx(MWFocusColumnGap);
+  monitor.area = progression.maximized && areaW > rx(10)
+    ? { x: rx(DGX), y: ry(MWMaxInfoY), w: areaW }
+    : null;
 }
 
 function draw() {
   background(AppCanvasBg);
   _applyRightColumn();
   degreesGrid.draw();
-  modalWheel.draw();
+  if (!progression.maximized) modalWheel.draw();
   progression.draw();
   piano.draw();
-  monitor.draw();
+  if (!progression.maximized || monitor.area) monitor.draw();
   degreesGrid.drawZoomedCard();
 }
 
-function mousePressed() {
+function mousePressed(event) {
   degreesGrid.compact = modalWheel.focus;
   const gridAction = degreesGrid.handleMousePressed(mouseX, mouseY);
   if (gridAction) {
     if (gridAction.chord) {
       engine.clearNotes();
-      let baseOctave = 4;
-      let prevMidi = -1;
-      for (let note of gridAction.chord.notes) {
-        let midi = (baseOctave + 1) * 12 + note.pc;
-        if (midi <= prevMidi) midi += 12;
-        prevMidi = midi;
-        engine.noteOn(midi);
+      let voiced = piano.voiceChord(gridAction.chord);
+      if (!voiced.length) {
+        let prevMidi = -1;
+        voiced = gridAction.chord.notes.map(note => {
+          let midi = 60 + note.pc;
+          if (midi <= prevMidi) midi += 12;
+          prevMidi = midi;
+          return midi;
+        });
       }
+      for (const midi of voiced) engine.noteOn(midi);
       progression.startExternalDrag(gridAction.chord);
       redraw();
     }
     return;
   }
 
-  if (progression.handleMousePressed(mouseX, mouseY, mouseButton)) return;
+  if (progression.handleMousePressed(mouseX, mouseY, event.button)) return;
   const previousFocus = modalWheel.focus;
-  if (modalWheel.handleMousePressed(mouseX, mouseY, mouseButton)) {
+  if (!progression.maximized && modalWheel.handleMousePressed(mouseX, mouseY, event.button)) {
     if (modalWheel.focus !== previousFocus && width !== _canvasWidth(modalWheel.focus)) windowResized();
     return;
   }
-  piano.handleMousePressed(mouseX, mouseY);
+  piano.handleMousePressed(mouseX, mouseY, event.button);
 }
 
 function mouseDragged() {
@@ -233,6 +248,6 @@ function keyPressed() {
   piano.handleKeyPressed(key);
 }
 
-function keyReleased() {
-  piano.handleKeyReleased(key);
+function keyReleased(event) {
+  piano.handleKeyReleased(event.key);
 }

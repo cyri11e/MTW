@@ -49,13 +49,16 @@ class Chord {
       return n;
     });
 
+    const distinctNotes = new Set(notes.map(note => note.midi !== null ? `midi_${note.midi}` : `pc_${note.pc}`));
+    if (distinctNotes.size < 3) return [];
+
     const bassNote = notes.reduce((lowest, curr) => {
       if (lowest.midi !== null && curr.midi !== null) return curr.midi < lowest.midi ? curr : lowest;
       return lowest;
     }, notes.at(0));
 
     const uniquePcs = [...new Set(notes.map(n => n.pc))];
-    if (uniquePcs.length < 3) return [];
+    if (uniquePcs.length < 2) return [];
 
     const matches = [];
 
