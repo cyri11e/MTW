@@ -295,6 +295,8 @@ const PNCompactSwitchW   = 65;
 const PNSwitchLockW      = 20;            // Largeur maximale de la zone cadenas (px)
 const PNBlackWidthPct    = 62;            // Largeur touche noire (% blanche)
 const PNBlackHeightPct   = 60;            // Hauteur touche noire (% blanche)
+const PNZoneSelectFraction = 0.2;          // Partie haute du piano réservée à la zone active
+const PNZoneHintFont     = 1.5;           // Police de l'indication de zone au survol
 
 const PNWhiteScaleBg     = '#f8fafc';     // Touche blanche dans la gamme
 const PNWhiteOutBg       = '#cbd5e1';     // Touche blanche hors gamme

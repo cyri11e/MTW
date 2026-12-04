@@ -38,6 +38,8 @@ class PianoComponent {
     this.pianoActiveLo = null;
     this.pianoActiveHi = null;
     this._pendingMidi = null;
+    this._selectingPianoZone = false;
+    this._pianoZoneHovered = false;
     this._draggingZone = false;
     this._lastActiveSig = '';
 
@@ -46,6 +48,7 @@ class PianoComponent {
     this._buildKeys();
     this._initWebMIDI();
     window.addEventListener('blur', () => {
+      this._setPianoZoneHover(false);
       if (this.shiftHeld) {
         this._setShiftHold(false);
         this.keyboardNotes.clear();
@@ -119,6 +122,21 @@ class PianoComponent {
       this.pianoActiveHi = Math.max(this._pendingMidi, midi);
       this._pendingMidi = null;
     }
+  }
+
+  _isPianoZoneAt(mx, my) {
+    return this.mode === 'piano' && mx >= this.x && mx <= this.x + this.width &&
+      my >= this.y && my < this.y + this.height * PNZoneSelectFraction;
+  }
+
+  _setPianoZoneHover(hovered) {
+    if (this._pianoZoneHovered === hovered) return;
+    this._pianoZoneHovered = hovered;
+    if (typeof redraw === 'function') redraw();
+  }
+
+  handleMouseMoved(mx, my, canHover = true) {
+    this._setPianoZoneHover(canHover && this._isPianoZoneAt(mx, my));
   }
 
   // Voicing d'un accord adapté à la zone visible : renvoie la liste des notes MIDI à jouer
@@ -461,6 +479,7 @@ class PianoComponent {
   }
 
   handleMousePressed(mx, my, button = 0) {
+    this._selectingPianoZone = false;
     if (button === 2) { this._rightHeld = true; return this._handleRightClick(mx, my); }
     this._rightHeld = false;
     const btnH = ry(PNHoldBtnH);
@@ -543,6 +562,13 @@ class PianoComponent {
     const hitKey = this._getKeyAt(mx, my);
     if (!hitKey) return false;
 
+    if (button === 0 && this._isPianoZoneAt(mx, my)) {
+      this._selectingPianoZone = true;
+      this._pickPianoBound(hitKey.midi);
+      if (typeof redraw === 'function') redraw();
+      return true;
+    }
+
     if (this._holdActive()) {
       if (this.engine.activeNotes.has(hitKey.midi)) {
         this.velocities.delete(hitKey.midi);
@@ -567,7 +593,8 @@ class PianoComponent {
       if (typeof redraw === 'function') redraw();
       return;
     }
-    if (this._holdActive() || this._rightHeld) return;
+    if (this._holdActive() || this._rightHeld || this._selectingPianoZone) return;
+    if (this._isPianoZoneAt(mx, my)) return;
     const hitKey = this._getKeyAt(mx, my);
     if (hitKey && hitKey.midi !== this._lastDraggedMidi) {
       this.velocities.clear();
@@ -580,6 +607,10 @@ class PianoComponent {
 
   handleMouseReleased() {
     this._rightHeld = false;
+    if (this._selectingPianoZone) {
+      this._selectingPianoZone = false;
+      return;
+    }
     if (this._draggingZone) {
       this._draggingZone = false;
       return;
@@ -1011,6 +1042,38 @@ class PianoComponent {
       if (k.partial) fitTextToWidth(label, k.w - 2);
       if (!this._sequenceOnly() || isPressed) text(label, k.x + k.w / 2, k.y + k.h - ry(isPressed ? FXBlackLabelPressedY : FXBlackLabelRestY) - d * 0.5);
       this._shadeIfInactive(k, radius * 0.8);
+    }
+
+    if (this._pianoZoneHovered) {
+      const zoneH = this.height * PNZoneSelectFraction;
+      noFill();
+      stroke(AppAccentCyan);
+      strokeWeight(2);
+      rect(this.x + 1, this.y + 1, this.width - 2, zoneH - 2);
+      const hint = this._pendingMidi === null ? 'Zone active : 2 touches' : 'Zone active : 2e touche';
+      textSize(rf(PNZoneHintFont));
+      textStyle(BOLD);
+      const hintW = Math.min(this.width - 4, textWidth(hint) + 12);
+      const hintH = Math.min(zoneH - 4, textSize() * 1.6);
+      const hintX = this.x + (this.width - hintW) / 2;
+      noStroke();
+      fill(DGTileMinorBg);
+      rect(hintX, this.y + 2, hintW, hintH);
+      fill(AppTextPrimary);
+      textAlign(CENTER, CENTER);
+      fitTextToWidth(hint, hintW - 8);
+      text(hint, hintX + hintW / 2, this.y + 2 + hintH / 2);
+    }
+
+    if (this._pendingMidi !== null) {
+      const pendingKey = this.whiteKeys.find(k => k.midi === this._pendingMidi)
+        || this.blackKeys.find(k => k.midi === this._pendingMidi);
+      if (pendingKey) {
+        noStroke();
+        fill(AppAccentOrange);
+        circle(pendingKey.x + pendingKey.w / 2, this.y + Math.min(this.height / 6, ry(2)),
+          Math.min(pendingKey.w * 0.5, rf(1.0)));
+      }
     }
 
     pop();

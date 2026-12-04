@@ -11,10 +11,16 @@
   try {
     const piano = Object.create(PianoComponent.prototype);
     let cleared = 0;
-    piano.engine = { clearNotes() { cleared++; }, activeNotes: new Map() };
+    piano.engine = {
+      activeNotes: new Map(),
+      clearNotes() { cleared++; this.activeNotes.clear(); },
+      noteOn(midi) { this.activeNotes.set(midi, { midi }); },
+      noteOff(midi) { this.activeNotes.delete(midi); }
+    };
     piano.pianoActiveLo = null;
     piano.pianoActiveHi = null;
     piano._pendingMidi = null;
+    piano._pianoZoneHovered = false;
     piano._pendingFret = null;
     piano.guitarOpenMidi = GTOpenMidi;
     piano.guitarFrets = GTFrets;
@@ -67,7 +73,80 @@
     piano.handleMousePressed(...at(a), 2);
     expect(piano.pianoActiveLo === null, 'Même touche deux fois : zone réinitialisée');
 
+    piano.holdMode = false;
+    const top = key => [key.x + key.w / 2, piano.y + piano.height * 0.15];
+    const black = piano.blackKeys[0];
+    const initialClears = cleared;
+    piano.engine.noteOn(99);
+    piano.handleMousePressed(...top(a));
+    expect(piano._pendingMidi === a.midi && piano.engine.activeNotes.has(99),
+      'Premier clic en haut : borne en attente sans changer les notes');
+    piano.handleMouseDragged(...at(b));
+    piano.handleMouseReleased();
+    expect(cleared === initialClears && piano.engine.activeNotes.size === 1,
+      'Le glissement depuis la zone ne joue ni ne relâche de note');
+    piano.handleMousePressed(...top(black));
+    piano.handleMouseReleased();
+    expect(piano.pianoActiveLo === black.midi && piano.pianoActiveHi === a.midi,
+      'Deuxième clic en haut : zone inversée avec touche noire');
+    piano.handleMousePressed(...top(a));
+    piano.handleMouseReleased();
+    piano.handleMousePressed(...top(a));
+    piano.handleMouseReleased();
+    expect(piano.pianoActiveLo === null && piano.pianoActiveHi === null,
+      'Deux clics en haut sur la même touche réinitialisent la zone');
+
+    piano.handleMousePressed(...at(a));
+    expect(piano.engine.activeNotes.size === 1 && piano.engine.activeNotes.has(a.midi), 'Clic en bas joue la touche');
+    piano.handleMouseDragged(...top(b));
+    expect(piano.engine.activeNotes.has(a.midi) && !piano.engine.activeNotes.has(b.midi),
+      'Glisser dans les 20 % supérieurs ne joue pas de note');
+    piano.handleMouseDragged(...at(b));
+    expect(piano.engine.activeNotes.has(b.midi), 'Glissement entre touches en bas conservé');
+    piano.handleMouseReleased();
+    expect(piano.engine.activeNotes.size === 0, 'Relâchement en bas conservé');
+    for (const key of [a, black]) {
+      const x = key.x + key.w / 2;
+      piano.handleMousePressed(x, piano.y + piano.height * 0.199);
+      expect(piano._pendingMidi === key.midi && piano.engine.activeNotes.size === 0,
+        'Juste avant 20 %, une touche blanche ou noire sélectionne la zone');
+      piano.handleMouseReleased();
+      piano.handleMousePressed(x, piano.y + piano.height * 0.199);
+      piano.handleMouseReleased();
+      piano.handleMousePressed(x, piano.y + piano.height * 0.2);
+      expect(piano._pendingMidi === null && piano.engine.activeNotes.has(key.midi),
+        'À 20 %, une touche blanche ou noire joue la note');
+      piano.handleMouseReleased();
+    }
+
+    let redraws = 0;
+    window.redraw = () => { redraws++; };
+    piano.handleMouseMoved(...top(a));
+    expect(piano._pianoZoneHovered && redraws === 1, 'Entrer dans la zone active son survol');
+    piano.handleMouseMoved(...top(b));
+    expect(piano._pianoZoneHovered && redraws === 1, 'Le déplacement dans la zone ne redessine pas');
+    piano.handleMouseMoved(a.x + a.w / 2, piano.y + piano.height * 0.2);
+    expect(!piano._pianoZoneHovered && redraws === 2, 'Le survol cesse à la limite des 20 %');
+    piano.handleMouseMoved(...top(a), false);
+    expect(!piano._pianoZoneHovered && redraws === 2, 'Le toucher ne déclenche pas le survol');
+    piano.handleMouseMoved(piano.x - 1, piano.y + piano.height * 0.1);
+    expect(!piano._pianoZoneHovered && redraws === 2, 'Le survol est limité à la largeur du piano');
+    delete window.redraw;
+
+    piano.holdMode = true;
+    piano.engine.noteOn(a.midi);
+    piano.handleMousePressed(...top(a));
+    piano.handleMouseReleased();
+    expect(piano.engine.activeNotes.has(a.midi) && piano._pendingMidi === a.midi,
+      'Sélection de zone sans modifier les notes maintenues');
+    piano.handleMousePressed(...top(a));
+    piano.handleMouseReleased();
+    piano.holdMode = false;
+    piano.engine.clearNotes();
+
     piano.mode = 'guitar';
+    piano.handleMouseMoved(...top(a));
+    expect(!piano._pianoZoneHovered, 'La zone de survol est absente en mode guitare');
     const g = piano._guitarGeom();
     const cell = (c) => [g.nx + (c + 0.5) * g.cellW, g.ny + g.rowH * 2.5];
     piano.guitarZoneStart = 0;
@@ -75,6 +154,10 @@
     piano.handleMousePressed(...cell(1), 2);
     piano.handleMousePressed(...cell(3), 2);
     expect(piano.guitarActiveLo === 1 && piano.guitarActiveHi === 3, 'Clic droit guitare : zone active (case entière)');
+    piano.handleMousePressed(g.nx + 1.5 * g.cellW, g.ny + g.rowH / 2);
+    expect(piano.engine.activeNotes.has(piano.guitarOpenMidi[0] + 1),
+      'La partie haute de la guitare continue à jouer');
+    piano.handleMouseReleased();
     piano.mode = 'piano';
     document.getElementById('result').textContent = 'Tous les tests des contrôles piano ont réussi.';
   } catch (error) {

@@ -95,6 +95,7 @@ async function setup() {
   const h = Math.max(AppMinH, windowHeight);
   const cnv = createCanvas(w, h);
   cnv.elt.oncontextmenu = () => false;
+  cnv.elt.addEventListener('pointerleave', () => { if (piano) piano._setPianoZoneHover(false); });
   textFont(AppFontFamily);
 
   if (AppDebugFonts) _debugFonts();
@@ -182,6 +183,7 @@ function draw() {
 }
 
 function mousePressed(event) {
+  if (piano && event.pointerType === 'touch') piano._setPianoZoneHover(false);
   degreesGrid.compact = modalWheel.focus;
   const gridAction = degreesGrid.handleMousePressed(mouseX, mouseY);
   if (gridAction) {
@@ -213,14 +215,20 @@ function mousePressed(event) {
   piano.handleMousePressed(mouseX, mouseY, event.button);
 }
 
+function mouseMoved(event) {
+  if (piano) piano.handleMouseMoved(mouseX, mouseY, event.pointerType !== 'touch');
+}
+
 function mouseDragged() {
+  if (piano) piano._setPianoZoneHover(false);
   if (progression.draggedPayload) { progression.handleMouseDragged(mouseX, mouseY); redraw(); return; }
   piano.handleMouseDragged(mouseX, mouseY);
 }
 
-function mouseReleased() {
+function mouseReleased(event) {
   progression.handleMouseReleased(mouseX, mouseY);
   piano.handleMouseReleased();
+  piano.handleMouseMoved(mouseX, mouseY, event.pointerType !== 'touch');
 }
 
 function keyPressed() {
