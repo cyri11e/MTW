@@ -7,10 +7,11 @@ class ProgressionComponent {
     this.height = height;
     this.maxSlots = maxSlots;
 
-    this.sections = ['Intro', 'Couplet', 'Refrain'].map(name => ({ name, steps: [] }));
+    this.sections = ['Intro', 'Couplet', 'Refrain'].map(name => ({ name, repeat: 1, steps: [] }));
     this.sectionIndex = 0;
     this.sectionOffset = 0;
     this.sectionRects = [];
+    this.sectionRows = [];
     this.slotRects = [];
 
     this.bpm = PGDefaultBpm;
@@ -18,6 +19,7 @@ class ProgressionComponent {
     this.isPlaying = false;
     this.playAll = false;
     this.currentStepIndex = -1;
+    this._sectionPass = 0;
     this.measureStartTime = 0;
     this.maximized = false;
     this._stepBeats = PGBeatsPerMeasure;
@@ -26,6 +28,7 @@ class ProgressionComponent {
     this._timerId = null;
 
     this.draggedPayload = null;
+    this._sectionDragScroll = null;
     this.sustainCaptureEnabled = true;
     this.title = '';
     this._savedSequence = null;
@@ -52,7 +55,10 @@ class ProgressionComponent {
     if (index >= this.sectionOffset + PGSectionVisible) {
       this.sectionOffset = index - PGSectionVisible + 1;
     }
-    this.draggedPayload = null;
+    if (stopPlayback || !this.isPlaying || this.draggedPayload?.source !== 'section') {
+      this._stopSectionDragScroll();
+      this.draggedPayload = null;
+    }
     if (typeof redraw === 'function') redraw();
   }
 
@@ -67,7 +73,7 @@ class ProgressionComponent {
       window.alert('Le nom de la section est obligatoire.');
       return;
     }
-    this.sections.push({ name, steps: [] });
+    this.sections.push({ name, repeat: 1, steps: [] });
     this.selectSection(this.sections.length - 1);
   }
 
@@ -111,7 +117,7 @@ class ProgressionComponent {
     if (typeof this.getFretboardState === 'function') entry.fretboard = this.getFretboardState();
 
     this._placeEntry(entry, targetIndex);
-    this.statusHint = "Clic gauche : écouter  •  Clic droit : supprimer";
+    this.statusHint = "Clic gauche : écouter  •  Clic droit ou glisser dehors : supprimer";
     if (typeof redraw === 'function') redraw();
     return true;
   }
@@ -122,7 +128,7 @@ class ProgressionComponent {
 
     this._placeEntry(entry, targetIndex);
 
-    this.statusHint = "Clic gauche : écouter  •  Clic droit : supprimer";
+    this.statusHint = "Clic gauche : écouter  •  Clic droit ou glisser dehors : supprimer";
     if (typeof redraw === 'function') redraw();
   }
 
@@ -188,6 +194,7 @@ class ProgressionComponent {
     this.isPlaying = true;
     this.playAll = all;
     this.currentStepIndex = -1;
+    this._sectionPass = 0;
     this._triggerNextMeasure();
 
     this._timerId = setInterval(() => this._onBeat(), this._beatMs());
@@ -198,6 +205,7 @@ class ProgressionComponent {
   stop() {
     this.isPlaying = false;
     this.currentStepIndex = -1;
+    this._sectionPass = 0;
     if (this._timerId) {
       clearInterval(this._timerId);
       this._timerId = null;
@@ -233,6 +241,21 @@ class ProgressionComponent {
     const level = PGBeatLevels.indexOf(this._stepLength(step)) + direction;
     if (level < 0 || level >= PGBeatLevels.length) return false;
     step.beats = PGBeatLevels[level];
+    if (typeof redraw === 'function') redraw();
+    return true;
+  }
+
+  _sectionRepeat(section) {
+    return section.repeat ?? 1;
+  }
+
+  changeSectionRepeat(index, direction) {
+    const section = this.sections[index];
+    if (!section || (direction !== -1 && direction !== 1)) return false;
+    const repeat = this._sectionRepeat(section);
+    const next = direction > 0 ? (repeat < 2 ? 2 : 4) : (repeat > 2 ? 2 : 1);
+    if (next === repeat) return false;
+    section.repeat = next;
     if (typeof redraw === 'function') redraw();
     return true;
   }
@@ -315,12 +338,18 @@ class ProgressionComponent {
       return;
     }
 
-    if (this.currentStepIndex + 1 >= this.steps.length && this.playAll) {
-      let next = this.sectionIndex;
-      do {
-        next = (next + 1) % this.sections.length;
-      } while (next !== this.sectionIndex && this.sections[next].steps.length === 0);
-      this.selectSection(next, false);
+    if (this.currentStepIndex + 1 >= this.steps.length) {
+      this._sectionPass++;
+      if (this._sectionPass >= this._sectionRepeat(this.sections[this.sectionIndex])) {
+        this._sectionPass = 0;
+        if (this.playAll) {
+          let next = this.sectionIndex;
+          do {
+            next = (next + 1) % this.sections.length;
+          } while (next !== this.sectionIndex && this.sections[next].steps.length === 0);
+          this.selectSection(next, false);
+        }
+      }
       this.currentStepIndex = -1;
     }
     this.currentStepIndex = (this.currentStepIndex + 1) % this.steps.length;
@@ -337,9 +366,11 @@ class ProgressionComponent {
       this.engine.noteOn(midi);
     }
   }
-  startExternalDrag(chord) {
+  startExternalDrag(chord, card, zoom, startX, startY) {
     const analysis = this.engine.currentScale.analyzeChord(chord);
-    this.draggedPayload = { source: 'grid', chord, analysis };
+    this.draggedPayload = {
+      source: 'grid', chord, analysis, card: { ...card }, zoom, startX, startY, moved: false
+    };
   }
 
   handleMousePressed(mx, my, button = LEFT) {
@@ -414,11 +445,20 @@ class ProgressionComponent {
     }
 
     if (!isRightClick) {
-      for (const r of this.sectionRects) {
+      for (const r of [...this.sectionRects].reverse()) {
         if (mx < r.x || mx > r.x + r.w || my < r.y || my > r.y + r.h) continue;
-        if (r.action === 'select') this.selectSection(r.index);
+        if (r.action === 'select' && this.maximized) {
+          const row = this.sectionRows.find(row => row.index === r.index);
+          this.draggedPayload = {
+            source: 'section', fromIndex: r.index, startX: mx, startY: my,
+            moved: false, width: row.w, height: row.h
+          };
+        } else if (r.action === 'select') this.selectSection(r.index);
         else if (r.action === 'delete') this.deleteSection(r.index);
         else if (r.action === 'add') this.addSection();
+        else if (r.action === 'repeatLess' || r.action === 'repeatMore') {
+          this.changeSectionRepeat(r.index, r.action === 'repeatLess' ? -1 : 1);
+        }
         else if (r.action === 'up' || r.action === 'down') {
           const change = r.action === 'up' ? -1 : 1;
           this.sectionOffset = Math.max(0, Math.min(this.sections.length - PGSectionVisible, this.sectionOffset + change));
@@ -456,7 +496,13 @@ class ProgressionComponent {
             source: 'progression',
             chord: step.chord,
             analysis: step.analysis,
-            fromIndex: slot.index
+            fromIndex: slot.index,
+            startX: mx,
+            startY: my,
+            moved: false,
+            width: slot.w,
+            height: slot.h,
+            step
           };
           return true;
         }
@@ -466,8 +512,96 @@ class ProgressionComponent {
     return false;
   }
 
+  _dragDeletes(mx, my) {
+    const drag = this.draggedPayload;
+    return drag && drag.source === 'progression'
+      && Math.hypot(mx - drag.startX, my - drag.startY) >= PGDragThreshold
+      && (mx < this.x || mx > this.x + this.width || my < this.y || my > this.y + this.height);
+  }
+
+  handleMouseDragged(mx, my) {
+    const drag = this.draggedPayload;
+    if (drag && Math.hypot(mx - drag.startX, my - drag.startY) >= PGDragThreshold) drag.moved = true;
+    if (!drag || drag.source !== 'section' || !drag.moved) return;
+    const scroll = this.sectionRects.find(r => (r.action === 'up' || r.action === 'down') &&
+      mx >= r.x && mx <= r.x + r.w && my >= r.y && my <= r.y + r.h);
+    const direction = scroll ? (scroll.action === 'up' ? -1 : 1) : 0;
+    if (this._sectionDragScroll?.direction === direction) return;
+    this._stopSectionDragScroll();
+    if (direction) {
+      const advance = () => {
+        const next = Math.max(0, Math.min(this.sections.length - PGSectionVisible, this.sectionOffset + direction));
+        if (next === this.sectionOffset) return;
+        this.sectionOffset = next;
+        if (typeof redraw === 'function') redraw();
+      };
+      advance();
+      this._sectionDragScroll = { direction, timer: setInterval(advance, PGSectionDragScrollMs) };
+    }
+  }
+
+  _stopSectionDragScroll() {
+    if (this._sectionDragScroll) clearInterval(this._sectionDragScroll.timer);
+    this._sectionDragScroll = null;
+  }
+
+  _sectionDragTarget(mx, my) {
+    const drag = this.draggedPayload;
+    if (!drag || drag.source !== 'section' || !drag.moved) return null;
+    return this.sectionRows.find(row => row.index !== drag.fromIndex &&
+      mx >= row.x && mx <= row.x + row.w && my >= row.y && my <= row.y + row.h) || null;
+  }
+
+  _copySection(from, to) {
+    const source = this.sections[from];
+    const target = this.sections[to];
+    if (!source || !target || from === to) return false;
+    if (target.steps.some(Boolean) &&
+        !window.confirm(`Remplacer les accords de la section « ${target.name} » ?`)) return false;
+    const steps = source.steps.map(step => step && ({
+      ...step,
+      chord: this._deserializeChord(this._serializeChord(step.chord)),
+      analysis: { ...step.analysis },
+      midiNotes: [...step.midiNotes],
+      ...(step.fretboard ? { fretboard: { ...step.fretboard } } : {})
+    }));
+    if (this.isPlaying && this.sectionIndex === to) this.stop();
+    target.steps = steps;
+    target.repeat = this._sectionRepeat(source);
+    if (typeof redraw === 'function') redraw();
+    return true;
+  }
+
+  _dragTarget(mx, my) {
+    const drag = this.draggedPayload;
+    if (!drag || drag.source !== 'progression' || !drag.moved) return null;
+    return this.slotRects.find(slot => slot.index !== drag.fromIndex &&
+      mx >= slot.x && mx <= slot.x + slot.w && my >= slot.y && my <= slot.y + slot.h) || null;
+  }
+
   handleMouseReleased(mx, my) {
     if (!this.draggedPayload) return false;
+
+    this._stopSectionDragScroll();
+    if (this.draggedPayload.source === 'section') {
+      const drag = this.draggedPayload;
+      const target = this._sectionDragTarget(mx, my);
+      this.draggedPayload = null;
+      if (target) this._copySection(drag.fromIndex, target.index);
+      else if (!drag.moved && this.sectionRows.some(row => row.index === drag.fromIndex &&
+        mx >= row.x && mx <= row.x + row.w && my >= row.y && my <= row.y + row.h)) {
+        this.selectSection(drag.fromIndex);
+      }
+      if (typeof redraw === 'function') redraw();
+      return true;
+    }
+
+    if (this._dragDeletes(mx, my)) {
+      const index = this.draggedPayload.fromIndex;
+      this.draggedPayload = null;
+      this.removeStep(index);
+      return true;
+    }
 
     for (let slot of this.slotRects) {
       if (mx >= slot.x && mx <= slot.x + slot.w && my >= slot.y && my <= slot.y + slot.h) {
@@ -520,6 +654,7 @@ class ProgressionComponent {
       sectionIndex: this.sectionIndex,
       sections: this.sections.map(section => ({
         name: section.name,
+        repeat: this._sectionRepeat(section),
         steps: section.steps.map(step => step && {
           chord: this._serializeChord(step.chord),
           midiNotes: step.midiNotes,
@@ -594,6 +729,10 @@ class ProgressionComponent {
           !Array.isArray(section.steps) || section.steps.length > this.maxSlots) {
         throw new Error('section invalide');
       }
+      const repeat = section.repeat === undefined ? 1 : section.repeat;
+      if (!Number.isInteger(repeat) || repeat < 1 || repeat > PGSectionRepeatMax) {
+        throw new Error('multiplicateur de section invalide');
+      }
       const steps = section.steps.map(s => {
         if (s === null) return null;
         if (!s || !s.chord || !Array.isArray(s.chord.degrees)) throw new Error('accord invalide');
@@ -612,7 +751,7 @@ class ProgressionComponent {
         return entry;
       });
       while (steps.length && !steps[steps.length - 1]) steps.pop();
-      return { name: section.name, steps };
+      return { name: section.name, repeat, steps };
     });
 
     this.stop();
@@ -625,7 +764,7 @@ class ProgressionComponent {
     if (data.bpm) this.setBpm(data.bpm);
     this.title = data.title || '';
     this._savedSequence = this._sequenceSnapshot();
-    this.statusHint = "Clic gauche : écouter  •  Clic droit : supprimer";
+    this.statusHint = "Clic gauche : écouter  •  Clic droit ou glisser dehors : supprimer";
     if (typeof redraw === 'function') redraw();
   }
 
@@ -692,6 +831,7 @@ class ProgressionComponent {
     strokeWeight(1);
     rect(x, y, w, h, radius);
     this.sectionRects = [];
+    this.sectionRows = [];
 
     const scrollable = this.sections.length > PGSectionVisible;
     const rowH = h / (PGSectionVisible + 1);
@@ -732,9 +872,19 @@ class ProgressionComponent {
       drawButton('', 'down', scrollX, y + h / 2, scrollW, h / 2);
     }
     for (let i = this.sectionOffset; i < Math.min(this.sections.length, this.sectionOffset + PGSectionVisible); i++) {
+      this.sectionRows.push({ index: i, x, y: rowY, w, h: rowH });
       const deleteW = Math.min(rowH, w * 0.3) * PGSectionDeleteScale;
-      drawButton(this.sections[i].name, 'select', x, rowY, w - deleteW, rowH, i === this.sectionIndex, i);
+      const sectionSlot = { x, y: rowY, w: w - deleteW, h: rowH };
+      drawButton(this.sections[i].name, 'select', x, rowY, sectionSlot.w, rowH, i === this.sectionIndex, i);
       drawButton('−', 'delete', x + w - deleteW, rowY, deleteW, rowH, false, i);
+      if (this.maximized) {
+        const repeat = this._sectionRepeat(this.sections[i]);
+        const btns = this._beatButtonRects(sectionSlot);
+        this.sectionRects.push({ action: 'repeatLess', index: i, ...btns.less });
+        this.sectionRects.push({ action: 'repeatMore', index: i, ...btns.more });
+        this._drawMultiplierControls(sectionSlot, '÷', repeat > 1 ? `×${repeat}` : '×',
+          repeat > 1, repeat < PGSectionRepeatMax, true);
+      }
       rowY += rowH;
     }
     drawButton('+', 'add', x, y + h - rowH, w, rowH);
@@ -782,7 +932,8 @@ class ProgressionComponent {
       endPlotX = firstX;
     } else {
       let next = this.currentStepIndex + 1;
-      if (next >= this.steps.length && !this.playAll) next = 0;
+      if (next >= this.steps.length &&
+          (!this.playAll || this._sectionPass + 1 < this._sectionRepeat(this.sections[this.sectionIndex]))) next = 0;
       const nextSlot = this.slotRects[next];
       if (nextSlot && next < this.steps.length) endPlotX = this._plotGeometry(nextSlot).firstX;
     }
@@ -801,25 +952,32 @@ class ProgressionComponent {
     circle(ballX, ballY, ballDiam);
   }
 
-  // Boutons ÷ (bas gauche) et × (bas droite) + décompte des passages restants
-  _drawBeatControls(slot, step, isPlaying) {
-    const beats = this._stepLength(step);
+  _drawMultiplierControls(slot, lessLabel, moreLabel, canDecrease, canIncrease, fit = false) {
     const btns = this._beatButtonRects(slot);
-    const ratio = beats / this.beatsPerChord;
     const items = [
-      [btns.less, ratio < 1 ? `÷${1 / ratio}` : '÷', beats > PGBeatLevels[0]],
-      [btns.more, ratio > 1 ? `×${ratio}` : '×', beats < PGBeatLevels[PGBeatLevels.length - 1]]
+      [btns.less, lessLabel, canDecrease],
+      [btns.more, moreLabel, canIncrease]
     ];
     noStroke();
     fill(PGBeatBtnInk);
-    textSize(rf(PGBeatBtnFont) * this._fontK());
+    const baseSize = rf(PGBeatBtnFont) * this._fontK();
     textStyle(BOLD);
     textAlign(CENTER, CENTER);
     for (const [r, label, enabled] of items) {
+      textSize(baseSize);
+      if (fit) fitTextToWidth(label, r.w - 2);
       drawingContext.globalAlpha = enabled ? 1 : 0.3;
       text(label, r.x + r.w / 2, r.y + r.h / 2);
     }
     drawingContext.globalAlpha = 1;
+  }
+
+  // Boutons ÷ (bas gauche) et × (bas droite) + décompte des passages restants
+  _drawBeatControls(slot, step, isPlaying) {
+    const beats = this._stepLength(step);
+    const ratio = beats / this.beatsPerChord;
+    this._drawMultiplierControls(slot, ratio < 1 ? `÷${1 / ratio}` : '÷', ratio > 1 ? `×${ratio}` : '×',
+      beats > PGBeatLevels[0], beats < PGBeatLevels[PGBeatLevels.length - 1]);
 
     if (isPlaying && beats > this.beatsPerChord) {
       const remaining = Math.ceil(beats / this.beatsPerChord) - Math.floor(this._stepPosition().beat / this.beatsPerChord);
@@ -830,6 +988,52 @@ class ProgressionComponent {
         text(`×${remaining}`, slot.x + slot.w - 5, slot.y + 3);
       }
     }
+  }
+
+  _drawStepTile(slot, step, isPlaying, radius) {
+    const { x, y, w, h, index } = slot;
+    const liveAnalysis = this.engine.currentScale.analyzeChord(step.chord);
+    const chordName = step.chord.getFullName({ latin: this.engine.latin });
+    const roman = formatMusicNotation(liveAnalysis.roman);
+    const isMinor = Array.of('min', 'dim', 'min7', 'm7b5', 'dim7').includes(step.chord.type);
+
+    if (isPlaying) {
+      fill(PGSlotPlayingBg);
+      stroke('#86efac');
+      strokeWeight(2);
+    } else if (!liveAnalysis.isDiatonic) {
+      fill(PGSlotBorrowBg);
+      stroke('#fdba74');
+      strokeWeight(1.2);
+    } else {
+      fill(isMinor ? DGTileMinorBg : DGTileMajorBg);
+      stroke(DGTileBorder);
+      strokeWeight(1.2);
+    }
+    rect(x, y, w, h, radius);
+    noStroke();
+
+    fill(255, 160);
+    textSize(rf(1.3) * this._fontK());
+    textAlign(LEFT, TOP);
+    text(`${index + 1}`, x + 5, y + 4);
+
+    const yOffset = isPlaying ? -ry(0.6) : 0;
+    fill(isPlaying || !liveAnalysis.isDiatonic ? AppTextPrimary : (isMinor ? DGRomanMinorInk : DGRomanMajorInk));
+    textSize(romanTextSize(roman, PGRomanFont * this._fontK()));
+    textStyle(BOLD);
+    textAlign(CENTER, CENTER);
+    if (appIsCompact() || this.maximized) fitTextToWidth(roman, w - 4);
+    drawRomanText(roman, x + w / 2, y + h * 0.34 + yOffset);
+
+    fill(DGChordInk);
+    textSize(rf(PGChordFont) * this._fontK());
+    textStyle(NORMAL);
+    if (appIsCompact() || this.maximized) fitTextToWidth(formatMusicNotation(chordName), w - 4);
+    text(formatMusicNotation(chordName), x + w / 2, y + h * 0.66 + yOffset);
+
+    if (isPlaying) this._drawKaraokeDots(slot);
+    this._drawBeatControls(slot, step, isPlaying);
   }
 
   draw() {
@@ -972,49 +1176,7 @@ class ProgressionComponent {
       const isCurrentlyPlaying = this.isPlaying && this.currentStepIndex === i;
 
       if (step) {
-        const liveAnalysis = this.engine.currentScale.analyzeChord(step.chord);
-        const chordName = step.chord.getFullName({ latin: this.engine.latin });
-        const roman = formatMusicNotation(liveAnalysis.roman);
-        const isMinor = Array.of('min', 'dim', 'min7', 'm7b5', 'dim7').includes(step.chord.type);
-
-        if (isCurrentlyPlaying) {
-          fill(PGSlotPlayingBg);
-          stroke('#86efac');
-          strokeWeight(2);
-        } else if (!liveAnalysis.isDiatonic) {
-          fill(PGSlotBorrowBg);
-          stroke('#fdba74');
-          strokeWeight(1.2);
-        } else {
-          fill(isMinor ? DGTileMinorBg : DGTileMajorBg);
-          stroke(DGTileBorder);
-          strokeWeight(1.2);
-        }
-        rect(sx, slotY, slotW, slotH, radius);
-        noStroke();
-
-        fill(255, 160);
-        textSize(rf(1.3) * this._fontK());
-        textAlign(LEFT, TOP);
-        text(`${i + 1}`, sx + 5, slotY + 4);
-
-        const yOffset = isCurrentlyPlaying ? -ry(0.6) : 0;
-
-        fill(isCurrentlyPlaying || !liveAnalysis.isDiatonic ? AppTextPrimary : (isMinor ? DGRomanMinorInk : DGRomanMajorInk));
-        textSize(romanTextSize(roman, PGRomanFont * this._fontK()));
-        textStyle(BOLD);
-        textAlign(CENTER, CENTER);
-        if (appIsCompact() || this.maximized) fitTextToWidth(roman, slotW - 4);
-        drawRomanText(roman, sx + slotW / 2, slotY + slotH * 0.34 + yOffset);
-
-        fill(DGChordInk);
-        textSize(rf(PGChordFont) * this._fontK());
-        textStyle(NORMAL);
-        if (appIsCompact() || this.maximized) fitTextToWidth(formatMusicNotation(chordName), slotW - 4);
-        text(formatMusicNotation(chordName), sx + slotW / 2, slotY + slotH * 0.66 + yOffset);
-
-        if (isCurrentlyPlaying) this._drawKaraokeDots(this.slotRects[i]);
-        this._drawBeatControls({ index: i, x: sx, y: slotY, w: slotW, h: slotH }, step, isCurrentlyPlaying);
+        this._drawStepTile(this.slotRects[i], step, isCurrentlyPlaying, radius);
       } else {
         const isNextTarget = i === this.steps.length;
         fill(isCurrentlyPlaying ? PGSlotPlayingBg : (isNextTarget ? '#161d29' : PGSlotEmptyBg));
@@ -1072,20 +1234,63 @@ class ProgressionComponent {
       text(hint, this.x, slotY + slotH + ry(2.6));
     }
 
-    // 7. Aperçu flottant si Drag & Drop en cours
-    if (this.draggedPayload) {
-      const label = `${this.draggedPayload.analysis.roman} (${this.draggedPayload.chord.getFullName({ latin: this.engine.latin })})`;
-      fill(37, 99, 235, 220);
+    pop();
+  }
+
+  drawDragPreview(grid) {
+    const drag = this.draggedPayload;
+    if (!drag || !drag.moved) return;
+
+    const w = drag.source === 'grid' ? drag.card.w * drag.zoom : drag.width;
+    const h = drag.source === 'grid' ? drag.card.h * drag.zoom : drag.height;
+    const x = mouseX - w / 2;
+    const y = mouseY - h / 2;
+    const radius = ry(PGSlotRadius);
+    push();
+    if (this._dragDeletes(mouseX, mouseY)) {
+      fill(AppAccentRed);
       stroke(DGTileRootBorder);
-      rect(mouseX - 45, mouseY - 18, 90, 32, radius);
+      rect(x, y, w, h, radius);
       noStroke();
       fill(AppTextPrimary);
       textSize(rf(PGHeaderFont));
       textStyle(BOLD);
       textAlign(CENTER, CENTER);
-      text(formatMusicNotation(label), mouseX, mouseY - 2);
+      fitTextToWidth('Supprimer', w - 4);
+      text('Supprimer', mouseX, mouseY);
+    } else if (drag.source === 'section') {
+      const section = this.sections[drag.fromIndex];
+      fill(DGTileMinorBg);
+      stroke(DGTileRootBorder);
+      rect(x, y, w, h, radius);
+      noStroke();
+      fill(AppTextPrimary);
+      textAlign(CENTER, CENTER);
+      textStyle(BOLD);
+      textSize(rf(PGSectionFont));
+      fitTextToWidth(section.name, w - 4);
+      text(section.name, mouseX, mouseY);
+      const repeat = this._sectionRepeat(section);
+      this._drawMultiplierControls({ x, y, w, h }, '÷', repeat > 1 ? `×${repeat}` : '×',
+        repeat > 1, repeat < PGSectionRepeatMax, true);
+    } else if (drag.source === 'grid') {
+      translate(x, y);
+      scale(drag.zoom);
+      grid._drawChordCard({ ...drag.card, x: 0, y: 0 }, ry(DGTileRadius));
+    } else {
+      const playing = this.isPlaying && this.currentStepIndex === drag.fromIndex;
+      this._drawStepTile({ index: drag.fromIndex, x, y, w, h }, drag.step, playing, radius);
     }
-
     pop();
+
+    const target = this._dragTarget(mouseX, mouseY) || this._sectionDragTarget(mouseX, mouseY);
+    if (target) {
+      push();
+      noFill();
+      stroke(DGTileRootBorder);
+      strokeWeight(3);
+      rect(target.x, target.y, target.w, target.h, radius);
+      pop();
+    }
   }
 }

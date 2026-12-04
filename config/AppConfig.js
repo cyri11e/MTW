@@ -214,6 +214,8 @@ const PGSectionFont      = 2.3;           // Police des noms de sections
 const PGSectionControlFont = 1.25;        // Police des boutons de section
 const PGSectionVisible   = 3;             // Nombre de sections visibles simultanément
 const PGSectionDeleteScale = 0.5;         // Largeur relative du bouton de suppression
+const PGSectionRepeatMax = 4;             // Nombre maximal de passages d'une section
+const PGSectionDragScrollMs = 350;         // Défilement des sections pendant une copie (ms)
 const PGSectionScrollW   = 1.15;          // Largeur des boutons de défilement (% largeur)
 const PGSectionScrollGap = 0.15;          // Espace entre défilement et sections (% largeur)
 const PGBpmBoxPadding    = 0.8;           // Marge totale du bloc BPM (fraction de la taille de police)
@@ -228,6 +230,7 @@ const PGIconInk          = '#e2e8f0';     // Couleur des icônes Charger / Enreg
 const PGTitleFont        = 3;             // Police du titre de la séquence
 const PGTitleInk         = '#e2e8f0';     // Couleur du titre de la séquence
 const PGHeaderFont       = 1.6;           // Police contrôles
+const PGDragThreshold    = 5;             // Distance minimale de glissement (px)
 
 const PGSlotGap          = 0.55;          // Espacement entre tuiles
 const PGSlotRadius       = 0.9;           // Arrondi des tuiles

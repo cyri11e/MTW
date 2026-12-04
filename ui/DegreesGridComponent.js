@@ -46,7 +46,7 @@ class DegreesGridComponent {
       mx >= zoomedBounds.x && mx <= zoomedBounds.x + zoomedBounds.w &&
       my >= zoomedBounds.y && my <= zoomedBounds.y + zoomedBounds.h;
     if (!inGrid && !inZoomedCard) return null;
-    if (inZoomedCard) return { handled: true, chord: this.zoomedCard.chord };
+    if (inZoomedCard) return { handled: true, chord: this.zoomedCard.chord, card: this.zoomedCard, zoom };
 
     const btnH = ry(DGHeaderH);
     const { harmW, ordW, flagW, harmX, ordX, flagX } = this._headerLayout(x, w);
@@ -74,7 +74,7 @@ class DegreesGridComponent {
     // 3. Clic sur une tuile de degré -> retourne l'accord cliqué
     for (let card of this.degreeCards) {
       if (mx >= card.x && mx <= card.x + card.w && my >= card.y && my <= card.y + card.h) {
-        return { handled: true, chord: card.chord };
+        return { handled: true, chord: card.chord, card, zoom: 1 };
       }
     }
 

@@ -178,6 +178,7 @@ function draw() {
   piano.draw();
   if (!progression.maximized || monitor.area) monitor.draw();
   degreesGrid.drawZoomedCard();
+  progression.drawDragPreview(degreesGrid);
 }
 
 function mousePressed(event) {
@@ -197,7 +198,7 @@ function mousePressed(event) {
         });
       }
       for (const midi of voiced) engine.noteOn(midi);
-      progression.startExternalDrag(gridAction.chord);
+      progression.startExternalDrag(gridAction.chord, gridAction.card, gridAction.zoom, mouseX, mouseY);
       redraw();
     }
     return;
@@ -213,7 +214,7 @@ function mousePressed(event) {
 }
 
 function mouseDragged() {
-  if (progression.draggedPayload) { redraw(); return; }
+  if (progression.draggedPayload) { progression.handleMouseDragged(mouseX, mouseY); redraw(); return; }
   piano.handleMouseDragged(mouseX, mouseY);
 }
 

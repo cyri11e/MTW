@@ -46,6 +46,51 @@
     expect(progression.sectionIndex === 2 && progression.currentStepIndex === 0, 'Boucle de section');
     progression.stop();
 
+    const repeated = new ProgressionComponent(engine, { x: 0, y: 0, width: 900, height: 100 });
+    repeated.addChordObject(Chord.fromName('C', 'maj'));
+    repeated.addChordObject(Chord.fromName('G', 'maj'));
+    repeated.sections[2].steps = [repeated.steps[0]];
+    expect(!repeated.changeSectionRepeat(0, -1), 'Minimum de répétitions');
+    expect(repeated.changeSectionRepeat(0, 1) && repeated.sections[0].repeat === 2
+      && repeated.changeSectionRepeat(0, 1) && repeated.sections[0].repeat === 4
+      && !repeated.changeSectionRepeat(0, 1), 'Paliers ×1, ×2 et ×4');
+    repeated.play(true);
+    const repeatedOrder = [];
+    for (let i = 0; i < 10; i++) {
+      repeatedOrder.push(`${repeated.sectionIndex}:${repeated.currentStepIndex}`);
+      repeated._triggerNextMeasure();
+    }
+    expect(repeatedOrder.join(',') === '0:0,0:1,0:0,0:1,0:0,0:1,0:0,0:1,2:0,0:0',
+      'Quatre passages complets puis section suivante et boucle globale');
+    repeated.stop();
+    repeated.selectSection(0);
+    repeated.play();
+    for (let i = 0; i < 8; i++) repeated._triggerNextMeasure();
+    expect(repeated.sectionIndex === 0 && repeated.currentStepIndex === 0 && repeated._sectionPass === 0,
+      'Boucle de section réinitialise les passages');
+    repeated.stop();
+    const repeatedData = repeated._sequenceData('Répétitions');
+    expect(repeatedData.sections[0].repeat === 4, 'Multiplicateur enregistré');
+    repeated._applySequence(repeatedData);
+    expect(repeated.sections[0].repeat === 4 && !repeated._isSequenceModified(), 'Multiplicateur chargé');
+    repeated.changeSectionRepeat(0, -1);
+    expect(repeated._isSequenceModified(), 'Multiplicateur modifié détecté');
+    repeated.changeSectionRepeat(0, 1);
+    expect(!repeated._isSequenceModified(), 'Multiplicateur restauré');
+    const beforeInvalidRepeat = repeated.sections;
+    try { repeated._applySequence({ sections: [{ name: 'Erreur', repeat: 5, steps: [] }] }); }
+    catch (error) { expect(repeated.sections === beforeInvalidRepeat, 'Multiplicateur invalide sans perte'); }
+    expect(repeated.sections === beforeInvalidRepeat, 'Multiplicateur invalide rejeté');
+    const previousData = JSON.parse(JSON.stringify(repeatedData));
+    previousData.sections[0].repeat = 3;
+    repeated._applySequence(previousData);
+    expect(repeated.sections[0].repeat === 3 && !repeated._isSequenceModified(), 'Ancien multiplicateur ×3 conservé');
+    repeated.changeSectionRepeat(0, -1);
+    expect(repeated.sections[0].repeat === 2, 'Ancien ×3 : palier inférieur');
+    repeated._applySequence(previousData);
+    repeated.changeSectionRepeat(0, 1);
+    expect(repeated.sections[0].repeat === 4, 'Ancien ×3 : palier supérieur');
+
     let blob;
     const originalUrl = URL.createObjectURL;
     const originalRevoke = URL.revokeObjectURL;
@@ -97,6 +142,7 @@
 
     progression._applySequence({ steps: saved.sections[0].steps });
     expect(progression.sections.length === 1 && progression.steps.length === 3, 'Chargement ancien format');
+    expect(progression.sections[0].repeat === 1, 'Ancien format : une répétition');
     expect(!progression._isSequenceModified(), 'Ancien format chargé sans modification');
     const before = progression.sections;
     try { progression._applySequence({ sections: [{ name: 'Erreur', steps: [{}] }] }); }
@@ -123,6 +169,71 @@
     window.textWidth = text => text.length * 8;
     const iconRects = progression._iconButtonRects();
     expect(iconRects.load.x < iconRects.save.x, 'Bouton Charger avant Enregistrer');
+
+    const dragging = new ProgressionComponent(engine, { x: 100, y: 100, width: 900, height: 100 });
+    dragging.addChordObject(Chord.fromName('C', 'maj'));
+    dragging.addChordObject(Chord.fromName('G', 'maj'));
+    dragging.slotRects = [
+      { index: 0, x: 300, y: 140, w: 80, h: 60 },
+      { index: 1, x: 390, y: 140, w: 80, h: 60 }
+    ];
+    dragging.handleMousePressed(340, 160, LEFT);
+    dragging.handleMouseReleased(340, 160);
+    expect(dragging.steps.length === 2 && dragging.steps[0].chord.root.pc === 0, 'Clic sur une tuile sans suppression');
+    dragging.handleMousePressed(340, 160, LEFT);
+    expect(dragging.draggedPayload.width === 80 && dragging.draggedPayload.height === 60,
+      'Dimensions originales de la tuile du séquenceur');
+    expect(!dragging._dragTarget(430, 160), 'Pas de surlignage avant glissement');
+    dragging.handleMouseDragged(430, 160);
+    expect(dragging._dragTarget(430, 160).index === 1, 'Surlignage de la case cible');
+    expect(!dragging._dragTarget(340, 160) && !dragging._dragTarget(200, 150),
+      'Pas de surlignage sur la source ou hors des cases');
+    dragging.handleMouseReleased(430, 160);
+    expect(dragging.steps[0].chord.root.pc === 7 && dragging.steps[1].chord.root.pc === 0, 'Déplacement entre tuiles');
+    dragging.handleMousePressed(340, 160, LEFT);
+    dragging.handleMouseReleased(200, 150);
+    expect(dragging.steps[0].chord.root.pc === 7, 'Dépôt dans le séquenceur sans suppression');
+    dragging.handleMousePressed(340, 160, LEFT);
+    expect(dragging._dragDeletes(90, 160), 'Aperçu de suppression hors séquenceur');
+    dragging.handleMouseReleased(90, 160);
+    expect(dragging.steps[0] === null && dragging.steps[1].chord.root.pc === 0, 'Suppression avec silence conservé');
+    dragging.handleMousePressed(430, 160, LEFT);
+    dragging.handleMouseReleased(430, 210);
+    expect(dragging.steps.length === 0, 'Suppression de la dernière tuile');
+    dragging.addChordObject(Chord.fromName('C', 'maj'));
+
+    let previewTile, previewRects = [], previewScale, previewCard;
+    window.fill = window.stroke = window.strokeWeight = window.noStroke =
+      window.noFill = window.translate = () => {};
+    window.rect = (...args) => previewRects.push(args);
+    window.scale = value => { previewScale = value; };
+    const drawStepTile = dragging._drawStepTile;
+    dragging._drawStepTile = slot => { previewTile = slot; };
+    dragging.handleMousePressed(340, 160, LEFT);
+    dragging.handleMouseDragged(430, 160);
+    window.mouseX = 430;
+    window.mouseY = 160;
+    dragging.drawDragPreview({});
+    expect(previewTile.w === 80 && previewTile.h === 60, 'Aperçu de la taille de la tuile source');
+    expect(previewRects.some(r => r[0] === 390 && r[1] === 140 && r[2] === 80 && r[3] === 60),
+      'Contour dessiné sur la case cible');
+    dragging._drawStepTile = drawStepTile;
+    dragging.handleMouseReleased(340, 160);
+
+    dragging.startExternalDrag(Chord.fromName('G', 'maj'), { w: 70, h: 90 }, 1.5, 340, 50);
+    dragging.handleMouseDragged(430, 160);
+    expect(dragging.draggedPayload.card.w * dragging.draggedPayload.zoom === 105
+      && dragging.draggedPayload.card.h * dragging.draggedPayload.zoom === 135,
+      'Dimensions de la tuile agrandie de la grille');
+    expect(!dragging._dragTarget(430, 160), 'Pas de surlignage interne pour la grille');
+    previewRects = [];
+    dragging.drawDragPreview({ _drawChordCard: card => { previewCard = card; } });
+    expect(previewCard.w === 70 && previewCard.h === 90 && previewScale === 1.5,
+      'Aperçu de la grille dessiné à la taille agrandie');
+    expect(previewRects.length === 0, 'Aucun contour de destination pour la grille');
+    dragging.handleMouseReleased(90, 160);
+    expect(dragging.steps.length === 1 && dragging.steps[0].chord.root.pc === 0, 'Glissement depuis la grille hors séquenceur sans suppression');
+
     const fixedWidth = progression._bpmWidth();
     for (const bpm of [40, 99, 100, 111, 240]) {
       progression.setBpm(bpm);
@@ -183,6 +294,86 @@
     expect(progression.sectionOffset === 1, 'Défilement vers le bas hors du séquenceur');
     progression.handleMousePressed(scrollUp.x + scrollUp.w / 2, scrollUp.y + scrollUp.h / 2, LEFT);
     expect(progression.sectionOffset === 0, 'Défilement vers le haut hors du séquenceur');
+
+    const sectionCopy = new ProgressionComponent(engine, { x: 100, y: 100, width: 900, height: 200 });
+    sectionCopy.maximized = true;
+    sectionCopy.addChordObject(Chord.fromName('C', 'maj'), 2);
+    sectionCopy.steps[2].beats = 8;
+    sectionCopy.steps[2].midiNotes = [48, 60, 64, 67];
+    sectionCopy.steps[2].fretboard = { mode: 'guitar', zoneStart: 4, lo: 2, hi: 9 };
+    sectionCopy.sections[0].repeat = 4;
+    sectionCopy.sections[2].steps = [{ ...sectionCopy.steps[2], chord: Chord.fromName('G', 'maj') }];
+    sectionCopy._savedSequence = sectionCopy._sequenceSnapshot();
+    const sectionLabels = [], sectionBackgrounds = [];
+    window.text = label => sectionLabels.push(label);
+    window.rect = (...args) => sectionBackgrounds.push(args);
+    sectionCopy._drawSectionSelector(100, 140, 120, 160, 6);
+    expect(sectionLabels.includes('÷') && sectionLabels.includes('×4') && sectionLabels.includes('×')
+      && sectionBackgrounds.length === 8, 'Commandes ÷ et × sur les sections sans boutons supplémentaires');
+    const sectionPoint = index => {
+      const r = sectionCopy.sectionRects.find(item => item.action === 'select' && item.index === index);
+      return [r.x + r.w / 2, r.y + r.h / 2];
+    };
+    let confirmations = 0;
+    window.confirm = () => { confirmations++; return false; };
+    const [sx0, sy0] = sectionPoint(0);
+    const [sx1, sy1] = sectionPoint(1);
+    const [sx2, sy2] = sectionPoint(2);
+    sectionCopy.handleMousePressed(sx0, sy0, LEFT);
+    sectionCopy.handleMouseDragged(sx1, sy1);
+    expect(sectionCopy._sectionDragTarget(sx1, sy1).index === 1, 'Cible de copie de section');
+    sectionCopy.handleMouseReleased(sx1, sy1);
+    const copied = sectionCopy.sections[1];
+    expect(confirmations === 0 && copied.name === 'Couplet' && copied.repeat === 4
+      && copied.steps[0] === null && copied.steps[2].beats === 8
+      && copied.steps[2].midiNotes.join(',') === '48,60,64,67'
+      && copied.steps[2].fretboard.zoneStart === 4, 'Copie indépendante avec silences et paramètres');
+    expect(sectionCopy.sectionIndex === 0 && sectionCopy._isSequenceModified(), 'Copie sans changer de section et modification détectée');
+    copied.steps[2].beats = 1;
+    copied.steps[2].midiNotes[0] = 36;
+    copied.steps[2].fretboard.zoneStart = 8;
+    copied.steps[2].chord.inversion = 1;
+    expect(sectionCopy.steps[2].beats === 8 && sectionCopy.steps[2].midiNotes[0] === 48
+      && sectionCopy.steps[2].fretboard.zoneStart === 4 && sectionCopy.steps[2].chord.inversion === 0,
+      'Modifications de la copie sans effet sur la source');
+    sectionCopy.handleMousePressed(sx0, sy0, LEFT);
+    sectionCopy.handleMouseDragged(sx2, sy2);
+    sectionCopy.handleMouseReleased(sx2, sy2);
+    expect(confirmations === 1 && sectionCopy.sections[2].steps[0].chord.root.pc === 7,
+      'Annulation du remplacement conserve la destination');
+    window.confirm = () => { confirmations++; return true; };
+    sectionCopy.handleMousePressed(sx0, sy0, LEFT);
+    sectionCopy.handleMouseDragged(sx2, sy2);
+    sectionCopy.handleMouseReleased(sx2, sy2);
+    expect(confirmations === 2 && sectionCopy.sections[2].name === 'Refrain'
+      && sectionCopy.sections[2].steps[2].chord.root.pc === 0 && sectionCopy.sections[2].repeat === 4,
+      'Remplacement confirmé');
+    const less = sectionCopy.sectionRects.find(r => r.action === 'repeatLess' && r.index === 1);
+    sectionCopy.handleMousePressed(less.x + less.w / 2, less.y + less.h / 2, LEFT);
+    expect(copied.repeat === 2 && sectionCopy.sections[0].repeat === 4, 'Multiplicateur propre à chaque section');
+    sectionCopy.handleMousePressed(sx1, sy1, LEFT);
+    sectionCopy.handleMouseReleased(sx1, sy1);
+    expect(sectionCopy.sectionIndex === 1, 'Clic sur section agrandie');
+    sectionCopy.maximized = false;
+    sectionCopy._drawSectionSelector(100, 140, 120, 160, 6);
+    expect(!sectionCopy.sectionRects.some(r => r.action.startsWith('repeat')), 'Pas de multiplicateur en mode normal');
+    const normal = sectionCopy.sectionRects.find(r => r.action === 'select' && r.index === 0);
+    sectionCopy.handleMousePressed(normal.x + normal.w / 2, normal.y + normal.h / 2, LEFT);
+    expect(sectionCopy.sectionIndex === 0 && !sectionCopy.draggedPayload, 'Sélection normale sans glissement de section');
+    sectionCopy.maximized = true;
+    sectionCopy.sections.push({ name: 'Pont', steps: [] });
+    sectionCopy._drawSectionSelector(100, 140, 120, 160, 6);
+    const scrollSource = sectionCopy.sectionRects.find(r => r.action === 'select' && r.index === 0);
+    const dragDown = sectionCopy.sectionRects.find(r => r.action === 'down');
+    sectionCopy.handleMousePressed(scrollSource.x + scrollSource.w / 2, scrollSource.y + scrollSource.h / 2, LEFT);
+    sectionCopy.handleMouseDragged(dragDown.x + dragDown.w / 2, dragDown.y + dragDown.h / 2);
+    expect(sectionCopy.sectionOffset === 1, 'Défilement pendant la copie de section');
+    sectionCopy._drawSectionSelector(100, 140, 120, 160, 6);
+    const lastRow = sectionCopy.sectionRows.find(r => r.index === 3);
+    sectionCopy.handleMouseDragged(lastRow.x + lastRow.w / 2, lastRow.y + lastRow.h / 2);
+    sectionCopy.handleMouseReleased(lastRow.x + lastRow.w / 2, lastRow.y + lastRow.h / 2);
+    expect(sectionCopy.sections[3].repeat === 4 && sectionCopy.sections[3].steps[2].chord.root.pc === 0
+      && !sectionCopy._sectionDragScroll, 'Copie après défilement et arrêt du défilement');
 
     engine.clearNotes();
     [55, 60, 67].forEach(note => engine.noteOn(note));

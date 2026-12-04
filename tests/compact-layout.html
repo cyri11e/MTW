@@ -84,7 +84,8 @@
       progression.draw();
       expect(progression.slotRects[0].w > progression.slotRects[1].w, 'Emplacements vides réduits');
       const target = progression.slotRects[3];
-      progression.startExternalDrag(Chord.fromName('G', 'maj'));
+      const source = grid.degreeCards.find(card => card.chord.root.pc === 7);
+      progression.startExternalDrag(source.chord, source, 1, source.x, source.y);
       expect(progression.handleMouseReleased(target.x + target.w / 2, target.y + target.h / 2), 'Dépôt dans un emplacement réduit');
       expect(progression.steps[3].chord.root.pc === 7 && progression.steps[1] === null, 'Accord et silences conservés');
       progression.draw();
