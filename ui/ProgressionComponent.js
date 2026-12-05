@@ -404,11 +404,11 @@ class ProgressionComponent {
     this._staccatoTimer = null;
     const releaseNotes = this._staccatoRelease;
     this._staccatoRelease = null;
-    if (release) releaseNotes();
+    if (release && releaseNotes) releaseNotes();
   }
 
-  _playStepBeat(step, beat, offbeat = false) {
-    this._cancelStaccato(true);
+  _playStepBeat(step, beat, offbeat = false, forcePlay = false) {
+    this._cancelStaccato();
     if (!step) {
       if (!offbeat) this.engine.clearNotes();
       return;
@@ -418,7 +418,7 @@ class ProgressionComponent {
     const state = (preview
       ? (offbeat ? this.defaultOffbeats : this.defaultRhythm)
       : (offbeat ? this._stepOffbeats(step) : this._stepRhythm(step)))[index];
-    if (state === 'hold') return;
+    if (state === 'hold' && !forcePlay) return;  // forcePlay permet de jouer même en 'hold'
     this.engine.clearNotes();
     if (state === 'rest') return;
     const accents = preview ? this.defaultAccents : this._stepAccents(step);
@@ -436,7 +436,7 @@ class ProgressionComponent {
         this._staccatoTimer = null;
         const releaseNotes = this._staccatoRelease;
         this._staccatoRelease = null;
-        releaseNotes();
+        if (releaseNotes) releaseNotes();
       }, this._beatMs() * PGStaccatoFraction);
     }
   }
@@ -589,7 +589,7 @@ class ProgressionComponent {
     this._stepBeatIndex = 0;
     this._beatsLeft = this._stepBeats - 1;
     if (step && step.fretboard && typeof this.applyFretboardState === 'function') this.applyFretboardState(step.fretboard);
-    this._playStepBeat(step, 0);
+    this._playStepBeat(step, 0, false, true);  // forcePlay = true pour le premier beat
   }
   startExternalDrag(chord, card, zoom, startX, startY) {
     const analysis = this.engine.currentScale.analyzeChord(chord);

@@ -437,7 +437,12 @@ function mouseDragged() {
 
 function mouseReleased(event) {
   if (_settingsOpen()) return;
-  progression.handleMouseReleased(mouseX, mouseY);
+  const onProgression = progression.handleMouseReleased(mouseX, mouseY);
+  // Si on relâche sur une tuile de progression (et pas en hold), arrêter les notes
+  if (onProgression && piano && !piano._holdActive()) {
+    piano.velocities.clear();
+    engine.clearNotes();
+  }
   piano.handleMouseReleased();
   piano.handleMouseMoved(mouseX, mouseY, event.pointerType !== 'touch');
 }

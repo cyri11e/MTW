@@ -646,7 +646,7 @@ class PianoComponent {
       this._draggingZone = false;
       return;
     }
-    if (!this._holdActive()) {
+    if (!this._holdActive() && this._lastDraggedMidi !== undefined) {
       this.velocities.clear();
       this.engine.clearNotes();
       this._lastDraggedMidi = undefined;

@@ -90,7 +90,7 @@ function fitTextToWidth(label, availableWidth) {
   if (measured > 0) textSize(Math.min(textSize(), textSize() * Math.max(0, availableWidth) / measured));
 }
 
-const AppCanvasBg        = '#4e5057';     // Couleur de fond générale de l'écran
+const AppCanvasBg        = '#ff00ff';     // Couleur de fond générale de l'écran
 const AppPanelBg         = '#1e2430';     // Couleur de fond des panneaux et conteneurs
 const AppPanelBorder     = '#323c50';     // Couleur de bordure des panneaux
 const AppPanelRadius     = 1.2;           // Rayon d'arrondi des panneaux (% de height)
