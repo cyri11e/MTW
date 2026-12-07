@@ -54,7 +54,24 @@ class TheoryData {
     min7:   { degrees: ['1', 'b3', '5', 'b7'], label: 'Mineur 7',        symbol: 'm7' },
     dom7:   { degrees: ['1', '3', '5', 'b7'],  label: '7e de dominante', symbol: '7' },
     m7b5:   { degrees: ['1', 'b3', 'b5', 'b7'],label: 'Demi-diminué',    symbol: 'm7b5' },
-    dim7:   { degrees: ['1', 'b3', 'b5', 'bb7'],label: 'Diminué 7',      symbol: 'dim7' }
+    dim7:   { degrees: ['1', 'b3', 'b5', 'bb7'],label: 'Diminué 7',       symbol: 'dim7' },
+    maj6:   { degrees: ['1', '3', '5', '6'],   label: 'Majeur 6',         symbol: '6' },
+    min6:   { degrees: ['1', 'b3', '5', '6'],  label: 'Mineur 6',         symbol: 'm6' },
+    mMaj7:  { degrees: ['1', 'b3', '5', '7'],   label: 'Mineur Majeur 7',  symbol: 'mMaj7' },
+    maj9 : { degrees: ['1', '3', '5', '7', '9'], label: 'Majeur 9', symbol: 'Maj9' },
+    mMaj9:  { degrees: ['1', 'b3', '5', '7', '9'], label: 'Mineur Majeur 9', symbol: 'mMaj9' },
+    dom7sus4:  { degrees: ['1', '4', '5', 'b7'], label: '7e suspendu 4', symbol: '7sus4' },
+    dom9:   { degrees: ['1', '3', '5', 'b7', '9'], label: '7e de dominante 9', symbol: '9' },
+    //dom11:  { degrees: ['1', '3', '5', 'b7', '9', '11'], label: '7e de dominante 11', symbol: '11' },
+    //dom13:  { degrees: ['1', '3', '5', 'b7', '9', '11', '13'], label: '7e de dominante 13', symbol: '13' },
+    min9:   { degrees: ['1', 'b3', '5', 'b7', '9'], label: 'Mineur 9', symbol: 'm9' } ,
+    //min11:  { degrees: ['1', 'b3', '5', 'b7', '9', '11'], label: 'Mineur 11', symbol: 'm11' },
+    //min13:  { degrees: ['1', 'b3', '5', 'b7', '9', '11', '13'], label: 'Mineur 13', symbol: 'm13' } ,
+    add9 : { degrees: ['1', '3', '5', '9'], label: 'Majeur add9', symbol: 'add9' },
+    minadd9 : { degrees: ['1', 'b3', '5', '9'], label: 'Mineur add9', symbol: 'madd9' },  
+    //sus2add9: { degrees: ['1', '2', '5', '9'], label: 'Suspendu 2 add9', symbol: 'sus2add9' },
+    sus4add9: { degrees: ['1', '4', '5', '9'], label: 'Suspendu 4 add9', symbol: 'sus4add9' } ,
+
   };
 
   static MODE_ABBREVIATIONS = [
