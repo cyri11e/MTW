@@ -21,6 +21,9 @@ canvas {
 #rhythm-settings {
   width: min(1080px, calc(100vw - 24px));
 }
+#midi-settings {
+  width: min(520px, calc(100vw - 24px));
+}
 @media (max-width: 400px) {
   #rhythm-settings {
     padding: 12px;
@@ -50,22 +53,38 @@ canvas {
   font: 28px "Noto Sans", sans-serif;
   cursor: pointer;
 }
-.midi-settings-content, .rhythm-settings-content {
+.rhythm-settings-content {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
   align-items: start;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
 }
 @media (max-width: 700px) {
-  .midi-settings-content, .rhythm-settings-content {
+  .rhythm-settings-content {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+.midi-settings-content {
+  display: grid;
+  gap: 8px;
+}
+.midi-mixer {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 12px;
+  align-items: end;
+}
+#midi-settings .midi-mixer fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 #midi-settings select {
   box-sizing: border-box;
   display: block;
   width: 100%;
-  margin: 6px 0 14px;
+  margin: 6px 0 0;
   padding: 8px;
 }
 #midi-settings fieldset, #rhythm-settings fieldset {
@@ -81,13 +100,49 @@ canvas {
   align-items: center;
   gap: 2px;
 }
-@media (max-width: 400px) {
+.midi-channels > div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.midi-master-volume > span, .midi-channels > div > label:first-child {
+  display: flex;
+  align-items: center;
+  min-height: 24px;
+}
+.midi-volume-control, .midi-channels .midi-volume-control {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.midi-volume-control output {
+  font-size: 10px;
+  white-space: nowrap;
+}
+#midi-settings .midi-volume-control input[type="range"] {
+  writing-mode: vertical-lr;
+  direction: rtl;
+  width: 24px;
+  height: 100px;
+  margin: 0;
+  accent-color: #3b82f6;
+  cursor: pointer;
+}
+@media (max-width: 460px) {
+  .midi-mixer {
+    align-items: start;
+  }
+  .midi-master-volume {
+    margin-top: 21px;
+  }
   .midi-channels {
     grid-template-columns: repeat(4, 1fr);
     gap: 8px;
   }
 }
-.midi-channels input {
+.midi-channels input[type="checkbox"] {
   width: 18px;
   height: 18px;
   accent-color: #3b82f6;
@@ -97,6 +152,25 @@ canvas {
   align-items: center;
   gap: 5px;
   margin-top: 14px;
+}
+.rhythm-global-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+.rhythm-global-controls .midi-drums {
+  margin-top: 0;
+}
+.rhythm-global-controls label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+#humanizer-amount {
+  width: 90px;
+  accent-color: #3b82f6;
 }
 .midi-drums input {
   width: 18px;
@@ -144,16 +218,70 @@ canvas {
 .rhythm-buttons {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
+  gap: 3px;
+  margin-left: 27px;
   margin-bottom: 8px;
 }
-#rhythm-settings .rhythm-labels {
-  display: flex;
+.rhythm-counts, .note-grid {
+  display: grid;
+  grid-template-columns: 24px repeat(8, minmax(0, 1fr));
+  gap: 3px;
+  align-items: center;
+}
+.rhythm-counts {
   padding-top: 15px;
+}
+.note-grid {
+  margin-bottom: 6px;
+}
+.note-grid .note-label {
+  text-align: center;
+  font-weight: bold;
+}
+#rhythm-settings .note-step {
+  position: relative;
+  min-width: 0;
+  height: 26px;
+  padding: 0;
+  color: #e2e8f0;
+  background: #26334d;
+  border: 1px solid #475569;
+  border-radius: 4px;
+  font: bold 12px "Noto Sans", sans-serif;
+}
+#rhythm-settings .note-step[aria-pressed="true"] {
+  color: #ffffff;
+  background: #2563eb;
+  border-color: #93c5fd;
+}
+#rhythm-settings .note-step.note-continues {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+#rhythm-settings .note-step.note-held {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+#rhythm-settings .note-step.note-held::before {
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  left: -4px;
+  width: 4px;
+  box-sizing: border-box;
+  border-top: 1px solid #93c5fd;
+  border-bottom: 1px solid #93c5fd;
+  background: #2563eb;
+  content: "";
+  pointer-events: none;
+}
+#rhythm-settings .note-step:disabled {
+  color: #64748b;
+  cursor: not-allowed;
 }
 #rhythm-settings .accent-control {
   position: relative;
-  width: 50%;
+  width: 100%;
   min-height: 28px;
   padding: 0;
   color: #ffffff;

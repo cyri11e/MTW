@@ -6,3 +6,7 @@ mode humanizer , defaut 10 % desyncro des notes et des velocités
 Reco accords plus souple en fallback
 Ecrire les dregres sur les touches / pastilles guitare 
 mode note / degre
+
+Controle de volume des canaux midi IHM OK reste controleur
+
+bug note tenue par souris revenu

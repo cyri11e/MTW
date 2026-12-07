@@ -564,7 +564,7 @@
     groove.setAccents(tresillo);
     expect(groove.defaultAccents.join(',') === tresillo.join(',')
       && groove.defaultOffbeats[1] === 'hit' && groove.defaultRhythm[3] === 'hit'
-      && groove.steps[0].offbeats[1] === 'hold',
+      && groove.steps[0].offbeats[1] === 'rest',
       'Preset tresillo dans le réglage courant sans modifier les tuiles');
     groove.addChordObject(Chord.fromName('F', 'maj'));
     expect(groove.steps[1].accents.join(',') === tresillo.join(',') && groove.steps[1].offbeats[1] === 'hit',

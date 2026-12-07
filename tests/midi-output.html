@@ -5,15 +5,23 @@
 <pre id="result">Test en cours...</pre>
 <dialog id="midi-settings">
   <select id="midi-output"></select>
+  <label class="midi-volume-control"><input id="midi-master-volume" type="range" min="0" max="127" value="127"><output></output></label>
   <div class="midi-channels">
     <input type="checkbox" value="0">
     <input type="checkbox" value="1">
+    <label class="midi-volume-control"><input type="range" min="0" max="127" value="102" data-channel="0"><output></output></label>
+    <label class="midi-volume-control"><input type="range" min="0" max="127" value="102" data-channel="1"><output></output></label>
   </div>
   <p id="midi-output-status"></p>
 </dialog>
 <dialog id="rhythm-settings">
   <input id="midi-drums" type="checkbox">
+  <input id="humanizer-enabled" type="checkbox">
+  <input id="humanizer-amount" type="range" min="0" max="25" value="10">
+  <output id="humanizer-value"></output>
   <div class="drum-grid"></div>
+  <div class="rhythm-counts"></div>
+  <div class="note-grid"></div>
   <div class="rhythm-buttons"></div>
   <div class="accent-presets"><button type="button" data-preset="tresillo">Tresillo</button></div>
   <div id="rhythm-apply-controls">
@@ -42,16 +50,23 @@
     const same = (actual, expected, message) =>
       expect(JSON.stringify(actual) === JSON.stringify(expected), `${message} : ${JSON.stringify(actual)}`);
     const messages = [];
-    const first = { id: 'first', name: 'Synthé', state: 'connected', send: data => messages.push([...data]) };
+    const controls = [];
+    const first = { id: 'first', name: 'Synthé', state: 'connected',
+      send: data => ((data[0] & 0xf0) === 0xb0 ? controls : messages).push([...data]) };
     const secondMessages = [];
-    const second = { id: 'second', name: 'Autre', state: 'connected', send: data => secondMessages.push([...data]) };
+    const secondControls = [];
+    const second = { id: 'second', name: 'Autre', state: 'connected',
+      send: data => ((data[0] & 0xf0) === 0xb0 ? secondControls : secondMessages).push([...data]) };
     const access = { outputs: new Map([[first.id, first], [second.id, second]]) };
     const engine = new MusicEngine();
     const output = new MidiOutput(engine);
+    expect(output.masterVolume === 127 && output.channelVolumes.every(volume => volume === 102),
+      'Volume général à 100 % et huit canaux à 80 % par défaut');
     output.updateAccess(access);
     engine.noteOn(60);
     expect(output.muted && messages.length === 0, 'Sortie muette par défaut');
     expect(output.setMuted(false), 'Activation avec sortie et canal disponibles');
+    same(controls, [[0xb0, 7, 102]], 'Le volume initial à 80 % est transmis au canal');
     same(messages, [[0x90, 60, 100]], 'Activation d’une note interne maintenue');
     output.setChannel(2, true);
     same(messages.at(-1), [0x92, 60, 100], 'Ajout d’un canal pendant une note');
@@ -170,9 +185,21 @@
     same(messages.at(-1), [0x80, 70, 0], 'Une erreur libère les notes déjà envoyées');
     engine.clearNotes();
 
+    output.setMuted(false);
+    messages.length = 0;
+    const heldProgression = new ProgressionComponent(engine);
+    heldProgression.addChordObject(Chord.fromName('C', 'maj'));
+    heldProgression.steps[0].notePattern[0][1] = false;
+    heldProgression._playStepBeat(heldProgression.steps[0], 0);
+    messages.length = 0;
+    heldProgression._playStepBeat(heldProgression.steps[0], 0, true);
+    same(messages, [[0x80, 60, 0]], 'Une tenue raccourcie libère uniquement sa note MIDI');
+    engine.clearNotes();
+
     piano = { midiOutput: output, midiStatus: 'Test', _setPianoZoneHover() {} };
     _setupMidiSettings();
     _setupRhythmSettings();
+    output.onChange = () => piano.onMidiOutputChange();
     const clickDialog = (dialog, downOutside, upOutside) => {
       const rect = dialog.getBoundingClientRect();
       const eventAt = (type, outside) => {
@@ -185,6 +212,20 @@
     piano.onMidiSettings();
     expect(document.getElementById('midi-settings').open && !document.getElementById('rhythm-settings').open,
       'Le bouton MIDI ouvre uniquement les paramètres MIDI');
+    const masterKnob = document.getElementById('midi-master-volume');
+    const channelKnob = document.querySelector('.midi-channels input[type="range"][data-channel="0"]');
+    controls.length = 0;
+    masterKnob.value = '64';
+    masterKnob.dispatchEvent(new Event('input'));
+    channelKnob.value = '32';
+    channelKnob.dispatchEvent(new Event('input'));
+    expect(output.masterVolume === 64 && output.channelVolumes[0] === 32
+      && masterKnob.getAttribute('aria-valuetext') === '50 %'
+      && channelKnob.closest('.midi-volume-control').querySelector('output').textContent === '25 %',
+      'Les potards MIDI modifient les volumes et affichent leur valeur');
+    same(controls, [[0xb0, 7, 51], [0xb9, 7, 64], [0xb0, 7, 16]], 'Potards : volumes MIDI combinés');
+    output.setMasterVolume(127);
+    output.setChannelVolume(0, 127);
     const midiDialog = document.getElementById('midi-settings');
     clickDialog(midiDialog, false, false);
     expect(midiDialog.open, 'Un clic dans la fenêtre ne la ferme pas');
@@ -201,10 +242,44 @@
     piano.onRhythmSettings();
     expect(document.getElementById('rhythm-settings').open && !document.getElementById('midi-settings').open,
       'Le bouton rythme ouvre uniquement les paramètres de rythme');
+    const humanizerControl = document.getElementById('humanizer-enabled');
+    const humanizerAmount = document.getElementById('humanizer-amount');
+    expect(!humanizerControl.checked && humanizerAmount.value === '10', 'Humanizer désactivé à 10 % par défaut');
+    humanizerControl.click();
+    humanizerAmount.value = '25';
+    humanizerAmount.dispatchEvent(new Event('input'));
+    expect(progression.humanizerEnabled && progression.humanizerAmount === 25 &&
+      document.getElementById('humanizer-value').textContent === '25 %', 'Réglages Humanizer dans la fenêtre');
+    humanizerAmount.value = '10';
+    humanizerAmount.dispatchEvent(new Event('input'));
+    humanizerControl.click();
     clickDialog(document.getElementById('rhythm-settings'), true, true);
     expect(!document.getElementById('rhythm-settings').open, 'Un clic extérieur ferme les paramètres rythmiques');
     piano.onRhythmSettings();
     expect(document.querySelectorAll('.drum-step').length === 24, 'Trois rangées de huit cases');
+    expect(document.querySelectorAll('.note-step').length === 32, 'Quatre rangées de huit notes');
+    same([...document.querySelectorAll('.note-grid .note-label')].map(label => label.textContent),
+      ['7', '5', '3', '1'], 'Les degrés sont affichés de 7 en haut à 1 en bas');
+    const rootHit = document.querySelector('.note-step[data-degree-index="0"][data-subdivision="0"]');
+    const rootHold = document.querySelector('.note-step[data-degree-index="0"][data-subdivision="1"]');
+    const laterHold = document.querySelector('.note-step[data-degree-index="0"][data-subdivision="2"]');
+    expect(rootHit.textContent === '■' && rootHold.textContent === '' &&
+      rootHit.classList.contains('note-continues') && rootHold.classList.contains('note-held'),
+      'Une attaque et sa tenue sont visuellement raccordées');
+    rootHold.click();
+    expect(rootHold.getAttribute('aria-pressed') === 'false' &&
+      laterHold.getAttribute('aria-pressed') === 'false' && laterHold.disabled,
+      'Une tenue raccourcie cesse visuellement et ne peut pas reprendre sans attaque');
+    rootHold.click();
+    expect(laterHold.getAttribute('aria-pressed') === 'true' && !laterHold.disabled,
+      'La tenue suivante réapparaît lorsque la note précédente est réactivée');
+    const noteButton = document.querySelector('.note-step[data-degree-index="1"][data-subdivision="7"]');
+    noteButton.click();
+    expect(!progression.defaultNotePattern[1][7] && noteButton.getAttribute('aria-pressed') === 'false',
+      'Une case modifie le réglage courant des notes');
+    noteButton.click();
+    expect(progression.defaultNotePattern[1][7] && noteButton.getAttribute('aria-pressed') === 'true',
+      'Une deuxième pression réactive la note');
     const hat = document.querySelector('.drum-step[data-instrument="hihat"][data-index="1"]');
     hat.click();
     expect(progression.drumPattern.hihat[1] === 'closed' && hat.textContent === 'F', 'Charley fermé');
@@ -248,6 +323,98 @@
       'Sans Preview, le MIDI utilise le rythme enregistré');
     document.getElementById('rhythm-settings').close();
     progression.stop();
+
+    progression = new ProgressionComponent(engine);
+    progression.addChordObject(Chord.fromName('C', 'maj7'));
+    progression.addChordObject(Chord.fromName('G', 'maj'));
+    const [firstStep, secondStep] = progression.steps;
+    firstStep.rhythm[1] = 'hit';
+    firstStep.offbeats[0] = 'staccato';
+    firstStep.accents[1] = true;
+    firstStep.notePattern[2][1] = false;
+    secondStep.rhythm[0] = 'rest';
+    secondStep.notePattern.forEach(row => { row[0] = false; });
+    const savedSteps = JSON.stringify(progression.steps);
+    progression.selectedStep = firstStep;
+    piano.onRhythmSettings();
+    same(progression.defaultRhythm, firstStep.rhythm, 'Ouverture : rythme de la tuile sélectionnée');
+    same(progression.defaultOffbeats, firstStep.offbeats, 'Ouverture : contretemps de la tuile sélectionnée');
+    same(progression.defaultAccents, firstStep.accents, 'Ouverture : accents de la tuile sélectionnée');
+    same(progression.defaultNotePattern, firstStep.notePattern, 'Ouverture : notes de la tuile sélectionnée');
+    const staccato = document.querySelector('.note-step[data-degree-index="0"][data-subdivision="1"]');
+    expect(staccato.textContent === '•' && rootHit.textContent === '■',
+      'Le carré des frappes se distingue du point staccato');
+    staccato.click();
+    expect(JSON.stringify(progression.steps) === savedSteps, 'La modification du brouillon ne change pas les tuiles');
+    piano.onRhythmSettings();
+    expect(!progression.defaultNotePattern[0][1], 'Une fenêtre déjà ouverte conserve son brouillon');
+    document.getElementById('rhythm-settings').close();
+    progression.selectedStep = secondStep;
+    piano.onRhythmSettings();
+    same(progression.defaultRhythm, secondStep.rhythm, 'Une autre tuile fournit ses propres réglages');
+    document.getElementById('rhythm-settings').close();
+    progression.selectedStep = null;
+    progression.defaultRhythm[2] = 'staccato';
+    piano.onRhythmSettings();
+    expect(progression.defaultRhythm[2] === 'staccato', 'Sans tuile, le réglage courant reste inchangé');
+    document.getElementById('rhythm-settings').close();
+    progression.selectedStep = secondStep;
+    progression.play();
+    piano.onRhythmSettings();
+    same(progression.defaultRhythm, firstStep.rhythm, 'En lecture, la tuile jouée prime sur la sélection');
+    same(progression.defaultNotePattern, firstStep.notePattern, 'En lecture, les notes de la tuile jouée sont chargées');
+    expect(JSON.stringify(progression.steps) === savedSteps, 'L’ouverture ne modifie pas les tuiles');
+    document.getElementById('rhythm-settings').close();
+    progression.stop();
+    const volumeMessages = [];
+    const volumeEngine = new MusicEngine();
+    const volumePort = { id: 'volume', state: 'connected', send: data => volumeMessages.push([...data]) };
+    const otherPort = { id: 'other', state: 'connected', send: data => volumeMessages.push([...data]) };
+    const volumes = new MidiOutput(volumeEngine);
+    volumes.updateAccess({ outputs: new Map([[volumePort.id, volumePort], [otherPort.id, otherPort]]) });
+    volumes.setMasterVolume(64);
+    volumes.setChannelVolume(0, 32);
+    volumes.setChannelVolume(1, 100);
+    volumes.setDrums(true);
+    volumeEngine.noteOn(60);
+    same(volumeMessages, [], 'Les volumes réglés en sourdine ne sont pas envoyés avant activation');
+    volumes.setMuted(false);
+    same(volumeMessages, [[0xb0, 7, 16], [0xb9, 7, 64], [0x90, 60, 100]],
+      'Volumes appliqués avant les notes, y compris à la batterie');
+    volumeMessages.length = 0;
+    volumes.setChannel(1, true);
+    same(volumeMessages, [[0xb1, 7, 50], [0x91, 60, 100]],
+      'Un canal activé reçoit son volume avant sa note');
+    volumeMessages.length = 0;
+    volumes.setMasterVolume(127);
+    same(volumeMessages, [[0xb0, 7, 32], [0xb1, 7, 100], [0xb9, 7, 127]],
+      'Le volume général actualise chaque canal actif sans réattaquer les notes');
+    volumeMessages.length = 0;
+    volumes.setChannel(1, false);
+    volumeMessages.length = 0;
+    volumes.setChannelVolume(1, 0);
+    same(volumeMessages, [], 'Un canal désactivé conserve son réglage sans message');
+    volumes.setChannel(1, true);
+    same(volumeMessages, [[0xb1, 7, 0], [0x91, 60, 100]], 'Un volume nul est appliqué à la réactivation');
+    volumeMessages.length = 0;
+    volumes.selectOutput('other');
+    same(volumeMessages, [
+      [0x80, 60, 0], [0x81, 60, 0], [0xb0, 7, 32], [0xb1, 7, 0], [0xb9, 7, 127],
+      [0x90, 60, 100], [0x91, 60, 100]
+    ], 'Le changement de sortie réapplique les volumes avant de reprendre les notes');
+    const sentVolume = otherPort.send;
+    otherPort.send = data => {
+      if (data[0] === 0xb0) throw new Error('volume');
+      sentVolume(data);
+    };
+    volumeMessages.length = 0;
+    const originalConsoleError = console.error;
+    console.error = () => {};
+    try { volumes.setMasterVolume(64); } finally { console.error = originalConsoleError; }
+    expect(volumes.muted && volumes.error.includes('volume'), 'Une erreur de volume est signalée et met la sortie en sourdine');
+    same(volumeMessages, [[0x80, 60, 0], [0x81, 60, 0]], 'Une erreur de volume libère les notes actives');
+    otherPort.send = sentVolume;
+    volumes.setMuted(true);
     document.getElementById('result').textContent = 'Tous les tests de sortie MIDI ont réussi.';
   } catch (error) {
     document.getElementById('result').textContent = `ÉCHEC : ${error.stack}`;

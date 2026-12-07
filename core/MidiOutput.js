@@ -4,10 +4,13 @@ class MidiOutput {
     this.outputId = null;
     this.muted = true;
     this.channels = new Set([0]);
+    this.masterVolume = 127;
+    this.channelVolumes = Array(8).fill(102);
     this.drumsEnabled = false;
     this.drumNotes = new Map();
     this.notes = new Map();
     this.sent = new Map();
+    this.sentVolumes = new Map();
     this.error = '';
     this.onChange = onChange;
     engine.subscribe((_, type, details) => {
@@ -77,6 +80,29 @@ class MidiOutput {
     this.onChange();
   }
 
+  setMasterVolume(volume) {
+    this._validateVolume(volume);
+    this.masterVolume = volume;
+    this._sync();
+    this.onChange();
+  }
+
+  setChannelVolume(channel, volume) {
+    if (!Number.isInteger(channel) || channel < 0 || channel >= this.channelVolumes.length) {
+      throw new Error('Canal MIDI invalide.');
+    }
+    this._validateVolume(volume);
+    this.channelVolumes[channel] = volume;
+    this._sync();
+    this.onChange();
+  }
+
+  _validateVolume(volume) {
+    if (!Number.isInteger(volume) || volume < 0 || volume > 127) {
+      throw new Error('Volume MIDI invalide.');
+    }
+  }
+
   setDrums(enabled) {
     this.drumsEnabled = enabled;
     if (!enabled) this.stopDrum();
@@ -85,7 +111,10 @@ class MidiOutput {
     this.onChange();
   }
 
-  playDrum(midi = PGDrumNotes.kick) {
+  playDrum(midi = PGDrumNotes.kick, velocity = PGDrumVelocity) {
+    if (!Number.isInteger(velocity) || velocity < 1 || velocity > 127) {
+      throw new Error('Vélocité MIDI invalide.');
+    }
     if (this.muted || !this.drumsEnabled) return;
     const port = this.outputs().find(output => output.id === this.outputId);
     if (!port) return;
@@ -93,7 +122,7 @@ class MidiOutput {
     if (midi === PGDrumNotes.open) this.stopDrum(PGDrumNotes.closed);
     this.stopDrum(midi);
     if (this.muted) return;
-    if (!this._send(port, [0x99, midi, PGDrumVelocity])) {
+    if (!this._send(port, [0x99, midi, velocity])) {
       this._sync();
       this.onChange();
       return;
@@ -133,12 +162,21 @@ class MidiOutput {
     if (this.muted) this.stopDrum();
     const port = this.outputs().find(output => output.id === this.outputId);
     const wanted = new Map();
+    const wantedVolumes = new Map();
     if (!this.muted && port) {
       for (const channel of this.channels) {
+        const volume = Math.round(this.masterVolume * (this.channelVolumes[channel] ?? 127) / 127);
+        wantedVolumes.set(`${port.id}:${channel}`, { port, channel, volume });
         for (const [midi, velocity] of this.notes) {
           wanted.set(`${port.id}:${channel}:${midi}`, { port, channel, midi, velocity });
         }
       }
+      if (this.drumsEnabled) {
+        wantedVolumes.set(`${port.id}:9`, { port, channel: 9, volume: this.masterVolume });
+      }
+    }
+    for (const key of this.sentVolumes.keys()) {
+      if (!wantedVolumes.has(key)) this.sentVolumes.delete(key);
     }
     let failed = false;
     for (const [key, note] of this.sent) {
@@ -155,6 +193,16 @@ class MidiOutput {
       return;
     }
     if (this.muted) return;
+    for (const [key, setting] of wantedVolumes) {
+      if (this.sentVolumes.get(key) !== setting.volume) {
+        if (!this._send(setting.port, [0xb0 + setting.channel, 7, setting.volume])) {
+          this._sync();
+          this.onChange();
+          return;
+        }
+        this.sentVolumes.set(key, setting.volume);
+      }
+    }
     for (const [key, note] of wanted) {
       if (!this.sent.has(key)) {
         if (!this._send(note.port, [0x90 + note.channel, note.midi, note.velocity])) {

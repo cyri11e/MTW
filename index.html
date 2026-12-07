@@ -26,19 +26,27 @@
             <label for="midi-output">Appareil</label>
             <select id="midi-output"></select>
           </div>
-          <fieldset>
+          <div class="midi-mixer">
+            <label class="midi-volume-control midi-master-volume">
+              <span>Général</span>
+              <input id="midi-master-volume" type="range" min="0" max="127" value="127" aria-label="Volume général">
+              <output for="midi-master-volume">100 %</output>
+            </label>
+            <fieldset>
             <legend>Canaux de sortie</legend>
             <div class="midi-channels">
-              <label><input type="checkbox" value="0"> 1</label>
-              <label><input type="checkbox" value="1"> 2</label>
-              <label><input type="checkbox" value="2"> 3</label>
-              <label><input type="checkbox" value="3"> 4</label>
-              <label><input type="checkbox" value="4"> 5</label>
-              <label><input type="checkbox" value="5"> 6</label>
-              <label><input type="checkbox" value="6"> 7</label>
-              <label><input type="checkbox" value="7"> 8</label>
+              <div><label><input type="checkbox" value="0"> 1</label><label class="midi-volume-control"><input type="range" min="0" max="127" value="102" data-channel="0" aria-label="Volume canal 1"><output>80 %</output></label></div>
+              <div><label><input type="checkbox" value="1"> 2</label><label class="midi-volume-control"><input type="range" min="0" max="127" value="102" data-channel="1" aria-label="Volume canal 2"><output>80 %</output></label></div>
+              <div><label><input type="checkbox" value="2"> 3</label><label class="midi-volume-control"><input type="range" min="0" max="127" value="102" data-channel="2" aria-label="Volume canal 3"><output>80 %</output></label></div>
+              <div><label><input type="checkbox" value="3"> 4</label><label class="midi-volume-control"><input type="range" min="0" max="127" value="102" data-channel="3" aria-label="Volume canal 4"><output>80 %</output></label></div>
+              <div><label><input type="checkbox" value="4"> 5</label><label class="midi-volume-control"><input type="range" min="0" max="127" value="102" data-channel="4" aria-label="Volume canal 5"><output>80 %</output></label></div>
+              <div><label><input type="checkbox" value="5"> 6</label><label class="midi-volume-control"><input type="range" min="0" max="127" value="102" data-channel="5" aria-label="Volume canal 6"><output>80 %</output></label></div>
+              <div><label><input type="checkbox" value="6"> 7</label><label class="midi-volume-control"><input type="range" min="0" max="127" value="102" data-channel="6" aria-label="Volume canal 7"><output>80 %</output></label></div>
+              <div><label><input type="checkbox" value="7"> 8</label><label class="midi-volume-control"><input type="range" min="0" max="127" value="102" data-channel="7" aria-label="Volume canal 8"><output>80 %</output></label></div>
             </div>
-          </fieldset>
+            </fieldset>
+          </div>
+          <small>Glisser verticalement ou utiliser les flèches. Volume général : canaux actifs et batterie (MIDI CC 7).</small>
         </div>
         <p id="midi-output-status" role="status"></p>
       </dialog>
@@ -47,7 +55,14 @@
           <h2 id="rhythm-settings-title">Rythme et batterie</h2>
           <form method="dialog"><button class="settings-close" type="submit" aria-label="Fermer">×</button></form>
         </header>
-        <label class="midi-drums"><input id="midi-drums" type="checkbox"> Batterie (canal MIDI 10)</label>
+        <div class="rhythm-global-controls">
+          <label class="midi-drums"><input id="midi-drums" type="checkbox"> Batterie (canal MIDI 10)</label>
+          <label><input id="humanizer-enabled" type="checkbox"> Humanizer</label>
+          <label for="humanizer-amount">Variation</label>
+          <input id="humanizer-amount" type="range" min="0" max="25" value="10">
+          <output id="humanizer-value" for="humanizer-amount">10 %</output>
+        </div>
+        <small>Humanizer : retard jusqu’au pourcentage d’un temps et vélocité ± ce pourcentage, pour le séquenceur et la batterie.</small>
         <div class="rhythm-settings-content">
         <fieldset class="drum-pattern">
           <legend>Batterie · motif du morceau</legend>
@@ -56,9 +71,11 @@
         </fieldset>
         <fieldset class="rhythm-default">
           <legend>Rythme et accents</legend>
-          <div class="rhythm-buttons">
-          </div>
-          <small>● Frappé · • Staccato · X Silence · ○ Tenu</small>
+          <div class="rhythm-counts" aria-label="Accents des temps et contretemps"></div>
+          <div class="note-grid" aria-label="Notes de l'accord par temps et contretemps"></div>
+          <small>■ attaque · Case bleue vide : tenue (clic pour couper)<br>3 inclut 2 / 4 · 7 inclut 6 / 9 · Une tenue au début dépend de la tuile précédente</small>
+          <div class="rhythm-buttons"></div>
+          <small>■ Frappé · • Staccato · X Silence · ○ Tenu</small>
           <div class="rhythm-actions">
             <div class="accent-presets">
               <button type="button" data-preset="first">1st beat</button>

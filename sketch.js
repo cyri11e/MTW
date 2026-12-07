@@ -59,8 +59,8 @@ function _buildResponsiveComponents() {
 
   piano.onSustainPedal = () => progression.captureFromSustain();
   piano.isSequencePlaying = () => progression.isPlaying;
-  progression.onDrumStep = notes => {
-    for (const note of notes) piano.midiOutput.playDrum(note);
+  progression.onDrumStep = (notes, index, velocity) => {
+    for (const note of notes) piano.midiOutput.playDrum(note, velocity);
   };
   progression.onPlaybackStop = () => piano.midiOutput.stopDrum();
   progression.getFretboardState = () => piano.getFretboardState();
@@ -127,6 +127,15 @@ function _setupMidiSettings() {
   const select = document.getElementById('midi-output');
   const status = document.getElementById('midi-output-status');
   const channels = dialog.querySelectorAll('.midi-channels input[type="checkbox"]');
+  const masterVolume = document.getElementById('midi-master-volume');
+  const channelVolumes = dialog.querySelectorAll('.midi-channels input[type="range"]');
+  const updateVolume = (input, value) => {
+    const percent = Math.round(value * 100 / 127);
+    input.value = String(value);
+    input.closest('.midi-volume-control').querySelector('output').textContent = `${percent} %`;
+    input.setAttribute('aria-valuetext', `${percent} %`);
+    input.title = 'Glisser verticalement ou utiliser les flèches';
+  };
   const update = () => {
     const outputs = piano.midiOutput.outputs();
     select.replaceChildren();
@@ -139,12 +148,20 @@ function _setupMidiSettings() {
     select.value = piano.midiOutput.outputId || '';
     select.disabled = !outputs.length;
     for (const input of channels) input.checked = piano.midiOutput.channels.has(Number(input.value));
+    updateVolume(masterVolume, piano.midiOutput.masterVolume);
+    for (const input of channelVolumes) {
+      updateVolume(input, piano.midiOutput.channelVolumes[Number(input.dataset.channel)]);
+    }
     status.textContent = piano.midiOutput.error || (!outputs.length ? piano.midiStatus : '');
     if (typeof piano.onRhythmOutputChange === 'function') piano.onRhythmOutputChange();
   };
   select.addEventListener('change', () => piano.midiOutput.selectOutput(select.value));
   for (const input of channels) {
     input.addEventListener('change', () => piano.midiOutput.setChannel(Number(input.value), input.checked));
+  }
+  masterVolume.addEventListener('input', () => piano.midiOutput.setMasterVolume(Number(masterVolume.value)));
+  for (const input of channelVolumes) {
+    input.addEventListener('input', () => piano.midiOutput.setChannelVolume(Number(input.dataset.channel), Number(input.value)));
   }
   piano.onMidiOutputChange = update;
   piano.onMidiSettings = () => {
@@ -160,6 +177,9 @@ function _setupRhythmSettings() {
   const dialog = document.getElementById('rhythm-settings');
   _closeOnOutsideClick(dialog);
   const drums = document.getElementById('midi-drums');
+  const humanizer = document.getElementById('humanizer-enabled');
+  const humanizerAmount = document.getElementById('humanizer-amount');
+  const humanizerValue = document.getElementById('humanizer-value');
   const drumGrid = dialog.querySelector('.drum-grid');
   const drumNames = { kick: 'Kick', snare: 'Snare', hihat: 'Charley' };
   const drumStates = { off: 'éteint', closed: 'fermé', open: 'ouvert' };
@@ -206,12 +226,11 @@ function _setupRhythmSettings() {
   drums.addEventListener('change', () => piano.midiOutput.setDrums(drums.checked));
   piano.onRhythmOutputChange = updateDrums;
   const rhythmGrid = dialog.querySelector('.rhythm-buttons');
+  const rhythmCounts = dialog.querySelector('.rhythm-counts');
+  const noteGrid = dialog.querySelector('.note-grid');
   if (rhythmGrid) {
+    rhythmCounts.appendChild(document.createElement('span'));
     for (let beat = 0; beat < PGBeatsPerMeasure; beat++) {
-      const column = document.createElement('div');
-      column.className = 'rhythm-column';
-      const labels = document.createElement('div');
-      labels.className = 'rhythm-labels';
       const cell = document.createElement('div');
       cell.className = 'rhythm-cell';
       for (let part = 0; part < 2; part++) {
@@ -220,19 +239,37 @@ function _setupRhythmSettings() {
         label.className = 'accent-control';
         label.dataset.index = String(beat * 2 + part);
         label.textContent = part ? '&' : String(beat + 1);
-        labels.appendChild(label);
+        rhythmCounts.appendChild(label);
         const symbol = document.createElement('button');
         symbol.type = 'button';
         symbol.className = `rhythm-symbol ${part ? 'offbeat' : 'beat'}`;
         symbol.dataset.beat = String(beat);
         cell.appendChild(symbol);
       }
-      column.append(labels, cell);
-      rhythmGrid.appendChild(column);
+      rhythmGrid.appendChild(cell);
+    }
+  }
+  for (let degreeIndex = PGNoteDegrees.length - 1; degreeIndex >= 0; degreeIndex--) {
+    const label = document.createElement('span');
+    label.className = 'note-label';
+    label.textContent = String(PGNoteDegrees[degreeIndex]);
+    noteGrid.appendChild(label);
+    for (let subdivision = 0; subdivision < PGBeatsPerMeasure * 2; subdivision++) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'note-step';
+      button.dataset.degreeIndex = String(degreeIndex);
+      button.dataset.subdivision = String(subdivision);
+      button.addEventListener('click', () => {
+        progression.changeDefaultNote(degreeIndex, subdivision);
+        updateRhythm();
+      });
+      noteGrid.appendChild(button);
     }
   }
   const rhythmButtons = dialog.querySelectorAll('.rhythm-symbol');
   const accentButtons = dialog.querySelectorAll('.accent-control');
+  const noteButtons = dialog.querySelectorAll('.note-step');
   const presetButtons = dialog.querySelectorAll('.accent-presets button');
   const applyControls = document.getElementById('rhythm-apply-controls');
   const applyButton = document.getElementById('rhythm-apply');
@@ -250,6 +287,7 @@ function _setupRhythmSettings() {
       : scope === 'section' ? `Section : ${progression.sections[progression.sectionIndex].name}` : 'Toutes les sections';
   };
   const updateRhythm = () => {
+    const noteActivity = progression.defaultNoteActivity();
     for (const button of rhythmButtons) {
       const beat = Number(button.dataset.beat);
       const offbeat = button.classList.contains('offbeat');
@@ -265,6 +303,27 @@ function _setupRhythmSettings() {
       button.setAttribute('aria-pressed', String(accented));
       button.setAttribute('aria-label', `Accent ${Math.floor(index / 2) + 1}${index % 2 ? ' et' : ''}`);
     }
+    for (const button of noteButtons) {
+      const degreeIndex = Number(button.dataset.degreeIndex);
+      const subdivision = Number(button.dataset.subdivision);
+      const state = progression._rhythmState(progression.defaultRhythm, progression.defaultOffbeats, subdivision);
+      const active = noteActivity[degreeIndex][subdivision];
+      const previous = progression._previousNoteActivity(
+        progression.defaultRhythm, progression.defaultOffbeats, noteActivity, subdivision);
+      const held = active && state === 'hold';
+      const continues = active && subdivision + 1 < PGBeatsPerMeasure * 2 &&
+        progression._rhythmState(progression.defaultRhythm, progression.defaultOffbeats, subdivision + 1) === 'hold' &&
+        noteActivity[degreeIndex][subdivision + 1];
+      const description = !active ? 'silencieuse' : held ? 'tenue' : state === 'staccato' ? 'staccato' : 'frappée';
+      const label = `Note ${PGNoteDegrees[degreeIndex]}, ${Math.floor(subdivision / 2) + 1}${subdivision % 2 ? ' et' : ''} : ${description}`;
+      button.textContent = !active ? '—' : held ? '' : PGRhythmSymbols[state];
+      button.disabled = state === 'hold' && !active && !previous[degreeIndex];
+      button.classList.toggle('note-held', held && subdivision > 0);
+      button.classList.toggle('note-continues', continues);
+      button.setAttribute('aria-pressed', String(active));
+      button.setAttribute('aria-label', label);
+      button.title = label;
+    }
     for (const button of presetButtons) {
       const preset = PGAccentPresets[button.dataset.preset];
       button.setAttribute('aria-pressed', String(progression.defaultAccents.every((accent, index) => accent === preset.includes(index))));
@@ -275,6 +334,9 @@ function _setupRhythmSettings() {
     applyButton.hidden = progression.isPlaying;
     previewControl.hidden = !progression.isPlaying;
     preview.checked = progression.rhythmPreview;
+    humanizer.checked = progression.humanizerEnabled;
+    humanizerAmount.value = String(progression.humanizerAmount);
+    humanizerValue.textContent = `${progression.humanizerAmount} %`;
     updateTarget();
     updateRhythm();
     updateDrums();
@@ -307,8 +369,15 @@ function _setupRhythmSettings() {
   preview.addEventListener('change', () => {
     progression.rhythmPreview = preview.checked;
   });
+  const changeHumanizer = () => {
+    progression.setHumanizer(humanizer.checked, Number(humanizerAmount.value));
+    humanizerValue.textContent = `${progression.humanizerAmount} %`;
+  };
+  humanizer.addEventListener('change', changeHumanizer);
+  humanizerAmount.addEventListener('input', changeHumanizer);
   piano.onRhythmSettings = () => {
     piano._setPianoZoneHover(false);
+    if (!dialog.open) progression.loadCurrentStepRhythm();
     update();
     if (!dialog.open) dialog.showModal();
   };
