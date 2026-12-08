@@ -454,6 +454,35 @@
     playback.addChordObject(Chord.fromName('G', 'maj'));
     playback.steps[0].rhythm = ['hit', 'hold', 'hold', 'hit'];
     playback.steps[1].rhythm = ['hold', 'hit', 'rest', 'hold'];
+
+    const countIn = new ProgressionComponent(new MusicEngine(), { countInBeats: 4 });
+    countIn.addChordObject(Chord.fromName('C', 'maj'));
+    const originalSetTimeout = window.setTimeout;
+    const originalClearTimeout = window.clearTimeout;
+    let countInTimer;
+    window.setTimeout = callback => { countInTimer = callback; return 1; };
+    window.clearTimeout = () => { countInTimer = null; };
+    try {
+      countIn.play();
+      expect(countIn.countInBeat === 1 && countIn.engine.activeNotes.size === 0,
+        'Le compte à rebours commence avant la séquence');
+      for (let beat = 2; beat <= 4; beat++) {
+        const tick = countInTimer;
+        countInTimer = null;
+        tick();
+        expect(countIn.countInBeat === beat, `Le compte à rebours affiche ${beat}`);
+      }
+      const finalTick = countInTimer;
+      countInTimer = null;
+      finalTick();
+      expect(countIn.countInBeat === 0 && countIn.engine.activeNotes.size > 0,
+        'La séquence démarre après le quatrième temps');
+    } finally {
+      countIn.stop();
+      window.setTimeout = originalSetTimeout;
+      window.clearTimeout = originalClearTimeout;
+    }
+
     playback.play();
     const firstNotes = [...playbackEngine.activeNotes.keys()].join(',');
     playback._onBeat(); playback._onBeat(); playback._onBeat();

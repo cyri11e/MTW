@@ -32,7 +32,8 @@ function _buildResponsiveComponents() {
       y: ry(PGY),
       width: rx(PGW),
       height: ry(PGH),
-      maxSlots: PGMaxSlots
+      maxSlots: PGMaxSlots,
+      countInBeats: 4
     });
   } else {
     progression.x = rx(PGX);
@@ -456,6 +457,18 @@ function draw() {
   if (!progression.maximized || monitor.area) monitor.draw();
   degreesGrid.drawZoomedCard();
   progression.drawDragPreview(degreesGrid);
+  if (progression.countInBeat > 0) {
+    push();
+    noStroke();
+    fill(0, 0, 0, 150);
+    rect(0, 0, width, height);
+    fill(AppTextPrimary);
+    textStyle(BOLD);
+    textSize(Math.min(width, height) * 0.4);
+    textAlign(CENTER, CENTER);
+    text(String(progression.countInBeat), width / 2, height / 2);
+    pop();
+  }
 }
 
 function mousePressed(event) {

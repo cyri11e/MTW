@@ -1,5 +1,5 @@
 class ProgressionComponent {
-  constructor(engine, { x, y, width, height, maxSlots = PGMaxSlots } = {}) {
+  constructor(engine, { x, y, width, height, maxSlots = PGMaxSlots, countInBeats = 0 } = {}) {
     this.engine = engine;
     this.x = x;
     this.y = y;
@@ -16,6 +16,8 @@ class ProgressionComponent {
 
     this.bpm = PGDefaultBpm;
     this.beatsPerChord = PGBeatsPerMeasure;
+    this.countInBeats = Math.max(0, Math.floor(countInBeats));
+    this.countInBeat = 0;
     this.isPlaying = false;
     this.playAll = false;
     this.currentStepIndex = -1;
@@ -26,6 +28,7 @@ class ProgressionComponent {
     this._stepBeatIndex = 0;
     this._beatsLeft = 0;
     this._timerId = null;
+    this._countInTimer = null;
     this._offbeatTimer = null;
     this._offbeatPlayed = false;
     this._staccatoTimer = null;
@@ -211,7 +214,10 @@ class ProgressionComponent {
       return;
     }
 
-    if (this._timerId) clearInterval(this._timerId);
+    if (this._timerId !== null) clearInterval(this._timerId);
+    if (this._countInTimer !== null) clearTimeout(this._countInTimer);
+    this._timerId = null;
+    this._countInTimer = null;
     this._cancelOffbeat();
     this._cancelStaccato();
     this._cancelPendingNotes();
@@ -226,6 +232,33 @@ class ProgressionComponent {
     this.currentStepIndex = -1;
     this._sectionPass = 0;
     this._drumBeatIndex = 0;
+    if (this.countInBeats > 0) {
+      this.countInBeat = 1;
+      this._scheduleCountIn();
+      if (typeof loop === 'function') loop();
+      if (typeof redraw === 'function') redraw();
+      return;
+    }
+
+    this._beginPlayback();
+  }
+
+  _scheduleCountIn() {
+    this._countInTimer = setTimeout(() => {
+      this._countInTimer = null;
+      if (!this.isPlaying) return;
+      if (this.countInBeat >= this.countInBeats) {
+        this.countInBeat = 0;
+        this._beginPlayback();
+      } else {
+        this.countInBeat++;
+        this._scheduleCountIn();
+        if (typeof redraw === 'function') redraw();
+      }
+    }, this._beatMs());
+  }
+
+  _beginPlayback() {
     this._triggerNextMeasure();
     if (this.isPlaying) this._triggerDrumStep(false);
     this._scheduleOffbeat();
@@ -238,11 +271,16 @@ class ProgressionComponent {
 
   stop() {
     this.isPlaying = false;
+    this.countInBeat = 0;
     this.currentStepIndex = -1;
     this._sectionPass = 0;
-    if (this._timerId) {
+    if (this._timerId !== null) {
       clearInterval(this._timerId);
       this._timerId = null;
+    }
+    if (this._countInTimer !== null) {
+      clearTimeout(this._countInTimer);
+      this._countInTimer = null;
     }
     this._cancelStaccato();
     this._cancelOffbeat();
@@ -259,6 +297,12 @@ class ProgressionComponent {
   setBpm(newBpm) {
     this.bpm = Math.max(PGMinBpm, Math.min(PGMaxBpm, Math.round(newBpm)));
     if (this.isPlaying) {
+      if (this._countInTimer !== null) {
+        clearTimeout(this._countInTimer);
+        this._scheduleCountIn();
+        if (typeof redraw === 'function') redraw();
+        return;
+      }
       clearInterval(this._timerId);
       if (this._offbeatTimer !== null) {
         this._cancelOffbeat();

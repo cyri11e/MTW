@@ -213,7 +213,7 @@ const PGBeatBtnH         = 2.4;           // Hauteur des boutons ÷ / × (échel
 const PGBeatBtnFont      = 1.15;          // Police des boutons ÷ / ×
 const PGRepeatFont       = 2.0;           // Police du décompte de répétitions (×4, ×3, ×2)
 const PGBeatBtnInk       = 'rgba(255,255,255,0.55)'; // Encre des boutons ÷ / ×
-const PGMaxSlots         = 12;             // 8 mesures max
+const PGMaxSlots         = 8;             // 8 mesures max
 
 const PGHeaderH          = 3.6;           // Hauteur barre Play/BPM/Capture
 const PGPlayBtnW         = 3.6;           // Largeur de chaque bouton de lecture
