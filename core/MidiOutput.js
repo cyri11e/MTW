@@ -7,6 +7,7 @@ class MidiOutput {
     this.masterVolume = 127;
     this.channelVolumes = Array(8).fill(102);
     this.drumsEnabled = false;
+    this.drumPreviewEnabled = false;
     this.drumNotes = new Map();
     this.notes = new Map();
     this.sent = new Map();
@@ -74,7 +75,7 @@ class MidiOutput {
   setChannel(channel, enabled) {
     if (enabled) this.channels.add(channel);
     else this.channels.delete(channel);
-    if (!this.channels.size && !this.drumsEnabled) this.muted = true;
+    if (!this.channels.size && !this.drumsEnabled && !this.drumPreviewEnabled) this.muted = true;
     this.error = '';
     this._sync();
     this.onChange();
@@ -105,17 +106,34 @@ class MidiOutput {
 
   setDrums(enabled) {
     this.drumsEnabled = enabled;
-    if (!enabled) this.stopDrum();
-    if (!enabled && !this.channels.size) this.muted = true;
+    if (!enabled && !this.drumPreviewEnabled) this.stopDrum();
+    if (!enabled && !this.channels.size && !this.drumPreviewEnabled) this.muted = true;
     this._sync();
     this.onChange();
+  }
+
+  setDrumPreview(enabled) {
+    const available = this.outputs().some(port => port.id === this.outputId);
+    if (enabled && (this.muted || !available)) {
+      this.error = !available ? 'Aucune sortie MIDI disponible.' : 'Activez la sortie MIDI pour préécouter la batterie.';
+      this.onChange();
+      return false;
+    }
+    this.drumPreviewEnabled = enabled;
+    if (!enabled) {
+      this.stopDrum();
+      if (!this.channels.size && !this.drumsEnabled) this.muted = true;
+    }
+    this._sync();
+    this.onChange();
+    return !enabled || !this.muted;
   }
 
   playDrum(midi = PGDrumNotes.kick, velocity = PGDrumVelocity) {
     if (!Number.isInteger(velocity) || velocity < 1 || velocity > 127) {
       throw new Error('Vélocité MIDI invalide.');
     }
-    if (this.muted || !this.drumsEnabled) return;
+    if (this.muted || (!this.drumsEnabled && !this.drumPreviewEnabled)) return;
     const port = this.outputs().find(output => output.id === this.outputId);
     if (!port) return;
     if (midi === PGDrumNotes.closed) this.stopDrum(PGDrumNotes.open);
@@ -159,7 +177,10 @@ class MidiOutput {
   }
 
   _sync() {
-    if (this.muted) this.stopDrum();
+    if (this.muted) {
+      this.drumPreviewEnabled = false;
+      this.stopDrum();
+    }
     const port = this.outputs().find(output => output.id === this.outputId);
     const wanted = new Map();
     const wantedVolumes = new Map();
@@ -171,7 +192,7 @@ class MidiOutput {
           wanted.set(`${port.id}:${channel}:${midi}`, { port, channel, midi, velocity });
         }
       }
-      if (this.drumsEnabled) {
+      if (this.drumsEnabled || this.drumPreviewEnabled) {
         wantedVolumes.set(`${port.id}:9`, { port, channel: 9, volume: this.masterVolume });
       }
     }

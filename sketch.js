@@ -63,7 +63,11 @@ function _buildResponsiveComponents() {
   progression.onDrumStep = (notes, index, velocity) => {
     for (const note of notes) piano.midiOutput.playDrum(note, velocity);
   };
-  progression.onPlaybackStop = () => piano.midiOutput.stopDrum();
+  progression.onPlaybackStop = () => {
+    if (piano.midiOutput.drumPreviewEnabled) piano.midiOutput.setDrumPreview(false);
+    else piano.midiOutput.stopDrum();
+    if (typeof piano.onRhythmPlaybackStop === 'function') piano.onRhythmPlaybackStop();
+  };
   progression.getFretboardState = () => piano.getFretboardState();
   progression.applyFretboardState = (state) => piano.applyFretboardState(state);
 }
@@ -183,6 +187,13 @@ function _setupRhythmSettings() {
   const humanizerValue = document.getElementById('humanizer-value');
   const countIn = document.getElementById('rhythm-count-in');
   const drumGrid = dialog.querySelector('.drum-grid');
+  const drumPresetButtons = dialog.querySelectorAll('.drum-presets button');
+  const drumPreview = document.getElementById('drum-preview');
+  const drumApply = document.getElementById('drum-apply');
+  const drumBpm = document.getElementById('drum-bpm');
+  const drumStatus = document.getElementById('drum-status');
+  drumBpm.min = String(PGMinBpm);
+  drumBpm.max = String(PGMaxBpm);
   const drumNames = { kick: 'Kick', snare: 'Snare', hihat: 'Charley' };
   const drumStates = { off: 'éteint', closed: 'fermé', open: 'ouvert' };
   drumGrid.appendChild(document.createElement('span'));
@@ -212,6 +223,7 @@ function _setupRhythmSettings() {
   }
   const updateDrums = () => {
     drums.checked = piano.midiOutput.drumsEnabled;
+    drumStatus.textContent = piano.midiOutput.error;
     for (const button of drumGrid.querySelectorAll('.drum-step')) {
       const instrument = button.dataset.instrument;
       const index = Number(button.dataset.index);
@@ -224,9 +236,23 @@ function _setupRhythmSettings() {
       button.setAttribute('aria-pressed', String(active));
       button.title = label;
     }
+    for (const button of drumPresetButtons) {
+      const preset = PGDrumPresets[button.dataset.drumPreset];
+      const matches = ['kick', 'snare', 'hihat'].every(instrument =>
+        progression.drumPattern[instrument].every((value, index) => {
+          const enabled = preset[instrument].includes(index + 1);
+          return instrument === 'hihat' ? value === (enabled ? 'closed' : 'off') : value === enabled;
+        }));
+      button.setAttribute('aria-pressed', String(matches));
+    }
   };
+  for (const button of drumPresetButtons) {
+    button.addEventListener('click', () => {
+      progression.setDrumPreset(button.dataset.drumPreset);
+      updateDrums();
+    });
+  }
   drums.addEventListener('change', () => piano.midiOutput.setDrums(drums.checked));
-  piano.onRhythmOutputChange = updateDrums;
   const rhythmGrid = dialog.querySelector('.rhythm-buttons');
   const rhythmCounts = dialog.querySelector('.rhythm-counts');
   const noteGrid = dialog.querySelector('.note-grid');
@@ -252,11 +278,19 @@ function _setupRhythmSettings() {
     }
   }
   for (let degreeIndex = PGNoteDegrees.length - 1; degreeIndex >= 0; degreeIndex--) {
-    const label = document.createElement('span');
+    const label = document.createElement('button');
+    label.type = 'button';
     label.className = 'note-label';
+    label.dataset.degreeIndex = String(degreeIndex);
     label.textContent = String(PGNoteDegrees[degreeIndex]);
+    label.addEventListener('click', () => {
+      progression.toggleDefaultNoteRow(degreeIndex);
+      updateRhythm();
+    });
     noteGrid.appendChild(label);
     for (let subdivision = 0; subdivision < PGBeatsPerMeasure * 2; subdivision++) {
+      const cell = document.createElement('div');
+      cell.className = 'note-cell';
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'note-step';
@@ -266,13 +300,58 @@ function _setupRhythmSettings() {
         progression.changeDefaultNote(degreeIndex, subdivision);
         updateRhythm();
       });
-      noteGrid.appendChild(button);
+      cell.appendChild(button);
+      for (const edge of ['start', 'end']) {
+        const handle = document.createElement('span');
+        handle.className = `note-handle note-handle-${edge}`;
+        handle.setAttribute('role', 'slider');
+        handle.setAttribute('tabindex', '0');
+        handle.setAttribute('aria-valuemin', '0');
+        handle.setAttribute('aria-valuemax', '6');
+        handle.hidden = true;
+        let dragStart = null;
+        let dragOffset = 0;
+        handle.addEventListener('pointerdown', event => {
+          if (event.button !== 0) return;
+          event.preventDefault();
+          dragStart = event.clientX;
+          const rect = cell.getBoundingClientRect();
+          dragOffset = event.clientX - rect.left - Number(handle.getAttribute('aria-valuenow')) / 6 * rect.width;
+          handle.setPointerCapture(event.pointerId);
+        });
+        handle.addEventListener('pointermove', event => {
+          if (dragStart === null || Math.abs(event.clientX - dragStart) < 2) return;
+          const rect = cell.getBoundingClientRect();
+          const position = Math.max(0, Math.min(6, (event.clientX - dragOffset - rect.left) / rect.width * 6));
+          const tick = PGNoteTimingTicks.reduce((nearest, value) =>
+            Math.abs(value - position) < Math.abs(nearest - position) ? value : nearest);
+          if (progression.setDefaultNoteTiming(degreeIndex, subdivision, edge, tick)) updateRhythm();
+        });
+        const endDrag = () => { dragStart = null; };
+        handle.addEventListener('pointerup', endDrag);
+        handle.addEventListener('pointercancel', endDrag);
+        handle.addEventListener('lostpointercapture', endDrag);
+        handle.addEventListener('keydown', event => {
+          if (!['ArrowLeft', 'ArrowDown', 'ArrowRight', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+          event.preventDefault();
+          const current = Number(handle.getAttribute('aria-valuenow'));
+          const position = PGNoteTimingTicks.indexOf(current);
+          const next = event.key === 'Home' ? 0 : event.key === 'End' ? PGNoteTimingTicks.length - 1
+            : Math.max(0, Math.min(PGNoteTimingTicks.length - 1,
+              position + (['ArrowLeft', 'ArrowDown'].includes(event.key) ? -1 : 1)));
+          if (progression.setDefaultNoteTiming(degreeIndex, subdivision, edge, PGNoteTimingTicks[next])) updateRhythm();
+        });
+        cell.appendChild(handle);
+      }
+      noteGrid.appendChild(cell);
     }
   }
   const rhythmButtons = dialog.querySelectorAll('.rhythm-symbol');
   const accentButtons = dialog.querySelectorAll('.accent-control');
   const noteButtons = dialog.querySelectorAll('.note-step');
+  const noteRows = dialog.querySelectorAll('.note-label');
   const presetButtons = dialog.querySelectorAll('.accent-presets button');
+  const chordPresetButtons = dialog.querySelectorAll('.chord-playing-presets button');
   const applyControls = document.getElementById('rhythm-apply-controls');
   const applyButton = document.getElementById('rhythm-apply');
   const preview = document.getElementById('rhythm-preview');
@@ -284,32 +363,37 @@ function _setupRhythmSettings() {
     const playingSequence = progression.isPlaying && !progression._previewStep && progression.currentStepIndex >= 0;
     const location = playingSequence
       ? { sectionIndex: progression.sectionIndex, stepIndex: progression.currentStepIndex }
-      : progression.selectedStepLocation();
-    if (location) {
+      : progression.selectedMeasureLocation();
+    if (progression.isPlaying && progression._previewStep && !progression.drumPreview &&
+        !progression.selectedStepLocation()) {
+      const chord = formatMusicNotation(progression._previewStep.chord.getFullName({ latin: engine.latin }));
+      currentTile.textContent = `Préécoute · ${chord} (tonique)`;
+    } else if (location) {
       const section = progression.sections[location.sectionIndex];
       const step = section.steps[location.stepIndex];
       const chord = step ? formatMusicNotation(step.chord.getFullName({ latin: engine.latin })) : 'Silence';
       currentTile.textContent = `${section.name} · Mesure ${location.stepIndex + 1} · ${chord}`;
-    } else if (progression.isPlaying && progression._previewStep) {
-      const chord = formatMusicNotation(progression._previewStep.chord.getFullName({ latin: engine.latin }));
-      currentTile.textContent = `Préécoute · ${chord} (tonique)`;
+    } else if (progression.isPlaying && progression.drumPreview) {
+      currentTile.textContent = 'Préécoute · Batterie seule';
     } else {
       currentTile.textContent = 'Aucune tuile sélectionnée.';
     }
   };
   const updateTarget = () => {
     const scope = dialog.querySelector('input[name="rhythm-scope"]:checked').value;
-    const location = progression.selectedStepLocation();
+    const location = progression.selectedMeasureLocation();
     target.textContent = scope === 'measure'
-      ? location ? '' : "Sélectionnez d'abord une tuile."
+      ? location ? '' : "Sélectionnez d'abord une mesure."
       : scope === 'section' ? `Section : ${progression.sections[progression.sectionIndex].name}` : 'Toutes les sections';
   };
   const updateRhythm = () => {
+    const segments = progression.defaultNoteSegments();
     for (const button of rhythmButtons) {
       const beat = Number(button.dataset.beat);
       const offbeat = button.classList.contains('offbeat');
       const subdivision = beat * 2 + Number(offbeat);
-      const states = progression.defaultNoteStates && progression.defaultNoteStates.map(row => row[subdivision]);
+      const states = progression.defaultNoteStates || progression.defaultNoteMuted.some(Boolean)
+        ? PGNoteDegrees.map((_, degree) => progression.defaultNoteState(degree, subdivision)) : null;
       const state = states && states.some(value => value !== states[0])
         ? null : states ? states[0] : (offbeat ? progression.defaultOffbeats : progression.defaultRhythm)[beat];
       button.textContent = state ? PGRhythmSymbols[state] : '≠';
@@ -320,8 +404,21 @@ function _setupRhythmSettings() {
     for (const button of accentButtons) {
       const index = Number(button.dataset.index);
       const accented = progression.defaultAccents[index];
-      button.setAttribute('aria-pressed', String(accented));
-      button.setAttribute('aria-label', `Accent ${Math.floor(index / 2) + 1}${index % 2 ? ' et' : ''}`);
+      const effect = accented ? 'accent' : progression.defaultArpeggios[index] ? 'arpeggio' : 'none';
+      const label = `${Math.floor(index / 2) + 1}${index % 2 ? ' et' : ''} : ${
+        effect === 'accent' ? 'accent' : effect === 'arpeggio' ? 'arpeggiato' : 'sans accent'}`;
+      button.dataset.effect = effect;
+      button.setAttribute('aria-pressed', String(effect !== 'none'));
+      button.setAttribute('aria-label', label);
+      button.title = `${label} · Clic : accent / arpeggiato / rien`;
+    }
+    for (const button of noteRows) {
+      const degreeIndex = Number(button.dataset.degreeIndex);
+      const enabled = !progression.defaultNoteMuted[degreeIndex];
+      const label = `${enabled ? 'Désactiver' : 'Activer'} la ligne de la note ${PGNoteDegrees[degreeIndex]}`;
+      button.setAttribute('aria-pressed', String(enabled));
+      button.setAttribute('aria-label', label);
+      button.title = label;
     }
     for (const button of noteButtons) {
       const degreeIndex = Number(button.dataset.degreeIndex);
@@ -335,6 +432,34 @@ function _setupRhythmSettings() {
       const description = { hit: 'frappée', staccato: 'staccato', hold: 'tenue', rest: 'silencieuse' }[state];
       const label = `Note ${PGNoteDegrees[degreeIndex]}, ${Math.floor(subdivision / 2) + 1}${subdivision % 2 ? ' et' : ''} : ${description}`;
       button.textContent = PGRhythmSymbols[state];
+      const segment = segments.find(item => item.degree === degreeIndex &&
+        item.start <= subdivision && item.end >= subdivision);
+      const start = segment && segment.start === subdivision ? segment.startTick : 0;
+      const end = segment && segment.end === subdivision ? segment.endTick : 6;
+      button.style.setProperty('--note-start', `${start / 6 * 100}%`);
+      button.style.setProperty('--note-end', `${end / 6 * 100}%`);
+      const singleCell = segment && segment.start === segment.end;
+      button.parentElement.style.setProperty('--note-handle-span', singleCell ? `${(end - start) / 12 * 100}%` : '100%');
+      button.parentElement.classList.toggle('note-segment-narrow', singleCell && end - start <= 2);
+      for (const edge of ['start', 'end']) {
+        const handle = button.parentElement.querySelector(`.note-handle-${edge}`);
+        const visible = segment && (edge === 'start'
+          ? !segment.carried && segment.start === subdivision : segment.end === subdivision);
+        handle.hidden = !visible;
+        if (visible) {
+          const tick = edge === 'start' ? segment.startTick : segment.endTick;
+          const fraction = { 0: '0', 2: '1/3', 3: '1/2', 4: '2/3', 6: '1' }[tick];
+          const acrossGap = segment.start !== segment.end;
+          handle.style.left = acrossGap && edge === 'start' && tick === 6
+            ? 'calc(100% + var(--note-cell-gap))'
+            : acrossGap && edge === 'end' && tick === 0
+              ? 'calc(0% - var(--note-cell-gap))' : `${tick / 6 * 100}%`;
+          handle.setAttribute('aria-valuenow', String(tick));
+          handle.setAttribute('aria-valuetext', `${fraction} de case`);
+          handle.setAttribute('aria-label', `${edge === 'start' ? 'Début' : 'Fin'} du segment, note ${PGNoteDegrees[degreeIndex]}, case ${subdivision + 1}`);
+          handle.title = `${edge === 'start' ? 'Début' : 'Fin'} : ${fraction} de case`;
+        }
+      }
       button.classList.toggle('note-held', held && ['hit', 'hold'].includes(previous));
       button.classList.toggle('note-continues', continues);
       button.setAttribute('aria-pressed', String(active));
@@ -343,12 +468,28 @@ function _setupRhythmSettings() {
     }
     for (const button of presetButtons) {
       const preset = PGAccentPresets[button.dataset.preset];
-      button.setAttribute('aria-pressed', String(progression.defaultAccents.every((accent, index) => accent === preset.includes(index))));
+      button.setAttribute('aria-pressed', String(!progression.defaultArpeggios.some(Boolean) &&
+        progression.defaultAccents.every((accent, index) => accent === preset.includes(index))));
+    }
+    for (const button of chordPresetButtons) {
+      const degree = progression.chordPlayingPresetDegree(button.dataset.chordPreset);
+      const name = { pompe: 'Pompe', short: 'Courte', inverse: 'Inversée' }[button.dataset.chordPreset];
+      const description = {
+        pompe: 'Accord sur le temps, note isolée sur le contretemps, notes tenues',
+        short: 'Accord sur le temps, note isolée sur le contretemps, staccato',
+        inverse: 'Note isolée sur le temps, accord sur le contretemps, notes tenues'
+      }[button.dataset.chordPreset];
+      button.textContent = degree < 0 ? name : `${name} ${PGNoteDegrees[degree]}`;
+      const label = degree < 0 ? name : `${name} : note ${PGNoteDegrees[degree]} isolée`;
+      button.setAttribute('aria-pressed', String(degree >= 0));
+      button.setAttribute('aria-label', `${label} : ${description}`);
+      button.title = `${label} · ${description} · Clic : choisir la note isolée`;
     }
   };
   const update = () => {
     applyControls.hidden = progression.isPlaying;
     applyButton.hidden = progression.isPlaying;
+    drumApply.hidden = progression.isPlaying;
     if (!progression.rhythmPreview) previewStartedPlayback = false;
     const previewActive = progression.isPlaying && progression.rhythmPreview;
     const previewLabel = previewActive
@@ -357,8 +498,16 @@ function _setupRhythmSettings() {
     preview.setAttribute('aria-label', previewLabel);
     preview.title = previewLabel;
     preview.textContent = previewActive ? '■' : '▶';
+    const drumPreviewActive = progression.isPlaying && progression.drumPreview;
+    const drumPreviewLabel = drumPreviewActive ? 'Arrêter la préécoute batterie' : 'Écouter la batterie seule';
+    drumPreview.setAttribute('aria-pressed', String(drumPreviewActive));
+    drumPreview.setAttribute('aria-label', drumPreviewLabel);
+    drumPreview.title = drumPreviewLabel;
+    drumPreview.textContent = drumPreviewActive ? '■' : '▶';
+    drumBpm.value = progression.drumBpm === null ? '' : String(progression.drumBpm);
+    drumBpm.placeholder = `Général : ${progression.bpm}`;
     humanizer.checked = progression.humanizerEnabled;
-    countIn.checked = progression.countInBeats > 0;
+    countIn.setAttribute('aria-pressed', String(progression.countInBeats > 0));
     humanizerAmount.value = String(progression.humanizerAmount);
     humanizerValue.textContent = `${progression.humanizerAmount} %`;
     updateCurrentTile();
@@ -387,9 +536,39 @@ function _setupRhythmSettings() {
       updateRhythm();
     });
   }
+  for (const button of chordPresetButtons) {
+    button.addEventListener('click', () => {
+      progression.setChordPlayingPreset(button.dataset.chordPreset);
+      updateRhythm();
+    });
+  }
   for (const input of scopes) input.addEventListener('change', updateTarget);
   applyButton.addEventListener('click', () => {
     progression.applyRhythm(dialog.querySelector('input[name="rhythm-scope"]:checked').value);
+  });
+  const validDrumBpm = () => {
+    if (!drumBpm.checkValidity()) {
+      drumBpm.reportValidity();
+      return false;
+    }
+    progression.drumBpm = drumBpm.value === '' ? null : Number(drumBpm.value);
+    return true;
+  };
+  drumBpm.addEventListener('input', () => {
+    if (drumBpm.validity.valid) progression.drumBpm = drumBpm.value === '' ? null : Number(drumBpm.value);
+  });
+  drumApply.addEventListener('click', () => {
+    if (validDrumBpm()) progression.applyDrumSettings(dialog.querySelector('input[name="rhythm-scope"]:checked').value);
+  });
+  drumPreview.addEventListener('click', () => {
+    if (progression.isPlaying && progression.drumPreview) {
+      progression.stop();
+    } else {
+      if (!validDrumBpm()) return;
+      if (progression.isPlaying) progression.stop();
+      if (piano.midiOutput.setDrumPreview(true)) progression.playDrumPreview();
+    }
+    update();
   });
   preview.addEventListener('click', () => {
     if (progression.isPlaying && progression.rhythmPreview) {
@@ -397,6 +576,7 @@ function _setupRhythmSettings() {
       if (previewStartedPlayback) progression.stop();
       previewStartedPlayback = false;
     } else {
+      if (progression.isPlaying && progression.drumPreview) progression.stop();
       if (!progression.isPlaying) {
         if (progression.playRhythmPreview(degreesGrid.showSevenths)) previewStartedPlayback = true;
         else {
@@ -407,12 +587,21 @@ function _setupRhythmSettings() {
     }
     update();
   });
-  countIn.addEventListener('change', () => {
-    progression.countInBeats = countIn.checked ? PGCountInBeats : 0;
+  countIn.addEventListener('click', () => {
+    progression.countInBeats = progression.countInBeats > 0 ? 0 : PGCountInBeats;
+    countIn.setAttribute('aria-pressed', String(progression.countInBeats > 0));
   });
   progression.onBeat = () => {
     if (dialog.open) updateCurrentTile();
   };
+  piano.onRhythmOutputChange = () => {
+    if (progression.drumPreview && (piano.midiOutput.muted || !piano.midiOutput.drumPreviewEnabled)) {
+      progression.stop();
+    }
+    if (dialog.open) update();
+    else updateDrums();
+  };
+  piano.onRhythmPlaybackStop = () => { if (dialog.open) update(); };
   const changeHumanizer = () => {
     progression.setHumanizer(humanizer.checked, Number(humanizerAmount.value));
     humanizerValue.textContent = `${progression.humanizerAmount} %`;
@@ -421,7 +610,10 @@ function _setupRhythmSettings() {
   humanizerAmount.addEventListener('input', changeHumanizer);
   piano.onRhythmSettings = () => {
     piano._setPianoZoneHover(false);
-    if (!dialog.open) progression.loadCurrentStepRhythm();
+    if (!dialog.open) {
+      progression.loadCurrentStepRhythm();
+      progression.loadCurrentDrumSettings();
+    }
     update();
     if (!dialog.open) dialog.showModal();
   };

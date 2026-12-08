@@ -48,15 +48,21 @@ canvas {
   align-items: center;
   gap: 6px;
 }
-#rhythm-settings #rhythm-preview {
-  width: 32px;
+#rhythm-settings #rhythm-preview,
+#rhythm-settings #drum-preview,
+#rhythm-settings #rhythm-count-in {
   height: 32px;
-  padding: 0;
+  padding: 0 8px;
   color: #e2e8f0;
   background: #26334d;
   border: 1px solid #475569;
   border-radius: 4px;
   cursor: pointer;
+}
+#rhythm-settings #rhythm-preview,
+#rhythm-settings #drum-preview {
+  width: 32px;
+  padding: 0;
 }
 #midi-settings .settings-close, #rhythm-settings .settings-close {
   width: 36px;
@@ -77,13 +83,13 @@ canvas {
   grid-template-areas:
     "controls rhythm"
     "drums rhythm"
-    "humanizer rhythm";
+    "humanizer legend";
 }
 @media (max-width: 700px) {
   .rhythm-settings-content {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto;
-    grid-template-areas: "controls" "rhythm" "drums" "humanizer";
+    grid-template-areas: "controls" "rhythm" "drums" "humanizer" "legend";
   }
 }
 .rhythm-controls {
@@ -92,6 +98,13 @@ canvas {
 }
 .rhythm-humanizer {
   grid-area: humanizer;
+}
+.rhythm-legend {
+  grid-area: legend;
+  justify-self: end;
+  align-self: end;
+  text-align: right;
+  color: #e2e8f0;
 }
 .midi-settings-content {
   display: grid;
@@ -182,14 +195,14 @@ canvas {
   gap: 5px;
   margin: 4px 0 8px;
 }
-.rhythm-global-controls, .rhythm-humanizer {
+.rhythm-humanizer {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   margin-top: 14px;
 }
-.rhythm-global-controls label, .rhythm-humanizer label {
+.rhythm-humanizer label {
   display: flex;
   align-items: center;
   gap: 5px;
@@ -198,7 +211,7 @@ canvas {
   width: 90px;
   accent-color: #3b82f6;
 }
-.midi-drums input, #rhythm-count-in {
+.midi-drums input {
   width: 18px;
   height: 18px;
   accent-color: #3b82f6;
@@ -210,6 +223,33 @@ canvas {
 .drum-pattern {
   grid-area: drums;
   margin-top: 6px;
+  position: relative;
+}
+#rhythm-settings #drum-preview {
+  position: absolute;
+  top: 0;
+  right: 8px;
+}
+.drum-bpm {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.drum-bpm input {
+  width: 110px;
+  min-width: 0;
+}
+#drum-status:not(:empty) {
+  display: block;
+  color: #fca5a5;
+}
+#rhythm-settings #drum-apply {
+  display: block;
+  margin-top: 10px;
+}
+#rhythm-settings #drum-apply[hidden] {
+  display: none;
 }
 .drum-grid {
   display: grid;
@@ -240,6 +280,23 @@ canvas {
   background: #2563eb;
   border-color: #93c5fd;
 }
+.drum-presets {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+  margin-bottom: 8px;
+}
+#rhythm-settings .drum-presets button {
+  min-width: 0;
+  padding: 5px 3px;
+  font-size: 18px;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+#rhythm-settings .drum-presets button[aria-pressed="true"] {
+  color: #ffffff;
+  background: #2563eb;
+}
 .drum-pattern small {
   color: #e2e8f0;
 }
@@ -257,17 +314,38 @@ canvas {
   align-items: center;
 }
 .rhythm-counts {
-  padding-top: 4px;
+  padding-top: 12px;
 }
 .note-grid {
+  --note-cell-gap: 3px;
+  gap: var(--note-cell-gap);
   margin-bottom: 6px;
 }
-.note-grid .note-label {
+#rhythm-settings .note-label {
+  width: 100%;
+  height: 26px;
+  padding: 0;
+  color: #e2e8f0;
+  background: #26334d;
+  border: 1px solid #475569;
+  border-radius: 4px;
   text-align: center;
   font-weight: bold;
+  cursor: pointer;
+}
+#rhythm-settings .note-label[aria-pressed="true"] {
+  color: #ffffff;
+  background: #2563eb;
+  border-color: #93c5fd;
+}
+.note-cell {
+  position: relative;
+  min-width: 0;
+  height: 26px;
 }
 #rhythm-settings .note-step {
   position: relative;
+  width: 100%;
   min-width: 0;
   height: 26px;
   padding: 0;
@@ -279,9 +357,53 @@ canvas {
 }
 #rhythm-settings .note-step[aria-pressed="true"] {
   color: #ffffff;
-  background: #2563eb;
+  background: linear-gradient(to right, #26334d var(--note-start, 0%), #2563eb var(--note-start, 0%),
+    #2563eb var(--note-end, 100%), #26334d var(--note-end, 100%));
   border-color: #93c5fd;
 }
+.note-handle {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  width: min(8px, max(2px, var(--note-handle-span, 100%)));
+  height: 100%;
+  box-sizing: border-box;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.note-handle::before {
+  position: absolute;
+  inset: 3px 1px;
+  border-top: 2px solid #fbbf24;
+  border-bottom: 2px solid #fbbf24;
+  filter: drop-shadow(1px 1px 0 #111827);
+  content: "";
+}
+.note-handle-start::before { border-left: 2px solid #fbbf24; }
+.note-handle-end { transform: translateX(-100%); }
+.note-handle-end::before { border-right: 2px solid #fbbf24; }
+.note-segment-narrow .note-handle { height: 50%; }
+.note-segment-narrow .note-handle-start { top: 0; }
+.note-segment-narrow .note-handle-end { top: 50%; }
+.note-segment-narrow .note-handle::before {
+  height: calc(200% - 6px);
+  right: 0;
+  left: 0;
+  box-sizing: border-box;
+  filter: none;
+}
+.note-segment-narrow .note-handle-end::before { top: auto; }
+.note-segment-narrow .note-handle::after {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 12px;
+  transform: translateX(-50%);
+  content: "";
+}
+.note-handle[hidden] { display: none; }
+.note-handle:focus-visible { outline: 2px solid #ffffff; }
 #rhythm-settings .note-step.note-continues {
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
@@ -313,13 +435,19 @@ canvas {
   border: 0;
   font: inherit;
 }
-#rhythm-settings .accent-control[aria-pressed="true"]::before {
+#rhythm-settings .accent-control[data-effect="accent"]::before,
+#rhythm-settings .accent-control[data-effect="arpeggio"]::before {
   position: absolute;
-  top: -14px;
+  top: -16px;
   left: 0;
   width: 100%;
   color: #fbbf24;
+  font-size: 20px;
+  line-height: 20px;
   content: ">";
+}
+#rhythm-settings .accent-control[data-effect="arpeggio"]::before {
+  content: "🪶";
 }
 .rhythm-cell {
   position: relative;
@@ -381,8 +509,24 @@ canvas {
 .rhythm-apply-row[hidden] {
   display: none;
 }
-#rhythm-settings #rhythm-apply {
+.rhythm-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin-top: 10px;
+}
+.chord-playing-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+#rhythm-settings .chord-playing-presets button {
+  padding: 6px;
+  font-size: 12px;
+}
+#rhythm-settings .chord-playing-presets button[aria-pressed="true"] {
+  color: #ffffff;
+  background: #2563eb;
 }
 .rhythm-scopes label {
   display: flex;
@@ -397,7 +541,9 @@ canvas {
 .rhythm-scopes input {
   margin: 0;
 }
-#rhythm-settings #rhythm-preview[aria-pressed="true"] {
+#rhythm-settings #rhythm-preview[aria-pressed="true"],
+#rhythm-settings #drum-preview[aria-pressed="true"],
+#rhythm-settings #rhythm-count-in[aria-pressed="true"] {
   color: #ffffff;
   background: #2563eb;
 }
@@ -424,6 +570,39 @@ canvas {
     width: 14px;
     height: 14px;
     margin: 0;
+  }
+}
+@media (max-height: 700px) {
+  #rhythm-settings {
+    padding: 12px;
+  }
+  #rhythm-settings .settings-header {
+    margin-bottom: 6px;
+  }
+  .rhythm-settings-content {
+    gap: 4px 12px;
+  }
+  .rhythm-apply-row {
+    margin-top: 5px;
+  }
+  .rhythm-humanizer {
+    gap: 4px;
+    margin-top: 4px;
+  }
+  #humanizer-amount {
+    width: 60px;
+  }
+  #rhythm-settings .drum-step {
+    height: 26px;
+  }
+  #rhythm-settings .rhythm-cell {
+    height: 58px;
+  }
+  #rhythm-settings .accent-presets button {
+    padding: 4px 2px;
+  }
+  .rhythm-actions {
+    margin-top: 6px;
   }
 }
 #midi-output-status {

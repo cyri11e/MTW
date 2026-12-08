@@ -195,10 +195,13 @@ const PGBpmClickSteps    = [1, 5, 10];    // Pas des boutons BPM, du centre vers
 const PGBeatsPerMeasure  = 4;             // 4 temps par mesure
 const PGCountInBeats     = 4;             // Temps du compte à rebours
 const PGStaccatoFraction = 0.25;          // Durée staccato, en fraction de temps
+const PGArpeggioSpacingMs = 20;           // Écart maximal entre notes arpégées
+const PGRetriggerGapMs   = 10;           // Séparation entre deux attaques d'une même note
 const PGNoteVelocity     = 100;           // Vélocité des accords non accentués
 const PGAccentVelocity   = 127;           // Vélocité des accords accentués
 const PGRhythmStates     = ['hit', 'staccato', 'rest', 'hold'];
 const PGNoteStates       = ['hit', 'staccato', 'hold', 'rest'];
+const PGNoteTimingTicks  = [0, 2, 3, 4, 6]; // Sixièmes de case : 0, 1/3, 1/2, 2/3, 1
 const PGRhythmSymbols    = { hit: '■', staccato: '•', rest: 'X', hold: '○' };
 const PGRhythmLabels     = { hit: 'frappé', staccato: 'staccato', rest: 'silence', hold: 'tenu' };
 const PGDefaultRhythm    = ['hit', 'hold', 'hold', 'hold'];
@@ -210,6 +213,14 @@ const PGAccentPresets    = {
 };
 const PGNoteDegrees      = [1, 3, 5, 7];
 const PGDrumNotes        = { kick: 36, snare: 38, closed: 42, open: 46 }; // General MIDI, canal 10
+const PGDrumPresets      = {
+  popRock:   { kick: [1, 5],       snare: [3, 7], hihat: [1, 2, 3, 4, 5, 6, 7, 8] },
+  house:     { kick: [1, 3, 5, 7], snare: [3, 7], hihat: [2, 4, 6, 8] },
+  dembow:    { kick: [1, 3, 5, 7], snare: [4, 7], hihat: [1, 3, 5, 7] },
+  boomBap:   { kick: [1, 4, 6],    snare: [3, 7], hihat: [1, 2, 3, 4, 5, 6, 7, 8] },
+  reggae:    { kick: [5],          snare: [5],    hihat: [1, 2, 3, 4, 5, 6, 7, 8] },
+  breakbeat: { kick: [1, 6],       snare: [3, 7], hihat: [1, 2, 3, 4, 5, 6, 7, 8] }
+};
 const PGDrumVelocity     = 100;
 const PGDrumNoteMs       = 60;
 const PGMaxBottom        = 59;            // Bas du séquenceur agrandi (% height)

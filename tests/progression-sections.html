@@ -885,7 +885,10 @@
     expect(drums.drumPattern.kick[0] && !drums.drumPattern.kick[1]
       && drums.drumPattern.snare.every(value => !value)
       && drums.drumPattern.hihat.every(value => value === 'off'), 'Ancien fichier : batterie par défaut');
-    drums._applySequence(drumData);
+    const oldDrumFormat = JSON.parse(JSON.stringify(drumData));
+    delete oldDrumFormat.baseDrumPattern;
+    delete oldDrumFormat.drumBpm;
+    drums._applySequence(oldDrumFormat);
     const drumEvents = [];
     drums.onDrumStep = (notes, index) => drumEvents.push([index, notes]);
     const drumTimers = new Map();
@@ -914,6 +917,120 @@
       window.setTimeout = originalSetTimeout;
       window.clearTimeout = originalClearTimeout;
     }
+
+    const localDrums = new ProgressionComponent(new MusicEngine(), { x: 0, y: 0, width: 900, height: 400 });
+    localDrums.addChordObject(Chord.fromName('C', 'maj'));
+    localDrums.addChordObject(Chord.fromName('G', 'maj'), 2);
+    localDrums.steps[0].beats = 1;
+    localDrums.setDrumPreset('house');
+    expect(localDrums.applyDrumSettings('all'), 'Appliquer batterie à toutes les sections');
+    localDrums.addChordObject(Chord.fromName('D', 'maj'), 3);
+    expect(localDrums._drumSettings(0, 3).pattern.hihat[1] === 'closed'
+      && localDrums.sections[1].drumDefaults.pattern.kick[2], 'Les nouvelles mesures héritent du motif de leur section');
+    localDrums.slotRects = [{ index: 1, x: 100, y: 200, w: 100, h: 100 }];
+    expect(localDrums.handleMousePressed(150, 230, LEFT)
+      && localDrums.selectedMeasureLocation().stepIndex === 1 && !localDrums.selectedStepLocation(),
+      'Une mesure silencieuse existante est sélectionnable sans sélectionner d’accord');
+    localDrums.setDrumPreset('reggae');
+    localDrums.drumBpm = 145;
+    expect(localDrums.applyDrumSettings('measure')
+      && localDrums._drumSettings(0, 1).pattern.kick[4]
+      && localDrums._drumSettings(0, 0).pattern.kick[0],
+      'Batterie et BPM sont propres à la mesure silencieuse');
+    window.confirm = () => true;
+    expect(localDrums._copySection(0, 1), 'Copie de section avec batterie');
+    window.confirm = savedConfirm;
+    localDrums.sections[1].drumMeasures[1].pattern.kick[4] = false;
+    expect(localDrums.sections[0].drumMeasures[1].pattern.kick[4]
+      && localDrums.sections[1].drumDefaults.pattern.hihat[1] === 'closed',
+      'La copie conserve des réglages indépendants');
+
+    const localData = localDrums._sequenceData('Batterie locale');
+    const reloadedDrums = new ProgressionComponent(new MusicEngine());
+    reloadedDrums._applySequence(JSON.parse(JSON.stringify(localData)));
+    expect(reloadedDrums._drumSettings(0, 1).bpm === 145
+      && reloadedDrums._drumSettings(0, 3).pattern.hihat[1] === 'closed',
+      'Sauvegarde et rechargement des défauts et des mesures silencieuses');
+    const invalidLocal = JSON.parse(JSON.stringify(localData));
+    invalidLocal.sections[0].drumMeasures[1].bpm = -1;
+    const beforeInvalidLocal = reloadedDrums.sections;
+    let badLocalRejected = false;
+    try { reloadedDrums._applySequence(invalidLocal); } catch (error) { badLocalRejected = true; }
+    expect(badLocalRejected && reloadedDrums.sections === beforeInvalidLocal,
+      'BPM local invalide rejeté sans remplacer la séquence');
+
+    const localEvents = [];
+    localDrums.onDrumStep = (notes, index) => localEvents.push([index, notes]);
+    localDrums.play();
+    expect(localEvents.at(-1)[0] === 0 && localEvents.at(-1)[1].includes(36)
+      && localDrums._beatMs() === 60000 / localDrums.bpm, 'Lecture du motif appliqué et du BPM général');
+    const firstInterval = localDrums._timerId;
+    localDrums._onBeat();
+    expect(localDrums.currentStepIndex === 1 && localDrums._beatMs() === 60000 / 145
+      && localDrums._timerId !== firstInterval && localEvents.at(-1)[0] === 0
+      && JSON.stringify(localEvents.at(-1)[1]) === JSON.stringify([42]),
+      'Le silence commence son propre motif et relance le tempo local');
+    localDrums.setBpm(110);
+    expect(localDrums._beatMs() === 60000 / 145, 'Le tempo local prévaut sur le changement du BPM général');
+    for (let beat = 0; beat < 4; beat++) localDrums._onBeat();
+    expect(localDrums.currentStepIndex === 2 && Math.abs(localDrums._beatMs() - 60000 / 110) < 0.001
+      && localEvents.at(-1)[0] === 0 && localEvents.at(-1)[1].includes(36),
+      'Retour au BPM général et au motif hérité à la mesure suivante');
+    localDrums.stop();
+    localDrums.addChordObject(Chord.fromName('F', 'maj'), 1, true);
+    expect(localDrums.selectedMeasureLocation().stepIndex === 2 && !localDrums.steps[2]
+      && localDrums._drumSettings(0, 2).bpm === 145,
+      'Insertion décale le silence sélectionné et ses réglages');
+    localDrums.drumBpm = null;
+    expect(localDrums.applyDrumSettings('measure') && localDrums._drumSettings(0, 2).bpm === null,
+      'BPM vide rétablit le BPM général pour la mesure');
+    localDrums.setDrumPreset('popRock');
+    expect(localDrums.applyDrumSettings('section') && !localDrums.sections[0].drumMeasures
+      && localDrums._drumSettings(0, 2).pattern.hihat[0] === 'closed'
+      && localDrums.sections[1].drumDefaults.pattern.hihat[0] === 'off',
+      'Application à la section remplace ses surcharges uniquement');
+    localDrums.selectedStep = localDrums.steps[1];
+    localDrums.selectedSilence = null;
+    localDrums.setDrumPreset('dembow');
+    localDrums.drumBpm = 130;
+    localDrums.applyDrumSettings('measure');
+    localDrums.slotRects = [
+      { index: 1, x: 100, y: 200, w: 100, h: 100 },
+      { index: 4, x: 300, y: 200, w: 100, h: 100 }
+    ];
+    localDrums.handleMousePressed(150, 230, LEFT);
+    localDrums.handleMouseDragged(350, 230);
+    localDrums.handleMouseReleased(350, 230);
+    expect(localDrums.selectedStepLocation().stepIndex === 4 && localDrums._drumSettings(0, 4).bpm === 130
+      && localDrums._drumSettings(0, 1).bpm === null, 'Un déplacement échange aussi les réglages de batterie');
+
+    const longDrums = new ProgressionComponent(new MusicEngine());
+    longDrums.addChordObject(Chord.fromName('C', 'maj'));
+    longDrums.steps[0].beats = 8;
+    longDrums.setDrumPreset('house');
+    longDrums.applyDrumSettings('section');
+    const longIndexes = [];
+    longDrums.onDrumStep = (notes, index) => longIndexes.push(index);
+    longDrums.play();
+    for (let beat = 0; beat < 8; beat++) longDrums._onBeat();
+    expect(longIndexes.join(',') === '0,2,4,6,0,2,4,6,0',
+      'Le motif recommence tous les quatre temps dans une longue tuile et à la boucle');
+    longDrums.stop();
+    const newSections = new ProgressionComponent(new MusicEngine());
+    newSections.setDrumPreset('reggae');
+    newSections.drumBpm = 125;
+    newSections.applyDrumSettings('all');
+    const savedPrompt = window.prompt;
+    window.prompt = () => 'Pont';
+    newSections.addSection();
+    window.prompt = savedPrompt;
+    newSections.addChordObject(Chord.fromName('C', 'maj'));
+    expect(newSections._drumSettings(newSections.sectionIndex, 0).bpm === 125
+      && newSections._drumSettings(newSections.sectionIndex, 0).pattern.kick[4],
+      'Une nouvelle section hérite aussi de l’application Tout');
+    const inheritedReload = new ProgressionComponent(new MusicEngine());
+    inheritedReload._applySequence(newSections._sequenceData());
+    expect(inheritedReload._drumSettings(3, 0).bpm === 125, 'Le défaut Tout est sauvegardé');
     document.getElementById('result').textContent = 'Tous les tests des sections ont réussi.';
   } catch (error) {
     document.getElementById('result').textContent = `ÉCHEC : ${error.stack}`;

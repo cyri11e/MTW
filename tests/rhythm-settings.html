@@ -6,8 +6,20 @@
 <dialog id="rhythm-settings">
   <small id="rhythm-current-tile"></small>
   <input id="midi-drums" type="checkbox">
-  <input id="rhythm-count-in" type="checkbox">
+  <button id="rhythm-count-in" type="button" aria-pressed="false">3,2,1!</button>
+  <button id="drum-preview" type="button">Preview batterie</button>
+  <input id="drum-bpm" type="number" step="1">
+  <small id="drum-status"></small>
+  <button id="drum-apply" type="button">Appliquer</button>
   <div class="drum-grid"></div>
+  <div class="drum-presets">
+    <button data-drum-preset="popRock" aria-label="Pop / Rock (Money Beat)">🎸</button>
+    <button data-drum-preset="house" aria-label="House / Disco (Four-on-the-Floor)">🎧</button>
+    <button data-drum-preset="dembow" aria-label="Reggaeton / Dembow (Tresillo)">🔥</button>
+    <button data-drum-preset="boomBap" aria-label="Hip-Hop (Boom Bap)">🎙️</button>
+    <button data-drum-preset="reggae" aria-label="Reggae (One Drop)">🏝️</button>
+    <button data-drum-preset="breakbeat" aria-label="Breakbeat / Funk">🪩</button>
+  </div>
   <div id="rhythm-apply-controls">
     <input type="radio" name="rhythm-scope" value="measure" checked>
     <input type="radio" name="rhythm-scope" value="section">
@@ -27,6 +39,11 @@
       <button data-preset="funk">Groove funk</button>
       <button data-preset="anticipation">Anticipation</button>
     </div>
+    <div class="chord-playing-presets">
+      <button data-chord-preset="pompe">Pompe</button>
+      <button data-chord-preset="short">Courte</button>
+      <button data-chord-preset="inverse">Inversée</button>
+    </div>
     <button id="rhythm-apply" type="button">Appliquer</button>
   </fieldset>
   <div class="rhythm-humanizer">
@@ -43,6 +60,7 @@
 <script src="../core/Scale.js"></script>
 <script src="../core/Chord.js"></script>
 <script src="../core/MusicEngine.js"></script>
+<script src="../core/MidiOutput.js"></script>
 <script src="../ui/ProgressionComponent.js"></script>
 <script src="../sketch.js"></script>
 <script>
@@ -59,7 +77,21 @@
     engine = new MusicEngine();
     progression = new ProgressionComponent(engine);
     degreesGrid = { showSevenths: false };
-    piano = { midiOutput: { drumsEnabled: false }, _setPianoZoneHover: () => {} };
+    const output = new MidiOutput(engine, () => {
+      if (piano && piano.onRhythmOutputChange) piano.onRhythmOutputChange();
+    });
+    const midiMessages = [];
+    const port = { id: 'test', state: 'connected', send: message => midiMessages.push([...message]) };
+    output.updateAccess({ outputs: new Map([[port.id, port]]) });
+    piano = { midiOutput: output, _setPianoZoneHover: () => {} };
+    progression.onDrumStep = (notes, index, velocity) => {
+      for (const note of notes) output.playDrum(note, velocity);
+    };
+    progression.onPlaybackStop = () => {
+      if (output.drumPreviewEnabled) output.setDrumPreview(false);
+      else output.stopDrum();
+      if (piano.onRhythmPlaybackStop) piano.onRhythmPlaybackStop();
+    };
     progression.addChordObject(Chord.fromName('C', 'maj'));
     progression.addChordObject(Chord.fromName('G', 'maj'), 2);
     progression.selectSection(1);
@@ -68,6 +100,21 @@
     progression.selectedStep = progression.steps[0];
     _setupRhythmSettings();
     piano.onRhythmSettings();
+    const countIn = document.getElementById('rhythm-count-in');
+    expect(countIn.getAttribute('aria-pressed') === 'false', 'Compte à rebours désactivé');
+    countIn.click();
+    expect(progression.countInBeats === PGCountInBeats && countIn.getAttribute('aria-pressed') === 'true',
+      'Le bouton active le compte à rebours');
+    document.getElementById('rhythm-preview').click();
+    expect(progression.isPlaying && progression.countInBeat === 0,
+      'Le compte à rebours reste désactivé pendant la préécoute');
+    document.getElementById('rhythm-preview').click();
+    progression.play();
+    expect(progression.countInBeat === 1, 'Le compte à rebours est utilisé pour la lecture');
+    progression.stop();
+    countIn.click();
+    expect(progression.countInBeats === 0 && countIn.getAttribute('aria-pressed') === 'false',
+      'Le bouton désactive le compte à rebours');
     const current = document.getElementById('rhythm-current-tile');
     expect(current.textContent === 'Intro · Mesure 1 · C', 'Informations de la tuile sélectionnée');
     const section = document.querySelector('input[value="section"]');
@@ -76,13 +123,168 @@
     expect(current.textContent === 'Intro · Mesure 1 · C'
       && document.getElementById('rhythm-target').textContent === 'Section : Intro',
       'Le choix de portée ne modifie pas les informations de la tuile');
+    const drumPresets = {
+      popRock:   ['X...X...', '..X...X.', 'FFFFFFFF'],
+      house:     ['X.X.X.X.', '..X...X.', '.F.F.F.F'],
+      dembow:    ['X.X.X.X.', '...X..X.', 'F.F.F.F.'],
+      boomBap:   ['X..X.X..', '..X...X.', 'FFFFFFFF'],
+      reggae:    ['....X...', '....X...', 'FFFFFFFF'],
+      breakbeat: ['X....X..', '..X...X.', 'FFFFFFFF']
+    };
+    const chordSettings = JSON.stringify(progression._sequenceData().rhythmSettings);
+    for (const [name, expected] of Object.entries(drumPresets)) {
+      progression.drumPattern.hihat[0] = 'open';
+      const preset = document.querySelector(`[data-drum-preset="${name}"]`);
+      preset.click();
+      const actual = [
+        progression.drumPattern.kick.map(value => value ? 'X' : '.').join(''),
+        progression.drumPattern.snare.map(value => value ? 'X' : '.').join(''),
+        progression.drumPattern.hihat.map(value => value === 'closed' ? 'F' : value === 'open' ? 'O' : '.').join('')
+      ];
+      expect(JSON.stringify(actual) === JSON.stringify(expected)
+        && preset.getAttribute('aria-pressed') === 'true'
+        && !piano.midiOutput.drumsEnabled
+        && JSON.stringify(progression._sequenceData().rhythmSettings) === chordSettings,
+        `${name} : positions exactes sans modifier les accords ni activer la batterie`);
+    }
+    const hat = document.querySelector('.drum-step[data-instrument="hihat"][data-index="0"]');
+    hat.click();
+    expect(hat.textContent === 'O'
+      && document.querySelector('[data-drum-preset="breakbeat"]').getAttribute('aria-pressed') === 'false',
+      'La modification manuelle met à jour la sélection du motif');
+    document.querySelector('[data-drum-preset="house"]').click();
+    expect(JSON.stringify(progression._drumSettings(0, 0).pattern) === JSON.stringify(progression.baseDrumPattern),
+      'Le motif reste un brouillon avant application');
+    const drumEvents = [];
+    progression.onDrumStep = (notes, index) => drumEvents.push([index, notes]);
+    for (let index = 0; index < 8; index++) {
+      progression._drumBeatIndex = Math.floor(index / 2);
+      progression._triggerDrumStep(Boolean(index % 2));
+    }
+    expect(JSON.stringify(drumEvents.map(([, notes]) => notes)) === JSON.stringify([
+      [36], [42], [36, 38], [42], [36], [42], [36, 38], [42]
+    ]), 'Le motif House est joué sur les huit subdivisions MIDI');
+    const savedDrums = progression._sequenceData();
+    const restored = new ProgressionComponent(new MusicEngine());
+    restored._applySequence(savedDrums);
+    expect(JSON.stringify(restored.drumPattern) === JSON.stringify(progression.drumPattern),
+      'Le motif de batterie est sauvegardé et rechargé');
+    const localBpm = document.getElementById('drum-bpm');
+    localBpm.value = '145';
+    localBpm.dispatchEvent(new Event('input'));
+    document.getElementById('drum-apply').click();
+    expect(progression.sections[0].drumDefaults.bpm === 145
+      && progression.sections[0].drumDefaults.pattern.kick[2]
+      && !progression.sections[1].drumDefaults, 'Appliquer batterie utilise la portée sans changer les autres sections');
+    document.querySelector('[data-drum-preset="reggae"]').click();
+    expect(progression.sections[0].drumDefaults.pattern.kick[0],
+      'Modifier le brouillon ne modifie pas le motif appliqué');
+    expect(!output.setDrumPreview(true) && output.error.includes('Activez la sortie MIDI'),
+      'La préécoute signale une sortie muette');
+    expect(output.setMuted(false), 'Sortie MIDI disponible pour la préécoute');
+    progression.onDrumStep = (notes, index, velocity) => {
+      for (const note of notes) output.playDrum(note, velocity);
+    };
+    progression.countInBeats = 4;
+    progression.play();
+    expect(progression.isPlaying && !progression.drumPreview, 'Lecture générale avant la préécoute batterie');
+    midiMessages.length = 0;
+    document.getElementById('drum-preview').click();
+    expect(progression.drumPreview && progression.isPlaying && progression.countInBeat === 0
+      && !output.drumsEnabled && output.drumPreviewEnabled && progression._beatMs() === 60000 / 145
+      && midiMessages.some(message => message[0] === 0x99)
+      && midiMessages.some(message => message[0] === 0xb9 && message[1] === 7)
+      && !midiMessages.some(message => (message[0] & 0xf0) === 0x90 && message[0] !== 0x99),
+      'Préécoute de la batterie seule sans activer la case ni lancer le compte à rebours');
+    document.getElementById('drum-preview').click();
+    expect(!progression.isPlaying && !output.drumPreviewEnabled && !output.drumsEnabled
+      && output.drumNotes.size === 0, 'Arrêt de la préécoute et nettoyage MIDI');
+    document.getElementById('drum-preview').click();
+    output.setMuted(true);
+    expect(!progression.isPlaying && !output.drumPreviewEnabled && output.drumNotes.size === 0,
+      'Le mute interrompt et nettoie la préécoute batterie');
+    output.setMuted(false);
+    document.getElementById('drum-preview').click();
+    document.getElementById('rhythm-preview').click();
+    expect(progression.isPlaying && progression.rhythmPreview && !progression.drumPreview
+      && !output.drumPreviewEnabled && !output.drumsEnabled,
+      'La préécoute générale remplace la préécoute batterie sans activer la case');
+    document.getElementById('rhythm-preview').click();
+    document.getElementById('drum-preview').click();
+    output.updateAccess({ outputs: new Map() });
+    expect(!progression.isPlaying && !output.drumPreviewEnabled && output.drumNotes.size === 0
+      && document.getElementById('drum-status').textContent.includes('déconnectée'),
+      'La déconnexion interrompt la préécoute et affiche l’erreur');
+    output.updateAccess({ outputs: new Map([[port.id, port]]) });
+    output.selectOutput(port.id);
+    output.setMuted(false);
+    progression.countInBeats = 0;
+    progression.play();
+    document.querySelector('[data-drum-preset="reggae"]').click();
+    expect(progression.isPlaying && progression.drumPattern.kick[4]
+      && progression.drumPattern.kick.filter(Boolean).length === 1,
+      'Le motif peut être remplacé pendant la lecture');
+    progression.stop();
+    let invalidPresetRejected = false;
+    try { progression.setDrumPreset('absent'); } catch (error) { invalidPresetRejected = true; }
+    expect(invalidPresetRejected, 'Un motif de batterie inconnu est rejeté');
+    const accent = document.querySelector('.accent-control[data-index="0"]');
+    for (const [effect, label] of [['accent', 'accent'], ['arpeggio', 'arpeggiato'], ['none', 'sans accent']]) {
+      accent.click();
+      expect(accent.dataset.effect === effect && accent.getAttribute('aria-label').includes(label)
+        && accent.getAttribute('aria-pressed') === String(effect !== 'none'),
+        `Cycle accent : ${effect}`);
+    }
     const firstNote = document.querySelector('.note-step[data-degree-index="0"][data-subdivision="0"]');
     const otherNote = document.querySelector('.note-step[data-degree-index="1"][data-subdivision="0"]');
+    const startHandle = firstNote.parentElement.querySelector('.note-handle-start');
+    firstNote.click();
+    startHandle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    for (let degree = 0; degree < PGNoteDegrees.length; degree++) {
+      const row = document.querySelector(`.note-label[data-degree-index="${degree}"]`);
+      const cells = [...document.querySelectorAll(`.note-step[data-degree-index="${degree}"]`)];
+      const before = cells.map(cell => cell.textContent);
+      row.click();
+      expect(row.getAttribute('aria-pressed') === 'false' && cells.every(cell => cell.textContent === 'X'),
+        `La ligne ${PGNoteDegrees[degree]} devient silencieuse`);
+      row.click();
+      expect(row.getAttribute('aria-pressed') === 'true'
+        && JSON.stringify(cells.map(cell => cell.textContent)) === JSON.stringify(before),
+        `La ligne ${PGNoteDegrees[degree]} retrouve son motif`);
+    }
+    expect(startHandle.getAttribute('aria-valuetext') === '1/3 de case',
+      'Le réglage fin est conservé après désactivation et réactivation');
+    firstNote.click();
+    firstNote.click();
+    firstNote.click();
+    for (const fraction of ['1/3', '1/2', '2/3', '1']) {
+      startHandle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+      expect(startHandle.getAttribute('aria-valuetext') === `${fraction} de case`,
+        `Poignée accessible au cran ${fraction}`);
+    }
+    startHandle.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home' }));
+    expect(progression.defaultNoteTiming.length === 0, 'Retour au début initial sans réglage résiduel');
+    const lastNote = document.querySelector('.note-step[data-degree-index="0"][data-subdivision="7"]');
+    const endHandle = lastNote.parentElement.querySelector('.note-handle-end');
+    endHandle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
+    expect(endHandle.getAttribute('aria-valuetext') === '2/3 de case'
+      && progression.defaultNoteTiming[0].edge === 'end', 'Réglage de la fin de la tenue');
+    endHandle.dispatchEvent(new KeyboardEvent('keydown', { key: 'End' }));
     for (const [symbol, description] of [['•', 'staccato'], ['○', 'tenue'], ['X', 'silencieuse'], ['■', 'frappée']]) {
       firstNote.click();
       expect(firstNote.textContent === symbol && firstNote.getAttribute('aria-label').includes(description)
         && otherNote.textContent === '■', `Cycle individuel dans la grille : ${description}`);
     }
+    firstNote.click();
+    const shortEnd = firstNote.parentElement.querySelector('.note-handle-end');
+    shortEnd.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home' }));
+    expect(firstNote.parentElement.classList.contains('note-segment-narrow')
+      && !startHandle.hidden && !shortEnd.hidden, 'Les deux poignées restent accessibles sur un segment nul');
+    shortEnd.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    expect(shortEnd.getAttribute('aria-valuetext') === '1/3 de case', 'Le segment nul peut être rouvert');
+    firstNote.click();
+    firstNote.click();
+    firstNote.click();
     const hold = document.querySelector('.note-step[data-degree-index="0"][data-subdivision="1"]');
     const following = document.querySelector('.note-step[data-degree-index="0"][data-subdivision="2"]');
     hold.click();
@@ -137,6 +339,23 @@
     expect(current.textContent === 'Préécoute · C (tonique)', 'Informations de la préécoute sans sélection');
     document.getElementById('rhythm-preview').click();
     expect(current.textContent === 'Aucune tuile sélectionnée.', 'Aucune tuile après arrêt');
+    progression.selectedSilence = { sectionIndex: 0, stepIndex: 1 };
+    piano.onRhythmSettings();
+    expect(current.textContent === 'Intro · Mesure 2 · Silence', 'La sélection d’un silence est affichée');
+    document.getElementById('rhythm-preview').click();
+    expect(current.textContent === 'Préécoute · C (tonique)', 'La préécoute indique la tonique si un silence est sélectionné');
+    document.getElementById('rhythm-preview').click();
+    const pompe = document.querySelector('[data-chord-preset="pompe"]');
+    for (const degree of PGNoteDegrees) {
+      pompe.click();
+      expect(pompe.textContent === `Pompe ${degree}` && pompe.getAttribute('aria-pressed') === 'true'
+        && pompe.getAttribute('aria-label').includes(`note ${degree} isolée`),
+        `Pompe : note ${degree} affichée et accessible`);
+    }
+    document.querySelector('[data-chord-preset="short"]').click();
+    expect(progression.defaultNoteStates[0][1] === 'staccato'
+      && pompe.getAttribute('aria-pressed') === 'false',
+      'La variante courte remplace la pompe et affiche sa sélection');
     document.getElementById('rhythm-settings').close();
     document.getElementById('result').textContent = 'Tous les tests du panneau rythme ont réussi.';
   } catch (error) {

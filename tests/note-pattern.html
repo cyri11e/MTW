@@ -92,6 +92,160 @@
       same(presets.steps[0].rhythm, originalRhythm, `${name} : la tuile attend une application explicite`);
     }
 
+    const playingEngine = new MusicEngine();
+    const playingPresets = new ProgressionComponent(playingEngine);
+    playingPresets.addChordObject(Chord.fromName('C', 'maj7'));
+    playingPresets.selectedStep = playingPresets.steps[0];
+    const playingEvents = [];
+    playingEngine.subscribe((_, type, details) => {
+      if (type === 'notesChanged') playingEvents.push([details.action, details.midi]);
+    });
+    for (const [preset, isolatedOnOffbeat, short] of [
+      ['pompe', true, false], ['short', true, true], ['inverse', false, false]
+    ]) {
+      for (let degree = 0; degree < PGNoteDegrees.length; degree++) {
+        playingPresets.setChordPlayingPreset(preset);
+        expect(playingPresets.chordPlayingPresetDegree(preset) === degree,
+          `${preset} : cycle de la note isolée`);
+        same(playingPresets.defaultNoteStates.map((row, i) => row.slice(0, 2)),
+          PGNoteDegrees.map((_, i) => [0, 1].map(column =>
+            ((i === degree) === (Boolean(column) === isolatedOnOffbeat))
+              ? (short ? 'staccato' : 'hit') : (short ? 'rest' : 'hold'))),
+          `${preset} : attaques et durées`);
+      }
+      playingPresets.setChordPlayingPreset(preset);
+      expect(playingPresets.chordPlayingPresetDegree(preset) === 0, `${preset} : retour à la fondamentale`);
+    }
+    playingPresets.setChordPlayingPreset('pompe');
+    playingPresets.applyRhythm('measure');
+    playingPresets._playStepBeat(playingPresets.steps[0], 0);
+    same([...playingEngine.activeNotes.keys()].sort((a, b) => a - b), [64, 67, 71],
+      'Pompe : les autres notes attaquent sur le temps');
+    playingPresets._playStepBeat(playingPresets.steps[0], 0, true);
+    same([...playingEngine.activeNotes.keys()].sort((a, b) => a - b), [60, 64, 67, 71],
+      'Pompe : la note isolée attaque sur le contretemps, les autres restent tenues');
+    playingEvents.length = 0;
+    playingPresets._playStepBeat(playingPresets.steps[0], 1);
+    expect(!playingEvents.some(([action, midi]) => action === 'off' && midi === 60),
+      'La note isolée reste tenue au temps suivant');
+    const playingData = JSON.parse(JSON.stringify(playingPresets._sequenceData()));
+    const playingReload = new ProgressionComponent(new MusicEngine());
+    playingReload._applySequence(playingData);
+    expect(playingReload.chordPlayingPresetDegree('pompe') === 0 &&
+      playingReload.steps[0].noteStates[0][1] === 'hit',
+      'Le motif et la note isolée sont sauvegardés et rechargés');
+    playingReload.changeDefaultNote(1, 0);
+    expect(playingReload.chordPlayingPresetDegree('pompe') === -1,
+      'Un motif modifié manuellement ne reste pas sélectionné');
+    playingPresets.stop();
+    playingPresets.setChordPlayingPreset('short');
+    playingPresets.applyRhythm('measure');
+    playingPresets._playStepBeat(playingPresets.steps[0], 0);
+    playingPresets._playStepBeat(playingPresets.steps[0], 0, true);
+    same([...playingEngine.activeNotes.keys()], [60],
+      'Pompe courte : seules les notes staccato du contretemps restent actives');
+    playingPresets.stop();
+    playingPresets.setChordPlayingPreset('inverse');
+    playingPresets.applyRhythm('measure');
+    playingPresets._playStepBeat(playingPresets.steps[0], 0);
+    same([...playingEngine.activeNotes.keys()], [60], 'Pompe inversée : note isolée sur le temps');
+    playingPresets._playStepBeat(playingPresets.steps[0], 0, true);
+    same([...playingEngine.activeNotes.keys()].sort((a, b) => a - b), [60, 64, 67, 71],
+      'Pompe inversée : autres notes sur le contretemps');
+    playingPresets.stop();
+
+    const savedPlaybackTimers = {
+      setTimeout: window.setTimeout, clearTimeout: window.clearTimeout,
+      setInterval: window.setInterval, clearInterval: window.clearInterval
+    };
+    const playbackTimers = new Map();
+    let playbackTimerId = 0;
+    window.setTimeout = (callback, delay) => {
+      const id = ++playbackTimerId;
+      playbackTimers.set(id, { callback, delay });
+      return id;
+    };
+    window.clearTimeout = id => playbackTimers.delete(id);
+    window.setInterval = () => ++playbackTimerId;
+    window.clearInterval = () => {};
+    try {
+      const playPompe = (manual, preview) => {
+        const testEngine = new MusicEngine();
+        const player = new ProgressionComponent(testEngine);
+        const messages = [];
+        const port = { id: 'pompe', state: 'connected', send: message => messages.push([...message]) };
+        const output = new MidiOutput(testEngine);
+        output.updateAccess({ outputs: new Map([[port.id, port]]) });
+        output.setMuted(false);
+        player.addChordObject(Chord.fromName('C', 'maj7'));
+        player.selectedStep = player.steps[0];
+        if (manual) {
+          const desired = player._chordPlayingPresetStates('pompe', 0);
+          for (let degree = 0; degree < PGNoteDegrees.length; degree++) {
+            for (let column = 0; column < PGBeatsPerMeasure * 2; column++) {
+              while (player.defaultNoteState(degree, column) !== desired[degree][column]) {
+                player.changeDefaultNote(degree, column);
+              }
+            }
+          }
+        } else {
+          player.setChordPlayingPreset('pompe');
+        }
+        if (preview) player.playRhythmPreview();
+        else {
+          player.applyRhythm('measure');
+          player.play();
+        }
+        const attacks = [];
+        const releases = [];
+        let previous = 0;
+        const collect = () => {
+          const current = messages.slice(previous);
+          attacks.push(current.filter(message => message[0] === 0x90).map(message => message[1]).sort((a, b) => a - b));
+          releases.push(current.filter(message => message[0] === 0x80).map(message => message[1]).sort((a, b) => a - b));
+          previous = messages.length;
+        };
+        for (let beat = 0; beat < PGBeatsPerMeasure; beat++) {
+          if (beat) player._onBeat();
+          for (const timers of player._pendingNotes.values()) {
+            const timer = playbackTimers.get(timers.start);
+            expect(timer?.delay >= PGRetriggerGapMs, 'La note est relâchée avant sa nouvelle attaque');
+            playbackTimers.delete(timers.start);
+            timer.callback();
+          }
+          collect();
+          const offbeat = playbackTimers.get(player._offbeatTimer);
+          expect(typeof offbeat?.callback === 'function', 'Le contretemps est programmé');
+          playbackTimers.delete(player._offbeatTimer);
+          offbeat.callback();
+          for (const timers of player._pendingNotes.values()) {
+            const timer = playbackTimers.get(timers.start);
+            expect(timer?.delay >= PGRetriggerGapMs, 'La note est relâchée avant sa nouvelle attaque');
+            playbackTimers.delete(timers.start);
+            timer.callback();
+          }
+          collect();
+        }
+        player.stop();
+        return { attacks, releases };
+      };
+      const expectedAttacks = Array.from({ length: 8 }, (_, index) =>
+        index % 2 ? [60] : [64, 67, 71]);
+      const expectedReleases = Array.from({ length: 8 }, (_, index) =>
+        index < 2 ? [] : index % 2 ? [60] : [64, 67, 71]);
+      for (const preview of [true, false]) {
+        const preset = playPompe(false, preview);
+        same(preset.attacks, expectedAttacks, 'Pompe : attaques MIDI sur les huit subdivisions');
+        same(preset.releases, expectedReleases, 'Pompe : relâchements MIDI avant chaque nouvelle attaque');
+        same(playPompe(true, preview), preset, 'La pompe prédéfinie et le motif manuel produisent les mêmes messages');
+      }
+    } finally {
+      window.setTimeout = savedPlaybackTimers.setTimeout;
+      window.clearTimeout = savedPlaybackTimers.clearTimeout;
+      window.setInterval = savedPlaybackTimers.setInterval;
+      window.clearInterval = savedPlaybackTimers.clearInterval;
+    }
+
     const editing = new ProgressionComponent(new MusicEngine());
     editing.changeDefaultRhythm(0);
     expect(editing.defaultRhythm[0] === 'staccato' && editing.defaultOffbeats[0] === 'rest',
@@ -121,6 +275,403 @@
     expect(shortening.defaultNoteState(0, 2) === 'rest', 'Une case après un silence reste modifiable');
     shortening.changeDefaultNote(0, 2);
     expect(shortening.defaultNoteState(0, 2) === 'hit', 'Une attaque est possible après un silence');
+
+    const timingEngine = new MusicEngine();
+    const timing = new ProgressionComponent(timingEngine);
+    const timingMessages = [];
+    const timingPort = { id: 'timing', state: 'connected', send: message => timingMessages.push([...message]) };
+    const timingOutput = new MidiOutput(timingEngine);
+    timingOutput.updateAccess({ outputs: new Map([[timingPort.id, timingPort]]) });
+    timingOutput.setMuted(false);
+    timing.addChordObject(Chord.fromName('C', 'maj7'));
+    timing.selectedStep = timing.steps[0];
+    for (const tick of [0, 2, 3, 4, 6]) {
+      expect(timing.setDefaultNoteTiming(0, 0, 'start', tick)
+        && timing.defaultNoteSegments().find(segment => segment.degree === 0).startTick === tick,
+        `Cran de début ${tick}/6`);
+    }
+    timing.setDefaultNoteTiming(0, 0, 'start', 2);
+    timing.setDefaultNoteTiming(0, 7, 'end', 3);
+    timing.changeDefaultNote(1, 0);
+    timing.setDefaultNoteTiming(1, 0, 'end', 4);
+    timing.setDefaultNoteTiming(1, 0, 'start', 2);
+    expect(!timing.setDefaultNoteTiming(1, 0, 'start', 6), 'Les extrémités ne se croisent pas');
+    expect(timing.applyRhythm('measure'), 'Application des réglages fins');
+    const timedStep = timing.steps[0];
+    const timingData = timing._sequenceData('Réglage fin');
+    timing._copySection(0, 1);
+    timing.sections[1].steps[0].noteTiming[0].tick = 4;
+    expect(timedStep.noteTiming[0].tick === 2, 'Copie indépendante des réglages fins');
+    timing._applySequence(timingData);
+    expect(timing.defaultNoteTiming.length === 4 && timing.steps[0].noteTiming.length === 4,
+      'Réglages fins sauvegardés et rechargés');
+    const badTiming = JSON.parse(JSON.stringify(timingData));
+    badTiming.sections[0].steps[0].noteTiming[0].tick = 1;
+    const beforeBadTiming = timing.sections;
+    let badTimingRejected = false;
+    try { timing._applySequence(badTiming); } catch (error) { badTimingRejected = true; }
+    expect(badTimingRejected && timing.sections === beforeBadTiming, 'Cran invalide rejeté sans perte');
+
+    const savedTimingSetTimeout = window.setTimeout;
+    const savedTimingClearTimeout = window.clearTimeout;
+    let clock = 0;
+    let nextTimingTimer = 0;
+    const timingTimers = new Map();
+    window.setTimeout = (callback, delay) => {
+      const id = ++nextTimingTimer;
+      timingTimers.set(id, { callback, at: clock + delay });
+      return id;
+    };
+    window.clearTimeout = id => timingTimers.delete(id);
+    const advanceTiming = target => {
+      while (true) {
+        const next = [...timingTimers].filter(([, timer]) => timer.at <= target)
+          .sort((a, b) => a[1].at - b[1].at || a[0] - b[0])[0];
+        if (!next) break;
+        timingTimers.delete(next[0]);
+        clock = next[1].at;
+        next[1].callback();
+      }
+      clock = target;
+    };
+    const cellMs = timing._beatMs() / 2;
+    try {
+      timing._playStepBeat(timing.steps[0], 0);
+      same([...timingEngine.activeNotes.keys()], [67, 71], 'Les débuts décalés ne jouent pas immédiatement');
+      advanceTiming(cellMs / 3 - 0.01);
+      expect(!timingEngine.activeNotes.has(60) && !timingEngine.activeNotes.has(64), 'Avant le cran 1/3');
+      advanceTiming(cellMs / 3 + 0.01);
+      expect(timingEngine.activeNotes.has(60) && timingEngine.activeNotes.has(64), 'Attaques au cran 1/3');
+      expect(timingMessages.some(message => message[0] === 0x90 && message[1] === 60),
+        'Le départ réglé est transmis au MIDI');
+      advanceTiming(cellMs * 2 / 3 + 0.01);
+      expect(timingEngine.activeNotes.has(60) && !timingEngine.activeNotes.has(64),
+        'La fin staccato au cran 2/3 ne coupe pas la note tenue');
+      expect(timingMessages.some(message => message[0] === 0x80 && message[1] === 64),
+        'La fin réglée est transmise au MIDI');
+      for (let index = 1; index < 8; index++) {
+        advanceTiming(cellMs * index);
+        timing._playStepBeat(timing.steps[0], Math.floor(index / 2), Boolean(index % 2));
+      }
+      advanceTiming(cellMs * 7.5 - 0.01);
+      expect(timingEngine.activeNotes.has(60), 'La tenue reste active avant sa fin');
+      advanceTiming(cellMs * 7.5 + 0.01);
+      expect(!timingEngine.activeNotes.has(60) && timingEngine.activeNotes.has(67),
+        'La fin au cran 1/2 ne coupe que la note réglée');
+      timing.stop();
+      expect(timingTimers.size === 0, 'Arrêt : aucune extrémité programmée ne subsiste');
+      timing.isPlaying = true;
+      timing.rhythmPreview = true;
+      timing.setDefaultNoteTiming(0, 0, 'start', 3);
+      timing._playStepBeat(timing.steps[0], 0);
+      const start = timing._pendingNotes.get(60).start;
+      expect(Math.abs(timingTimers.get(start).at - clock - cellMs / 2) < 0.001,
+        'La préécoute utilise le réglage fin du brouillon');
+      timing.stop();
+      timing.setHumanizer(true, 25);
+      const savedRandom = Math.random;
+      Math.random = () => 0.5;
+      try {
+        timing._playStepBeat(timing.steps[0], 0);
+        advanceTiming(clock + cellMs * 0.7);
+        expect(timingEngine.activeNotes.has(60) && !timingEngine.activeNotes.has(64),
+          'Humanizer respecte la fin staccato et conserve les autres notes');
+        timing.stop();
+        timing._playStepBeat(timing.steps[0], 0);
+        timing.stop();
+        expect(timingTimers.size === 0, 'Arrêt annule les attaques fines humanisées');
+      } finally {
+        Math.random = savedRandom;
+      }
+
+      const zero = new ProgressionComponent(new MusicEngine());
+      zero.addChordObject(Chord.fromName('C', 'maj'));
+      zero.selectedStep = zero.steps[0];
+      zero.changeDefaultNote(0, 2);
+      zero.setDefaultNoteTiming(0, 0, 'start', 6);
+      zero.setDefaultNoteTiming(0, 1, 'end', 0);
+      zero.applyRhythm('measure');
+      zero._playStepBeat(zero.steps[0], 0);
+      expect(!zero._heldNotes.has(60), 'Un segment de durée nulle ne déclenche pas de note');
+      zero.stop();
+
+      for (const fineTiming of [false, true]) {
+        const retriggerEngine = new MusicEngine();
+        const retrigger = new ProgressionComponent(retriggerEngine);
+        const midiEvents = [];
+        const port = { id: 'retrigger', state: 'connected', send: message => midiEvents.push([clock, ...message]) };
+        const output = new MidiOutput(retriggerEngine);
+        output.updateAccess({ outputs: new Map([[port.id, port]]) });
+        output.setMuted(false);
+        retrigger.addChordObject(Chord.fromName('C', 'maj'));
+        retrigger.selectedStep = retrigger.steps[0];
+        retrigger.setChordPlayingPreset('pompe');
+        if (fineTiming) retrigger.setDefaultNoteTiming(3, 0, 'start', 2);
+        retrigger.applyRhythm('measure');
+        retrigger._playStepBeat(retrigger.steps[0], 0);
+        retrigger._playStepBeat(retrigger.steps[0], 0, true);
+        const reattackAt = clock;
+        retrigger._playStepBeat(retrigger.steps[0], 1);
+        expect(!retriggerEngine.activeNotes.has(64) && !retriggerEngine.activeNotes.has(67)
+          && retriggerEngine.activeNotes.has(60), 'La tenue se termine sans couper les autres notes');
+        advanceTiming(reattackAt + PGRetriggerGapMs - 0.01);
+        expect(!retriggerEngine.activeNotes.has(64), 'La note reste relâchée avant sa réattaque');
+        advanceTiming(reattackAt + PGRetriggerGapMs);
+        expect(retriggerEngine.activeNotes.has(64) && retriggerEngine.activeNotes.has(67),
+          'Les notes sont réattaquées après la séparation');
+        expect(midiEvents.some(([time, status, note]) => time === reattackAt && status === 0x80 && note === 64)
+          && midiEvents.some(([time, status, note]) => time === reattackAt + PGRetriggerGapMs && status === 0x90 && note === 64),
+          'Le relâchement et la réattaque séparés sont envoyés au MIDI');
+        retrigger._playStepBeat(retrigger.steps[0], 1, true);
+        const stopAt = clock;
+        retrigger.stop();
+        advanceTiming(stopAt + PGRetriggerGapMs);
+        expect(retriggerEngine.activeNotes.size === 0 && retrigger._pendingNotes.size === 0,
+          'Arrêter annule les réattaques en attente');
+      }
+    } finally {
+      timing.stop();
+      window.setTimeout = savedTimingSetTimeout;
+      window.clearTimeout = savedTimingClearTimeout;
+    }
+    timing.setAccents(Array.from({ length: 8 }, (_, index) => index === 0));
+    expect(timing.defaultNoteTiming.length === 0, 'Un motif prédéfini remplace les réglages fins');
+
+    const arpEngine = new MusicEngine();
+    const arp = new ProgressionComponent(arpEngine);
+    const arpMidi = [];
+    const arpPort = { id: 'arpeggiato', state: 'connected', send: message => arpMidi.push([...message]) };
+    const arpOutput = new MidiOutput(arpEngine);
+    arpOutput.updateAccess({ outputs: new Map([[arpPort.id, arpPort]]) });
+    arpOutput.setMuted(false);
+    arp.addChordObject(Chord.fromName('C', 'maj7'));
+    arp.steps[0].midiNotes = [71, 67, 60, 64];
+    arp.selectedStep = arp.steps[0];
+    arp.toggleAccent(0);
+    expect(arp.defaultAccents[0] && !arp.defaultArpeggios[0], 'Premier clic : accent');
+    arp.toggleAccent(0);
+    expect(!arp.defaultAccents[0] && arp.defaultArpeggios[0], 'Deuxième clic : arpeggiato sans accent');
+    arp.applyRhythm('measure');
+    const arpData = JSON.parse(JSON.stringify(arp._sequenceData()));
+    const arpReload = new ProgressionComponent(new MusicEngine());
+    arpReload._applySequence(arpData);
+    expect(arpReload.defaultArpeggios[0] && arpReload.steps[0].arpeggios[0],
+      'Arpeggiato du brouillon et de la mesure sauvegardé');
+    arpReload._copySection(0, 1);
+    arpReload.sections[1].steps[0].arpeggios[0] = false;
+    expect(arpReload.steps[0].arpeggios[0], 'Arpeggiato copié indépendamment');
+    const invalidArp = JSON.parse(JSON.stringify(arpData));
+    invalidArp.sections[0].steps[0].accents[0] = true;
+    const beforeInvalidArp = arpReload.sections;
+    let invalidArpRejected = false;
+    try { arpReload._applySequence(invalidArp); } catch (error) { invalidArpRejected = true; }
+    expect(invalidArpRejected && arpReload.sections === beforeInvalidArp,
+      'Accent et arpeggiato simultanés rejetés sans perte');
+    const oldArpData = JSON.parse(JSON.stringify(arpData));
+    delete oldArpData.rhythmSettings.arpeggios;
+    delete oldArpData.sections[0].steps[0].arpeggios;
+    arpReload._applySequence(oldArpData);
+    expect(arpReload.defaultArpeggios.every(value => !value) && !arpReload.steps[0].arpeggios,
+      'Ancien fichier : aucun arpeggiato');
+
+    const arpEvents = [];
+    arpEngine.subscribe((_, type, details) => {
+      if (type === 'notesChanged' && details?.action === 'on') arpEvents.push([details.midi, clock, details.velocity]);
+    });
+    window.setTimeout = (callback, delay) => {
+      const id = ++nextTimingTimer;
+      timingTimers.set(id, { callback, at: clock + delay });
+      return id;
+    };
+    window.clearTimeout = id => timingTimers.delete(id);
+    try {
+      const start = clock;
+      arp._playStepBeat(arp.steps[0], 0);
+      same(arpEvents.map(event => event[0]), [60], 'Arpeggiato commence par la note la plus grave');
+      advanceTiming(start + PGArpeggioSpacingMs * 3 + 1);
+      same(arpEvents.map(event => event[0]), [60, 64, 67, 71], 'Notes arpégées dans l’ordre croissant');
+      same(arpMidi.filter(message => message[0] === 0x90).map(message => message[1]), [60, 64, 67, 71],
+        'Les attaques arpégées sont transmises au MIDI');
+      expect(arpEvents.every((event, index) => event[1] === start + index * PGArpeggioSpacingMs
+        && event[2] === PGNoteVelocity), 'Espacement rapide sans vélocité accentuée');
+      arp.stop();
+      arpEvents.length = 0;
+      arp._playStepBeat(arp.steps[0], 0);
+      arp.stop();
+      advanceTiming(clock + 200);
+      same(arpEvents.map(event => event[0]), [60], 'Arrêt annule les notes arpégées en attente');
+      expect(timingTimers.size === 0, 'Aucune minuterie arpégée ne subsiste après arrêt');
+
+      arpEvents.length = 0;
+      arp.changeDefaultNote(1, 0);
+      arp.applyRhythm('measure');
+      arp._playStepBeat(arp.steps[0], 0);
+      expect(arpEvents.length === 4 && arpEvents.every(event => event[1] === clock),
+        'États individuels différents : aucune arpégiation');
+      arp.stop();
+      arp.changeDefaultNote(1, 0);
+      arp.changeDefaultNote(1, 0);
+      arp.changeDefaultNote(1, 0);
+      arp.setDefaultNoteTiming(1, 0, 'start', 2);
+      arp.applyRhythm('measure');
+      arpEvents.length = 0;
+      arp._playStepBeat(arp.steps[0], 0);
+      expect(arpEvents.length === 3 && !arpEvents.some(event => event[0] === 64),
+        'Un réglage fin individuel reste prioritaire sur l’arpeggiato');
+      advanceTiming(clock + arp._beatMs() / 6 + 1);
+      expect(arpEvents.length === 4 && arpEvents.at(-1)[0] === 64, 'La note conserve son propre décalage');
+      arp.stop();
+
+      arp.setAccents(Array(8).fill(false));
+      arp.toggleAccent(0);
+      arp.toggleAccent(0);
+      arp.toggleDefaultNoteRow(1);
+      arp.applyRhythm('measure');
+      arpEvents.length = 0;
+      arp._playStepBeat(arp.steps[0], 0);
+      expect(arpEvents.length === 3 && arpEvents.every(event => event[1] === clock),
+        'Accord incomplet : les notes restantes ne sont pas arpégées');
+      arp.stop();
+      const triadEngine = new MusicEngine();
+      const triad = new ProgressionComponent(triadEngine);
+      triad.addChordObject(Chord.fromName('C', 'maj'));
+      triad.selectedStep = triad.steps[0];
+      triad.toggleAccent(0);
+      triad.toggleAccent(0);
+      triad.toggleDefaultNoteRow(3);
+      triad.applyRhythm('measure');
+      triad._playStepBeat(triad.steps[0], 0);
+      expect(triadEngine.activeNotes.size === 1, 'Une ligne de septième absente ne bloque pas une triade complète');
+      advanceTiming(clock + PGArpeggioSpacingMs * 2 + 1);
+      expect(triadEngine.activeNotes.size === 3, 'Les trois notes de la triade sont arpégées');
+      triad.stop();
+      arp.toggleDefaultNoteRow(1);
+      arp.applyRhythm('measure');
+      arp.setHumanizer(true, 25);
+      const savedArpRandom = Math.random;
+      Math.random = () => 0.9;
+      try {
+        arpEvents.length = 0;
+        const humanStart = clock;
+        arp._playStepBeat(arp.steps[0], 0);
+        advanceTiming(humanStart + arp._beatMs() / 2);
+        same(arpEvents.map(event => event[0]), [60, 64, 67, 71],
+          'Humanizer conserve l’ordre grave vers aigu');
+      } finally {
+        Math.random = savedArpRandom;
+        arp.stop();
+      }
+      arp.setHumanizer(false, 10);
+      arp.setBpm(PGMaxBpm);
+      arp.changeDefaultRhythm(0);
+      arp.applyRhythm('measure');
+      arpEvents.length = 0;
+      const staccatoStart = clock;
+      arp._playStepBeat(arp.steps[0], 0);
+      advanceTiming(staccatoStart + arp._beatMs() * PGStaccatoFraction - 0.01);
+      expect(arpEvents.length === 4 && arpEngine.activeNotes.size === 4,
+        'Même au tempo maximal, chaque note arpégée démarre avant la fin staccato');
+      advanceTiming(staccatoStart + arp._beatMs() * PGStaccatoFraction + 0.01);
+      expect(arpEngine.activeNotes.size === 0, 'Toutes les notes staccato sont relâchées');
+      arp.stop();
+    } finally {
+      arp.stop();
+      window.setTimeout = savedTimingSetTimeout;
+      window.clearTimeout = savedTimingClearTimeout;
+    }
+    arp.toggleAccent(0);
+    expect(!arp.defaultAccents[0] && !arp.defaultArpeggios[0], 'Troisième clic : aucun effet');
+    arp.toggleAccent(0);
+    arp.toggleAccent(0);
+    arp.setAccents(Array(8).fill(false));
+    expect(arp.defaultArpeggios.every(value => !value), 'Un preset remplace les arpeggiatos');
+
+    const arpScope = new ProgressionComponent(new MusicEngine());
+    arpScope.addChordObject(Chord.fromName('C', 'maj'));
+    arpScope.addChordObject(Chord.fromName('D', 'min'));
+    arpScope.selectSection(1);
+    arpScope.addChordObject(Chord.fromName('G', 'maj'));
+    arpScope.selectSection(0);
+    arpScope.selectedStep = arpScope.steps[0];
+    arpScope.toggleAccent(0);
+    arpScope.toggleAccent(0);
+    arpScope.applyRhythm('measure');
+    expect(arpScope.steps[0].arpeggios[0] && !arpScope.steps[1].arpeggios
+      && !arpScope.sections[1].steps[0].arpeggios, 'Arpeggiato limité à la mesure sélectionnée');
+    arpScope.applyRhythm('section');
+    expect(arpScope.steps[1].arpeggios[0] && !arpScope.sections[1].steps[0].arpeggios,
+      'Arpeggiato appliqué à la section');
+    arpScope.applyRhythm('all');
+    expect(arpScope.sections[1].steps[0].arpeggios[0], 'Arpeggiato appliqué à toutes les sections');
+    arpScope.defaultArpeggios[0] = false;
+    arpScope.loadCurrentStepRhythm();
+    expect(arpScope.defaultArpeggios[0], 'Ouverture restaure l’arpeggiato de la tuile');
+    arpScope.maximized = true;
+    arpScope.changeStepRhythm(0, 0);
+    expect(arpScope.steps[0].arpeggios[0], 'Arpeggiato conservé sur un staccato');
+    arpScope.changeStepRhythm(0, 0);
+    expect(!arpScope.steps[0].arpeggios[0], 'Une case silencieuse supprime son arpeggiato');
+
+    const mutedEngine = new MusicEngine();
+    const muted = new ProgressionComponent(mutedEngine);
+    muted.addChordObject(Chord.fromName('C', 'maj7'));
+    muted.selectedStep = muted.steps[0];
+    muted.toggleDefaultNoteRow(1);
+    muted.isPlaying = true;
+    muted.rhythmPreview = true;
+    muted._playStepBeat(muted.steps[0], 0);
+    same([...mutedEngine.activeNotes.keys()], [60, 67, 71], 'La préécoute respecte la ligne désactivée du brouillon');
+    muted.stop();
+    expect(muted.defaultNoteState(1, 0) === 'rest' && muted.applyRhythm('measure'),
+      'Désactivation de la tierce appliquée à la mesure');
+    muted._playStepBeat(muted.steps[0], 0);
+    same([...mutedEngine.activeNotes.keys()], [60, 67, 71], 'La ligne désactivée ne joue pas');
+    muted.stop();
+    muted.toggleDefaultNoteRow(1);
+    muted.changeDefaultNote(1, 0);
+    muted.setDefaultNoteTiming(1, 0, 'start', 2);
+    const priorStates = Array.from({ length: 8 }, (_, index) => muted.defaultNoteState(1, index));
+    const priorTiming = JSON.stringify(muted.defaultNoteTiming);
+    muted.toggleDefaultNoteRow(1);
+    muted.applyRhythm('measure');
+    muted._playStepBeat(muted.steps[0], 0);
+    expect(!mutedEngine.activeNotes.has(64) && mutedEngine.activeNotes.has(60),
+      'Une ligne masquée ne joue pas même avec des réglages fins');
+    muted.stop();
+    muted.addChordObject(Chord.fromName('G', 'maj'));
+    expect(muted.steps[1].noteMuted[1], 'Une nouvelle tuile hérite des lignes désactivées');
+    const mutedData = JSON.parse(JSON.stringify(muted._sequenceData()));
+    const mutedReload = new ProgressionComponent(new MusicEngine());
+    mutedReload._applySequence(mutedData);
+    expect(mutedReload.defaultNoteMuted[1] && mutedReload.steps[0].noteMuted[1],
+      'Ligne désactivée sauvegardée pour le brouillon et la mesure');
+    mutedReload.toggleDefaultNoteRow(1);
+    same(Array.from({ length: 8 }, (_, index) => mutedReload.defaultNoteState(1, index)), priorStates,
+      'Réactivation restaure les états individuels après rechargement');
+    expect(JSON.stringify(mutedReload.defaultNoteTiming) === priorTiming,
+      'Réactivation restaure les réglages fins après rechargement');
+    mutedReload.selectedStep = mutedReload.steps[0];
+    mutedReload.applyRhythm('measure');
+    expect(!mutedReload.steps[0].noteMuted && mutedReload.steps[0].noteTiming.length > 0,
+      'Application de la réactivation conserve les réglages fins et enlève la désactivation');
+    mutedReload.toggleDefaultNoteRow(1);
+    mutedReload.applyRhythm('measure');
+    mutedReload._copySection(0, 1);
+    mutedReload.sections[1].steps[0].noteMuted[1] = false;
+    expect(mutedReload.steps[0].noteMuted[1], 'Copie indépendante des lignes désactivées');
+    const invalidMuted = JSON.parse(JSON.stringify(mutedData));
+    invalidMuted.sections[0].steps[0].noteMuted[1] = 'oui';
+    const beforeInvalidMuted = mutedReload.sections;
+    let invalidMutedRejected = false;
+    try { mutedReload._applySequence(invalidMuted); } catch (error) { invalidMutedRejected = true; }
+    expect(invalidMutedRejected && mutedReload.sections === beforeInvalidMuted,
+      'Lignes désactivées invalides rejetées sans perte');
+    mutedReload.changeDefaultNote(1, 0);
+    expect(!mutedReload.defaultNoteMuted[1] && mutedReload.defaultNoteState(1, 0) === 'hit',
+      'Un clic sur une case silencieuse réactive sa ligne et frappe la case');
+    mutedReload.toggleDefaultNoteRow(1);
+    mutedReload.setAccents(Array.from({ length: 8 }, (_, index) => index === 0));
+    expect(mutedReload.defaultNoteMuted.every(value => !value), 'Un preset réactive toutes les lignes');
 
     const individualEngine = new MusicEngine();
     const individual = new ProgressionComponent(individualEngine);
@@ -501,25 +1052,25 @@
     const output = new MidiOutput(midiEngine);
     output.updateAccess({ outputs: new Map([[port.id, port]]) });
     output.setMuted(false);
-    const arp = new ProgressionComponent(midiEngine);
-    arp.addChordObject(Chord.fromName('C', 'maj7'));
-    arp.steps[0].rhythm = ['hit', 'hit', 'hold', 'hold'];
-    arp.steps[0].offbeats = ['hit', 'hit', 'hold', 'hold'];
-    arp.steps[0].notePattern = PGNoteDegrees.map((_, row) =>
+    const patternArp = new ProgressionComponent(midiEngine);
+    patternArp.addChordObject(Chord.fromName('C', 'maj7'));
+    patternArp.steps[0].rhythm = ['hit', 'hit', 'hold', 'hold'];
+    patternArp.steps[0].offbeats = ['hit', 'hit', 'hold', 'hold'];
+    patternArp.steps[0].notePattern = PGNoteDegrees.map((_, row) =>
       Array.from({ length: 8 }, (_, subdivision) => subdivision === row));
     const timers = new Map();
     let timerId = 0;
     window.setTimeout = (callback, delay) => { const id = ++timerId; timers.set(id, { callback, delay }); return id; };
     window.clearTimeout = id => timers.delete(id);
     try {
-      arp.play();
-      timers.get(arp._offbeatTimer).callback();
-      arp._onBeat();
-      timers.get(arp._offbeatTimer).callback();
+      patternArp.play();
+      timers.get(patternArp._offbeatTimer).callback();
+      patternArp._onBeat();
+      timers.get(patternArp._offbeatTimer).callback();
       same(messages.filter(message => message[0] === 0x90).map(message => message[1]),
         [60, 64, 67, 71], 'Arpège de quatre notes, temps et contretemps transmis au MIDI');
     } finally {
-      arp.stop();
+      patternArp.stop();
       window.setTimeout = originalSetTimeout;
       window.clearTimeout = originalClearTimeout;
     }
