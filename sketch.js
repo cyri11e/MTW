@@ -510,6 +510,11 @@ function mouseMoved(event) {
   if (piano) piano.handleMouseMoved(mouseX, mouseY, event.pointerType !== 'touch');
 }
 
+function mouseWheel(event) {
+  if (_settingsOpen()) return;
+  if (progression.handleMouseWheel(mouseX, mouseY, event.delta)) return false;
+}
+
 function mouseDragged() {
   if (_settingsOpen()) return;
   if (piano) piano._setPianoZoneHover(false);

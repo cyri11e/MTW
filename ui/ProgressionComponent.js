@@ -5,14 +5,19 @@ class ProgressionComponent {
     this.y = y;
     this.width = width;
     this.height = height;
-    this.maxSlots = maxSlots;
+    this.maxSlots = Math.max(PGMinSlots, Math.min(PGMaxSlots, Math.floor(maxSlots)));
+    this.slotOffset = 0;
 
-    this.sections = ['Intro', 'Couplet', 'Refrain'].map(name => ({ name, repeat: 1, steps: [] }));
+    this.sections = ['Intro', 'Couplet', 'Refrain'].map(name => ({
+      name, repeat: 1, steps: [], slotCount: PGMinSlots
+    }));
     this.sectionIndex = 0;
     this.sectionOffset = 0;
     this.sectionRects = [];
     this.sectionRows = [];
     this.slotRects = [];
+    this.slotExpandRect = null;
+    this.slotScrollRects = [];
 
     this.bpm = PGDefaultBpm;
     this.beatsPerChord = PGBeatsPerMeasure;
@@ -61,6 +66,67 @@ class ProgressionComponent {
     return this.sections[this.sectionIndex].steps;
   }
 
+  _slotCount() {
+    const section = this.sections[this.sectionIndex];
+    return Math.min(this.maxSlots, Math.max(PGMinSlots, section.slotCount || PGMinSlots, this.steps.length + 1));
+  }
+
+  _allSlotsFilled() {
+    return this.steps.length >= this._slotCount()
+      && this.steps.slice(0, this._slotCount()).every(Boolean);
+  }
+
+  _timelineItemCount() {
+    return this.isPlaying && this.steps.length >= PGVisibleSlots
+      ? this.steps.length : this._slotCount();
+  }
+
+  _pinLastSlot() {
+    return !this.isPlaying && this.steps.length < this.maxSlots
+      && this._slotCount() > PGVisibleSlots;
+  }
+
+  _visibleSlotIndexes() {
+    const pinned = this._pinLastSlot();
+    const count = this._timelineItemCount() - (pinned ? 1 : 0);
+    const visible = Math.max(0, Math.min(PGVisibleSlots - (pinned ? 1 : 0), count - this.slotOffset));
+    const indexes = Array.from({ length: visible }, (_, i) => this.slotOffset + i);
+    if (pinned) indexes.push(this._slotCount() - 1);
+    return indexes;
+  }
+
+  _visibleSlotCount() {
+    return this._visibleSlotIndexes().length;
+  }
+
+  _maxSlotOffset() {
+    return Math.max(0, this._timelineItemCount() - PGVisibleSlots);
+  }
+
+  _ensureSlotVisible(index) {
+    if (this._pinLastSlot() && index === this._slotCount() - 1) return;
+    const visible = PGVisibleSlots - (this._pinLastSlot() ? 1 : 0);
+    if (index < this.slotOffset) this.slotOffset = index;
+    else if (index >= this.slotOffset + visible) this.slotOffset = index - visible + 1;
+    this.slotOffset = Math.max(0, Math.min(this._maxSlotOffset(), this.slotOffset));
+  }
+
+  _expandSlots() {
+    if (this._slotCount() >= this.maxSlots) return false;
+    this.sections[this.sectionIndex].slotCount = this._slotCount() + 1;
+    this._ensureSlotVisible(this._slotCount() - 1);
+    if (typeof redraw === 'function') redraw();
+    return true;
+  }
+
+  _scrollTimeline(direction) {
+    const offset = Math.max(0, Math.min(this._maxSlotOffset(), this.slotOffset + direction));
+    if (offset === this.slotOffset) return false;
+    this.slotOffset = offset;
+    if (typeof redraw === 'function') redraw();
+    return true;
+  }
+
   _hasSequenceContent() {
     return this.sections.some(section => section.steps.some(Boolean));
   }
@@ -73,6 +139,7 @@ class ProgressionComponent {
     if (index < 0 || index >= this.sections.length) return;
     if (stopPlayback && this.isPlaying) this.stop();
     this.sectionIndex = index;
+    this.slotOffset = Math.min(this.slotOffset, this._maxSlotOffset());
     this.sectionOffset = Math.max(0, Math.min(this.sectionOffset, index));
     if (index >= this.sectionOffset + PGSectionVisible) {
       this.sectionOffset = index - PGSectionVisible + 1;
@@ -95,7 +162,7 @@ class ProgressionComponent {
       window.alert('Le nom de la section est obligatoire.');
       return;
     }
-    this.sections.push({ name, repeat: 1, steps: [] });
+    this.sections.push({ name, repeat: 1, steps: [], slotCount: PGMinSlots });
     this.selectSection(this.sections.length - 1);
   }
 
@@ -138,39 +205,54 @@ class ProgressionComponent {
     const entry = { chord, analysis: { ...analysis }, midiNotes };
     if (typeof this.getFretboardState === 'function') entry.fretboard = this.getFretboardState();
 
-    this._placeEntry(entry, targetIndex);
+    if (!this._placeEntry(entry, targetIndex)) return false;
     this.statusHint = "Clic gauche : écouter  •  Clic droit ou glisser dehors : supprimer";
     if (typeof redraw === 'function') redraw();
     return true;
   }
 
-  addChordObject(chord, targetIndex = null) {
+  addChordObject(chord, targetIndex = null, insert = false) {
     const analysis = this.engine.currentScale.analyzeChord(chord);
     const entry = { chord, analysis, midiNotes: this._buildDefaultVoicing(chord) };
 
-    this._placeEntry(entry, targetIndex);
+    if (!this._placeEntry(entry, targetIndex, insert)) return false;
 
     this.statusHint = "Clic gauche : écouter  •  Clic droit ou glisser dehors : supprimer";
     if (typeof redraw === 'function') redraw();
+    return true;
   }
 
   // Place l'accord dans l'emplacement voulu (même vide, avec des silences avant) ; sans cible : premier trou ou fin
-  _placeEntry(entry, targetIndex = null) {
+  _placeEntry(entry, targetIndex = null, insert = false) {
     if (!entry.rhythm) entry.rhythm = [...this.defaultRhythm];
     if (!entry.offbeats) entry.offbeats = [...this.defaultOffbeats];
     if (!entry.accents) entry.accents = [...this.defaultAccents];
     if (!entry.notePattern) entry.notePattern = this.defaultNotePattern.map(row => [...row]);
     let idx = targetIndex;
-    if (idx === null || idx < 0 || idx >= this.maxSlots) {
+    if (idx === null || idx < 0) {
       const hole = this.steps.findIndex(s => !s);
-      idx = hole >= 0 ? hole : Math.min(this.steps.length, this.maxSlots - 1);
+      idx = hole >= 0 ? hole : this.steps.length;
+    }
+    if (idx >= this.maxSlots || (insert && this.steps.length >= this.maxSlots)) {
+      this.statusHint = `La séquence est limitée à ${this.maxSlots} tuiles.`;
+      if (typeof redraw === 'function') redraw();
+      return false;
     }
     while (this.steps.length < idx) this.steps.push(null);
-    this.steps[idx] = entry;
+    if (insert) {
+      this.steps.splice(idx, 0, entry);
+      if (this.isPlaying && this.currentStepIndex >= idx) this.currentStepIndex++;
+    } else this.steps[idx] = entry;
+    this.sections[this.sectionIndex].slotCount = Math.min(
+      this.maxSlots, Math.max(this._slotCount(), idx + 1)
+    );
+    this._ensureSlotVisible(idx);
+    return true;
   }
 
   _trimTrailingGaps() {
     while (this.steps.length > 0 && !this.steps[this.steps.length - 1]) this.steps.pop();
+    this.slotOffset = Math.min(this.slotOffset, this._maxSlotOffset());
   }
 
   _buildDefaultVoicing(chord) {
@@ -196,6 +278,8 @@ class ProgressionComponent {
   clear() {
     this.stop();
     this.steps = [];
+    this.sections[this.sectionIndex].slotCount = PGMinSlots;
+    this.slotOffset = 0;
     this.statusHint = "Glissez un degré ci-dessus ou appuyez sur Espace / Sustain";
     if (typeof redraw === 'function') redraw();
   }
@@ -228,6 +312,7 @@ class ProgressionComponent {
 
     this.selectSection(first, false);
     this.isPlaying = true;
+    this.slotOffset = Math.min(this.slotOffset, this._maxSlotOffset());
     this.playAll = all;
     this.currentStepIndex = -1;
     this._sectionPass = 0;
@@ -271,6 +356,7 @@ class ProgressionComponent {
 
   stop() {
     this.isPlaying = false;
+    this.slotOffset = Math.min(this.slotOffset, this._maxSlotOffset());
     this.countInBeat = 0;
     this.currentStepIndex = -1;
     this._sectionPass = 0;
@@ -853,6 +939,14 @@ class ProgressionComponent {
     };
   }
 
+  handleMouseWheel(mx, my, delta) {
+    const slotY = this.y + ry(PGHeaderH) + ry(1.0);
+    if (this._timelineItemCount() <= PGVisibleSlots || mx < this.x || mx > this.x + this.width ||
+        my < slotY || my > this.y + this.height || delta === 0) return false;
+    this._scrollTimeline(Math.sign(delta));
+    return true;
+  }
+
   _triggerNextMeasure() {
     if (this.steps.length === 0) {
       this.stop();
@@ -874,6 +968,7 @@ class ProgressionComponent {
       this.currentStepIndex = -1;
     }
     this.currentStepIndex = (this.currentStepIndex + 1) % this.steps.length;
+    this._ensureSlotVisible(this.currentStepIndex);
     this.measureStartTime = millis();
 
     const step = this.steps.at(this.currentStepIndex);
@@ -983,6 +1078,22 @@ class ProgressionComponent {
         }
         return true;
       }
+    }
+
+    if (!isRightClick) {
+      const scroll = this.slotScrollRects.find(r =>
+        mx >= r.x && mx <= r.x + r.w && my >= r.y && my <= r.y + r.h);
+      if (scroll) {
+        this._scrollTimeline(scroll.direction);
+        return true;
+      }
+    }
+
+    if (!isRightClick && this.slotExpandRect &&
+        mx >= this.slotExpandRect.x && mx <= this.slotExpandRect.x + this.slotExpandRect.w &&
+        my >= this.slotExpandRect.y && my <= this.slotExpandRect.y + this.slotExpandRect.h) {
+      this._expandSlots();
+      return true;
     }
 
     // 5. Interaction sur les tuiles de la timeline
@@ -1097,16 +1208,37 @@ class ProgressionComponent {
     }));
     if (this.isPlaying && this.sectionIndex === to) this.stop();
     target.steps = steps;
+    target.slotCount = Math.min(
+      this.maxSlots, Math.max(source.slotCount || PGMinSlots, steps.length)
+    );
     target.repeat = this._sectionRepeat(source);
+    if (this.sectionIndex === to) this.slotOffset = Math.min(this.slotOffset, this._maxSlotOffset());
     if (typeof redraw === 'function') redraw();
     return true;
   }
 
   _dragTarget(mx, my) {
     const drag = this.draggedPayload;
-    if (!drag || drag.source !== 'progression' || !drag.moved) return null;
-    return this.slotRects.find(slot => slot.index !== drag.fromIndex &&
-      mx >= slot.x && mx <= slot.x + slot.w && my >= slot.y && my <= slot.y + slot.h) || null;
+    if (!drag || drag.source === 'section' || !drag.moved) return null;
+    for (let i = 0; i < this.slotRects.length; i++) {
+      const slot = this.slotRects[i];
+      if (my < slot.y || my > slot.y + slot.h) continue;
+      const next = this.slotRects[i + 1];
+      if (next && mx > slot.x + slot.w && mx < next.x) {
+        return { ...slot, mode: 'insert', index: slot.index + 1, lineX: (slot.x + slot.w + next.x) / 2 };
+      }
+      if (mx < slot.x || mx > slot.x + slot.w) continue;
+      const fraction = (mx - slot.x) / slot.w;
+      if (fraction < 1 / 6) {
+        return { ...slot, mode: 'insert', index: slot.index, lineX: slot.x };
+      }
+      if (fraction > 5 / 6) {
+        return { ...slot, mode: 'insert', index: slot.index + 1, lineX: slot.x + slot.w };
+      }
+      if (drag.source === 'progression' && slot.index === drag.fromIndex) return null;
+      return { ...slot, mode: 'replace' };
+    }
+    return null;
   }
 
   handleMouseReleased(mx, my) {
@@ -1133,23 +1265,51 @@ class ProgressionComponent {
       return true;
     }
 
-    for (let slot of this.slotRects) {
-      if (mx >= slot.x && mx <= slot.x + slot.w && my >= slot.y && my <= slot.y + slot.h) {
-        if (this.draggedPayload.source === 'grid') {
-          this.addChordObject(this.draggedPayload.chord, slot.index);
-        } else if (this.draggedPayload.source === 'progression' && slot.index !== this.draggedPayload.fromIndex) {
-          const from = this.draggedPayload.fromIndex;
-          const moved = this.steps[from];
-          const target = this.steps[slot.index] || null;
-          this.steps[from] = target;
-          while (this.steps.length <= slot.index) this.steps.push(null);
-          this.steps[slot.index] = moved;
-          this._trimTrailingGaps();
-        }
-        this.draggedPayload = null;
-        if (typeof redraw === 'function') redraw();
-        return true;
+    if (this.slotExpandRect && mx >= this.slotExpandRect.x && mx <= this.slotExpandRect.x + this.slotExpandRect.w &&
+        my >= this.slotExpandRect.y && my <= this.slotExpandRect.y + this.slotExpandRect.h) {
+      if (this.draggedPayload.source === 'grid') {
+        this.addChordObject(this.draggedPayload.chord);
+      } else if (this.draggedPayload.source === 'progression') {
+        const from = this.draggedPayload.fromIndex;
+        const [step] = this.steps.splice(from, 1);
+        this.steps.push(step);
+        if (this.isPlaying && this.currentStepIndex === from) this.currentStepIndex = this.steps.length - 1;
+        else if (this.isPlaying && this.currentStepIndex > from) this.currentStepIndex--;
+        this.slotOffset = Math.min(this.slotOffset, this._maxSlotOffset());
       }
+      this.draggedPayload = null;
+      if (typeof redraw === 'function') redraw();
+      return true;
+    }
+
+    const target = this._dragTarget(mx, my);
+    if (target) {
+      const drag = this.draggedPayload;
+      if (drag.source === 'grid') {
+        this.addChordObject(drag.chord, target.index, target.mode === 'insert');
+      } else if (target.mode === 'insert') {
+        const [step] = this.steps.splice(drag.fromIndex, 1);
+        const index = Math.min(this.steps.length, target.index - (drag.fromIndex < target.index ? 1 : 0));
+        this.steps.splice(index, 0, step);
+        if (this.isPlaying && this.currentStepIndex === drag.fromIndex) this.currentStepIndex = index;
+        else if (this.isPlaying && this.currentStepIndex >= 0) {
+          if (drag.fromIndex < this.currentStepIndex) this.currentStepIndex--;
+          if (index <= this.currentStepIndex) this.currentStepIndex++;
+        }
+        this._ensureSlotVisible(index);
+      } else {
+        const moved = this.steps[drag.fromIndex];
+        const displaced = this.steps[target.index] || null;
+        this.steps[drag.fromIndex] = displaced;
+        while (this.steps.length <= target.index) this.steps.push(null);
+        this.steps[target.index] = moved;
+        if (this.isPlaying && this.currentStepIndex === drag.fromIndex) this.currentStepIndex = target.index;
+        else if (this.isPlaying && this.currentStepIndex === target.index && displaced) this.currentStepIndex = drag.fromIndex;
+        this._trimTrailingGaps();
+      }
+      this.draggedPayload = null;
+      if (typeof redraw === 'function') redraw();
+      return true;
     }
 
     this.draggedPayload = null;
@@ -1197,6 +1357,8 @@ class ProgressionComponent {
       sections: this.sections.map(section => ({
         name: section.name,
         repeat: this._sectionRepeat(section),
+        slotCount: Math.min(this.maxSlots,
+          Math.max(PGMinSlots, section.slotCount || PGMinSlots, section.steps.length)),
         steps: section.steps.map(step => step && {
           chord: this._serializeChord(step.chord),
           midiNotes: step.midiNotes,
@@ -1322,6 +1484,11 @@ class ProgressionComponent {
       if (!Number.isInteger(repeat) || repeat < 1 || repeat > PGSectionRepeatMax) {
         throw new Error('multiplicateur de section invalide');
       }
+      const minimumSlotCount = Math.min(this.maxSlots, Math.max(PGMinSlots, section.steps.length));
+      const slotCount = section.slotCount === undefined ? minimumSlotCount : section.slotCount;
+      if (!Number.isInteger(slotCount) || slotCount < minimumSlotCount || slotCount > this.maxSlots) {
+        throw new Error('nombre de tuiles invalide');
+      }
       const steps = section.steps.map(s => {
         if (s === null) return null;
         if (!s || !s.chord || !Array.isArray(s.chord.degrees)) throw new Error('accord invalide');
@@ -1350,12 +1517,13 @@ class ProgressionComponent {
         return entry;
       });
       while (steps.length && !steps[steps.length - 1]) steps.pop();
-      return { name: section.name, repeat, steps };
+      return { name: section.name, repeat, steps, slotCount };
     });
 
     this.stop();
     if (scale !== this.engine.currentScale) this.engine.setScale(data.scale.root, data.scale.type, data.scale.mode || 1);
     this.sections = sections;
+    this.slotOffset = 0;
     this.selectedStep = null;
     this.drumPattern = { kick: [...drums.kick], snare: [...drums.snare], hihat: [...drums.hihat] };
     this.humanizerEnabled = humanizer.enabled;
@@ -1552,7 +1720,7 @@ class ProgressionComponent {
 
   // Balle karaoké : rebondit sur les plots, revient au départ entre deux passages, puis rejoint la tuile suivante
   _drawKaraokeBall() {
-    const slot = this.slotRects[this.currentStepIndex];
+    const slot = this.slotRects.find(item => item.index === this.currentStepIndex);
     if (!slot) return;
     noStroke();
     const { beat, total } = this._stepPosition();
@@ -1572,7 +1740,7 @@ class ProgressionComponent {
       let next = this.currentStepIndex + 1;
       if (next >= this.steps.length &&
           (!this.playAll || this._sectionPass + 1 < this._sectionRepeat(this.sections[this.sectionIndex]))) next = 0;
-      const nextSlot = this.slotRects[next];
+      const nextSlot = this.slotRects.find(item => item.index === next);
       if (nextSlot && next < this.steps.length) endPlotX = this._plotGeometry(nextSlot).firstX;
     }
     const ballX = lerp(startPlotX, endPlotX, beatFraction);
@@ -1764,7 +1932,10 @@ class ProgressionComponent {
       fill(this.title ? (modified ? AppAccentOrange : PGTitleInk) : AppTextMuted);
       textSize(rf(this.title ? PGTitleFont : PGHeaderFont * 0.95));
       textStyle(this.title ? BOLD : NORMAL);
-      const titleLabel = this.title ? `${this.title}${modified ? '*' : ''}` : this.statusHint;
+      const scrollHint = this._timelineItemCount() > PGVisibleSlots ? '  ·  ◀ ▶ : naviguer' : '';
+      const titleLabel = this.title
+        ? `${this.title}${modified ? '*' : ''}${scrollHint}`
+        : `${this.statusHint}${scrollHint}`;
       if (modified) fitTextToWidth(titleLabel, titleW);
       text(titleLabel, titleX, hy + headerH / 2);
       drawingContext.restore();
@@ -1803,28 +1974,32 @@ class ProgressionComponent {
     const slotY = hy + headerH + ry(1.0);
     const slotH = this.height - headerH - ry(1.0);
     textSize(rf(PGHeaderFont));
+    const visibleIndexes = this._visibleSlotIndexes();
     const narrowWidth = Math.max(textWidth('+'), textWidth(String(this.maxSlots))) + PGCompactSlotPad;
     const referenceGap = Math.round(appReferenceWidth() * PGSlotGap / 100);
-    const targetWidth = Math.max(0, (referenceRightColumnWidth(this.compactWheel) - referenceGap * this.maxSlots) / (this.maxSlots + 1));
+    const targetWidth = Math.max(0, (referenceRightColumnWidth(this.compactWheel) - referenceGap * PGVisibleSlots) / (PGVisibleSlots + 1));
     const widths = appIsCompact()
-      ? compactSlotWidths(this.width, gap, [false, ...Array.from({ length: this.maxSlots }, (_, i) => !this.steps[i])], narrowWidth, targetWidth)
-      : Array(this.maxSlots + 1).fill((this.width - gap * this.maxSlots) / (this.maxSlots + 1));
+      ? compactSlotWidths(this.width, gap, [false, ...Array.from({ length: PGVisibleSlots }, (_, i) => !this.steps[visibleIndexes[i]])], narrowWidth, targetWidth)
+      : Array(PGVisibleSlots + 1).fill((this.width - gap * PGVisibleSlots) / (PGVisibleSlots + 1));
 
     this.slotRects = [];
+    this.slotExpandRect = null;
+    this.slotScrollRects = [];
     this._drawSectionSelector(this.x, slotY, widths[0], slotH, radius);
 
     let sx = this.x + widths[0] + gap;
-    for (let i = 0; i < this.maxSlots; i++) {
+    for (let i = 0; i < visibleIndexes.length; i++) {
+      const index = visibleIndexes[i];
       const slotW = widths[i + 1];
-      this.slotRects.push({ index: i, x: sx, y: slotY, w: slotW, h: slotH });
+      this.slotRects.push({ index, x: sx, y: slotY, w: slotW, h: slotH });
 
-      const step = this.steps.at(i);
-      const isCurrentlyPlaying = this.isPlaying && this.currentStepIndex === i;
+      const step = this.steps.at(index);
+      const isCurrentlyPlaying = this.isPlaying && this.currentStepIndex === index;
 
       if (step) {
         this._drawStepTile(this.slotRects[i], step, isCurrentlyPlaying, radius);
       } else {
-        const isNextTarget = i === this.steps.length;
+        const isNextTarget = index === this.steps.length;
         fill(isCurrentlyPlaying ? PGSlotPlayingBg : (isNextTarget ? '#161d29' : PGSlotEmptyBg));
         stroke(isCurrentlyPlaying ? '#86efac' : (isNextTarget ? AppAccentBlue : DGTileBorder));
         strokeWeight(isCurrentlyPlaying ? 2 : 1);
@@ -1834,37 +2009,88 @@ class ProgressionComponent {
         fill(isNextTarget ? DGTileRootBorder : AppTextMuted);
         textSize(rf(PGHeaderFont));
         textAlign(CENTER, CENTER);
-        text(isNextTarget ? '+' : `${i + 1}`, sx + slotW / 2, slotY + slotH / 2 - (isCurrentlyPlaying ? ry(0.6) : 0));
+        if (!isNextTarget) text(`${index + 1}`, sx + slotW / 2, slotY + slotH / 2 - (isCurrentlyPlaying ? ry(0.6) : 0));
 
         if (isCurrentlyPlaying) this._drawRhythmDots(this.slotRects[i], null);
       }
       sx += slotW + gap;
+    }
+    const slotCount = this._slotCount();
+    if (slotCount < this.maxSlots && this.steps.length >= PGMinSlots && this.steps.every(Boolean)) {
+      const expandColumn = slotCount - this.slotOffset;
+      if (expandColumn >= 0 && expandColumn < PGVisibleSlots) {
+        const lastSlot = this.slotRects.at(-1);
+        const expandX = lastSlot ? lastSlot.x + lastSlot.w + gap : this.x + widths[0] + gap;
+        const expandW = Math.max(0, this.x + this.width - expandX);
+        if (expandW > 0) {
+          this.slotExpandRect = { x: expandX, y: slotY, w: expandW, h: slotH };
+          noStroke();
+          fill(148, 163, 184, 90);
+          textSize(Math.min(slotH * 0.55, expandW * 0.25));
+          textStyle(BOLD);
+          textAlign(CENTER, CENTER);
+          text('+', expandX + expandW / 2, slotY + slotH / 2);
+        }
+      }
+    }
+
+    const hasBefore = this.slotOffset > 0;
+    const scrollableVisible = visibleIndexes.length - (this._pinLastSlot() ? 1 : 0);
+    const scrollableCount = this._timelineItemCount() - (this._pinLastSlot() ? 1 : 0);
+    const hasAfter = scrollableCount > this.slotOffset + scrollableVisible;
+    const firstVisibleSlot = this.slotRects[0];
+    const lastVisibleSlot = this.slotRects[scrollableVisible - 1];
+    if (firstVisibleSlot && lastVisibleSlot) {
+      for (const [direction, enabled, slot] of [
+        [-1, hasBefore, firstVisibleSlot],
+        [1, hasAfter, lastVisibleSlot]
+      ]) {
+        if (!enabled) continue;
+        const arrowW = Math.min(Math.max(rx(PNScrollButtonW), PNScrollHitMin), slot.w);
+        const arrowH = Math.min(Math.max(ry(PNScrollButtonH), PNScrollHitMin), slot.h);
+        const rect = {
+          x: direction < 0 ? slot.x : slot.x + slot.w - arrowW,
+          y: slot.y + (slot.h - arrowH) / 2,
+          w: arrowW,
+          h: arrowH,
+          direction
+        };
+        this.slotScrollRects.push(rect);
+        fill(AppTextSecondary);
+        noStroke();
+        const cx = rect.x + rect.w / 2;
+        const cy = rect.y + rect.h / 2;
+        const size = Math.min(rect.w, rect.h) * PNScrollTriangle / 2;
+        triangle(cx + direction * size, cy, cx - direction * size, cy - size, cx - direction * size, cy + size);
+      }
     }
     if (this.isPlaying && this.currentStepIndex >= 0) this._drawKaraokeBall();
 
     // 6. BARRE DE PROGRESSION GÉNÉRALE
     if (this.steps.length > 0) {
       const firstSlot = this.slotRects[0];
-      const lastSlot = this.slotRects[this.steps.length - 1];
-      const totalUsedW = lastSlot.x + lastSlot.w - firstSlot.x;
-      const barY = slotY + slotH + ry(0.8);
-      const barH = Math.max(2, ry(PGProgressBarH));
+      const lastSlot = this.slotRects.filter(slot => slot.index < this.steps.length).at(-1);
+      if (lastSlot) {
+        const totalUsedW = lastSlot.x + lastSlot.w - firstSlot.x;
+        const barY = slotY + slotH + ry(0.8);
+        const barH = Math.max(2, ry(PGProgressBarH));
 
-      fill(35, 43, 58);
-      noStroke();
-      const barX = firstSlot.x;
-      rect(barX, barY, totalUsedW, barH, barH / 2);
+        fill(35, 43, 58);
+        noStroke();
+        const barX = firstSlot.x;
+        rect(barX, barY, totalUsedW, barH, barH / 2);
 
-      if (this.isPlaying && this.currentStepIndex >= 0) {
-        const { beat, total } = this._stepPosition();
-        const measurePhase = beat / total;
-        const currentSlot = this.slotRects[this.currentStepIndex];
-        const progressW = appIsCompact()
-          ? currentSlot.x - barX + currentSlot.w * measurePhase
-          : totalUsedW * (this.currentStepIndex + measurePhase) / this.steps.length;
+        if (this.isPlaying && this.currentStepIndex >= 0) {
+          const { beat, total } = this._stepPosition();
+          const measurePhase = beat / total;
+          const currentSlotIndex = this.slotRects.findIndex(slot => slot.index === this.currentStepIndex);
+          const visibleStepCount = this.slotRects.filter(slot => slot.index < this.steps.length).length;
+          const progressW = currentSlotIndex < 0 ? 0
+            : totalUsedW * (currentSlotIndex + measurePhase) / visibleStepCount;
 
-        fill(PGProgressBarInk);
-        rect(barX, barY, progressW, barH, barH / 2);
+          fill(PGProgressBarInk);
+          rect(barX, barY, progressW, barH, barH / 2);
+        }
       }
     }
 
@@ -1933,9 +2159,13 @@ class ProgressionComponent {
     if (target) {
       push();
       noFill();
-      stroke(DGTileRootBorder);
+      stroke(target.mode === 'insert' ? AppAccentGold : DGTileRootBorder);
       strokeWeight(3);
-      rect(target.x, target.y, target.w, target.h, radius);
+      if (target.mode === 'insert') {
+        line(target.lineX, target.y, target.lineX, target.y + target.h);
+      } else {
+        rect(target.x, target.y, target.w, target.h, radius);
+      }
       pop();
     }
   }

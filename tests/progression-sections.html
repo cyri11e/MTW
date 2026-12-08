@@ -189,7 +189,8 @@
     expect(!dragging._dragTarget(340, 160) && !dragging._dragTarget(200, 150),
       'Pas de surlignage sur la source ou hors des cases');
     dragging.handleMouseReleased(430, 160);
-    expect(dragging.steps[0].chord.root.pc === 7 && dragging.steps[1].chord.root.pc === 0, 'Déplacement entre tuiles');
+    expect(dragging.steps[0].chord.root.pc === 7 && dragging.steps[1].chord.root.pc === 0,
+      'Échange au centre entre deux tuiles existantes');
     dragging.handleMousePressed(340, 160, LEFT);
     dragging.handleMouseReleased(200, 150);
     expect(dragging.steps[0].chord.root.pc === 7, 'Dépôt dans le séquenceur sans suppression');
@@ -225,14 +226,48 @@
     expect(dragging.draggedPayload.card.w * dragging.draggedPayload.zoom === 105
       && dragging.draggedPayload.card.h * dragging.draggedPayload.zoom === 135,
       'Dimensions de la tuile agrandie de la grille');
-    expect(!dragging._dragTarget(430, 160), 'Pas de surlignage interne pour la grille');
+    expect(dragging._dragTarget(430, 160).mode === 'replace', 'Cible de remplacement pour la grille');
     previewRects = [];
     dragging.drawDragPreview({ _drawChordCard: card => { previewCard = card; } });
     expect(previewCard.w === 70 && previewCard.h === 90 && previewScale === 1.5,
       'Aperçu de la grille dessiné à la taille agrandie');
-    expect(previewRects.length === 0, 'Aucun contour de destination pour la grille');
+    expect(previewRects.some(r => r[0] === 390 && r[1] === 140 && r[2] === 80 && r[3] === 60),
+      'Contour de destination pour la grille');
     dragging.handleMouseReleased(90, 160);
     expect(dragging.steps.length === 1 && dragging.steps[0].chord.root.pc === 0, 'Glissement depuis la grille hors séquenceur sans suppression');
+
+    const inserting = new ProgressionComponent(new MusicEngine());
+    inserting.addChordObject(Chord.fromName('C', 'maj'));
+    inserting.addChordObject(Chord.fromName('G', 'maj'));
+    inserting.slotRects = dragging.slotRects;
+    inserting.startExternalDrag(Chord.fromName('D', 'maj'), { w: 70, h: 90 }, 1, 0, 0);
+    inserting.handleMouseDragged(385, 160);
+    expect(inserting._dragTarget(301, 160).index === 0
+      && inserting._dragTarget(379, 160).index === 1
+      && inserting._dragTarget(385, 160).index === 1
+      && inserting._dragTarget(391, 160).index === 1,
+      'Les bords et l’espace entre tuiles ciblent les points d’insertion');
+    inserting.handleMouseReleased(385, 160);
+    expect(inserting.steps.map(step => step.chord.root.pc).join(',') === '0,2,7',
+      'Un accord glissé entre deux tuiles décale les suivantes');
+    inserting.startExternalDrag(Chord.fromName('F', 'maj'), { w: 70, h: 90 }, 1, 0, 0);
+    inserting.handleMouseDragged(340, 160);
+    inserting.handleMouseReleased(340, 160);
+    expect(inserting.steps.map(step => step.chord.root.pc).join(',') === '5,2,7',
+      'Un dépôt au centre remplace sans décaler');
+    inserting.x = 100;
+    inserting.y = 100;
+    inserting.width = 900;
+    inserting.height = 100;
+    inserting.slotRects = [...dragging.slotRects, { index: 2, x: 480, y: 140, w: 80, h: 60 }];
+    inserting.isPlaying = true;
+    inserting.currentStepIndex = 1;
+    inserting.handleMousePressed(340, 160, LEFT);
+    inserting.handleMouseDragged(559, 160);
+    inserting.handleMouseReleased(559, 160);
+    expect(inserting.steps.map(step => step.chord.root.pc).join(',') === '2,7,5'
+      && inserting.currentStepIndex === 0, 'Déplacement par insertion : la lecture suit la tuile');
+    inserting.isPlaying = false;
 
     const fixedWidth = progression._bpmWidth();
     for (const bpm of [40, 99, 100, 111, 240]) {
@@ -455,10 +490,59 @@
     playback.steps[0].rhythm = ['hit', 'hold', 'hold', 'hit'];
     playback.steps[1].rhythm = ['hold', 'hit', 'rest', 'hold'];
 
+    const dynamicSlots = new ProgressionComponent(new MusicEngine());
+    expect(dynamicSlots._slotCount() === 4 && dynamicSlots._visibleSlotCount() === 4,
+      'Le séquenceur commence avec quatre tuiles');
+    for (let index = 0; index < 4; index++) {
+      expect(dynamicSlots.addChordObject(Chord.fromName('C', 'maj')), `Ajout tuile ${index + 1}`);
+    }
+    expect(dynamicSlots._slotCount() === 5 && !dynamicSlots.steps[4],
+      'Une tuile vide suit les quatre accords');
+    for (let index = 4; index < 8; index++) {
+      expect(dynamicSlots.addChordObject(Chord.fromName('C', 'maj')), `Ajout tuile ${index + 1}`);
+    }
+    expect(dynamicSlots._timelineItemCount() === 9 && dynamicSlots.slotOffset === 1
+      && dynamicSlots._visibleSlotIndexes().join(',') === '1,2,3,4,5,6,7,8',
+      'Le nouvel accord et la tuile vide restent visibles après huit accords');
+    expect(dynamicSlots._scrollTimeline(-1) && dynamicSlots.slotOffset === 0,
+      'Navigation vers les tuiles précédentes');
+    expect(dynamicSlots._visibleSlotIndexes().join(',') === '0,1,2,3,4,5,6,8'
+      && dynamicSlots._scrollTimeline(1), 'La tuile vide reste visible pendant la navigation');
+    dynamicSlots.play();
+    expect(dynamicSlots.slotOffset === 0
+      && dynamicSlots._visibleSlotIndexes().join(',') === '0,1,2,3,4,5,6,7',
+      'À huit accords, la lecture réutilise la place de la tuile vide');
+    dynamicSlots.stop();
+    expect(dynamicSlots._visibleSlotIndexes().join(',') === '0,1,2,3,4,5,6,8',
+      'La tuile vide revient à l’arrêt');
+    for (let index = 8; index < 15; index++) {
+      expect(dynamicSlots.addChordObject(Chord.fromName('C', 'maj')), `Ajout tuile ${index + 1}`);
+    }
+    dynamicSlots._scrollTimeline(-dynamicSlots.slotOffset);
+    expect(dynamicSlots._visibleSlotIndexes().join(',') === '0,1,2,3,4,5,6,15',
+      'Le dernier emplacement libre reste visible même à quinze accords');
+    expect(dynamicSlots.addChordObject(Chord.fromName('C', 'maj')), 'Ajout de la seizième tuile');
+    expect(dynamicSlots._slotCount() === 16 && dynamicSlots._visibleSlotCount() === 8,
+      'Le séquenceur accepte seize tuiles avec huit visibles');
+    expect(dynamicSlots._sequenceData().sections[0].slotCount === 16,
+      'Le nombre de tuiles est sauvegardé');
+    dynamicSlots._ensureSlotVisible(15);
+    expect(dynamicSlots.slotOffset === 8, 'Défilement jusqu’aux dernières tuiles');
+    expect(!dynamicSlots.addChordObject(Chord.fromName('G', 'maj')) && dynamicSlots.steps.length === 16,
+      'La limite de seize tuiles est respectée');
+    expect(!dynamicSlots.addChordObject(Chord.fromName('G', 'maj'), 3, true)
+      && dynamicSlots.steps.length === 16, 'Insertion refusée sans perte à la limite');
+    dynamicSlots.slotRects = [{ index: 15, x: 300, y: 140, w: 80, h: 60 }];
+    dynamicSlots.startExternalDrag(Chord.fromName('G', 'maj'), { w: 70, h: 90 }, 1, 0, 0);
+    dynamicSlots.handleMouseDragged(301, 160);
+    dynamicSlots.handleMouseReleased(301, 160);
+    expect(dynamicSlots.steps.length === 16 && dynamicSlots.steps.every(step => step.chord.root.pc === 0)
+      && dynamicSlots.statusHint.includes('16'), 'Dépôt par insertion refusé à seize tuiles sans perte');
+
     const countIn = new ProgressionComponent(new MusicEngine(), { countInBeats: 4 });
     countIn.addChordObject(Chord.fromName('C', 'maj'));
-    const originalSetTimeout = window.setTimeout;
-    const originalClearTimeout = window.clearTimeout;
+    const countInSetTimeout = window.setTimeout;
+    const countInClearTimeout = window.clearTimeout;
     let countInTimer;
     window.setTimeout = callback => { countInTimer = callback; return 1; };
     window.clearTimeout = () => { countInTimer = null; };
@@ -479,8 +563,8 @@
         'La séquence démarre après le quatrième temps');
     } finally {
       countIn.stop();
-      window.setTimeout = originalSetTimeout;
-      window.clearTimeout = originalClearTimeout;
+      window.setTimeout = countInSetTimeout;
+      window.clearTimeout = countInClearTimeout;
     }
 
     playback.play();

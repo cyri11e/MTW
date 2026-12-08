@@ -86,12 +86,53 @@
       const target = progression.slotRects[3];
       const source = grid.degreeCards.find(card => card.chord.root.pc === 7);
       progression.startExternalDrag(source.chord, source, 1, source.x, source.y);
+      progression.handleMouseDragged(target.x + target.w / 2, target.y + target.h / 2);
       expect(progression.handleMouseReleased(target.x + target.w / 2, target.y + target.h / 2), 'Dépôt dans un emplacement réduit');
       expect(progression.steps[3].chord.root.pc === 7 && progression.steps[1] === null, 'Accord et silences conservés');
       progression.draw();
       progression.removeStep(0);
       progression.draw();
       expect(progression.slotRects[0].w < progression.slotRects[3].w, 'La tuile supprimée redevient compacte');
+
+      const scrolling = new ProgressionComponent(engine, { x: 0, y: 0, width: 700, height: 100 });
+      for (let i = 0; i < 10; i++) scrolling.addChordObject(Chord.fromName('C', 'maj'));
+      scrolling.slotOffset = 0;
+      scrolling.draw();
+      expect(scrolling.slotRects.map(slot => slot.index).join(',') === '0,1,2,3,4,5,6,10'
+        && scrolling.slotScrollRects.some(rect => rect.direction === 1),
+        'La case libre reste visible à droite avant les accords masqués');
+      resizeCanvas(1200, 800);
+      scrolling.draw();
+      expect(scrolling.slotRects.map(slot => slot.index).join(',') === '0,1,2,3,4,5,6,10',
+        'La case libre reste visible en disposition normale');
+      resizeCanvas(700, 800);
+      scrolling.draw();
+      const beforePinned = scrolling.slotRects[6];
+      const pinned = scrolling.slotRects[7];
+      scrolling.startExternalDrag(Chord.fromName('G', 'maj'), { w: 70, h: 90 }, 1, 0, 0);
+      scrolling.handleMouseDragged(pinned.x + pinned.w / 2, pinned.y + pinned.h / 2);
+      expect(scrolling._dragTarget((beforePinned.x + beforePinned.w + pinned.x) / 2, pinned.y + pinned.h / 2).index === 7,
+        'Insertion après la dernière tuile visible et non après les accords masqués');
+      scrolling.handleMouseReleased(pinned.x + pinned.w / 2, pinned.y + pinned.h / 2);
+      expect(scrolling.steps[10].chord.root.pc === 7 && scrolling.steps.length === 11,
+        'Le dépôt dans la case fixe ajoute à la fin de la séquence');
+      scrolling.slotOffset = 0;
+      scrolling.isPlaying = true;
+      scrolling.draw();
+      expect(scrolling.slotRects.map(slot => slot.index).join(',') === '0,1,2,3,4,5,6,7',
+        'La lecture utilise les huit emplacements pour les accords');
+      scrolling.isPlaying = false;
+      scrolling._scrollTimeline(scrolling._maxSlotOffset());
+      scrolling.draw();
+      expect(scrolling.slotRects.map(slot => slot.index).join(',') === '4,5,6,7,8,9,10,11'
+        && scrolling.slotScrollRects.some(rect => rect.direction === -1),
+        'La case libre reste visible en fin de défilement');
+      for (let i = 11; i < 16; i++) scrolling.addChordObject(Chord.fromName('C', 'maj'));
+      scrolling.slotOffset = 0;
+      scrolling.draw();
+      expect(scrolling.slotRects.map(slot => slot.index).join(',') === '0,1,2,3,4,5,6,7',
+        'À seize tuiles, aucun emplacement libre n’est réservé');
+
       progression.width = 170;
       progression.draw();
       const header = progression._headerLayout();
