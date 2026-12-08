@@ -193,14 +193,21 @@ const PGMaxBpm           = 240;           // Tempo max
 const PGBpmStep          = 2;             // Pas des raccourcis clavier +/- BPM
 const PGBpmClickSteps    = [1, 5, 10];    // Pas des boutons BPM, du centre vers l'extérieur
 const PGBeatsPerMeasure  = 4;             // 4 temps par mesure
+const PGCountInBeats     = 4;             // Temps du compte à rebours
 const PGStaccatoFraction = 0.25;          // Durée staccato, en fraction de temps
 const PGNoteVelocity     = 100;           // Vélocité des accords non accentués
 const PGAccentVelocity   = 127;           // Vélocité des accords accentués
 const PGRhythmStates     = ['hit', 'staccato', 'rest', 'hold'];
+const PGNoteStates       = ['hit', 'staccato', 'hold', 'rest'];
 const PGRhythmSymbols    = { hit: '■', staccato: '•', rest: 'X', hold: '○' };
 const PGRhythmLabels     = { hit: 'frappé', staccato: 'staccato', rest: 'silence', hold: 'tenu' };
 const PGDefaultRhythm    = ['hit', 'hold', 'hold', 'hold'];
-const PGAccentPresets    = { first: [0], all: [0, 2, 4, 6], tresillo: [0, 3, 6] };
+const PGAccentPresets    = {
+  first: [0], all: [0, 2, 4, 6], tresillo: [0, 3, 6],
+  backbeat: [2, 6], offbeat: [1, 3, 5, 7], charleston: [0, 3],
+  habanera: [0, 3, 4, 6], bossa: [0, 3, 5], funk: [0, 2, 3, 5, 7],
+  anticipation: [0, 3, 6, 7]
+};
 const PGNoteDegrees      = [1, 3, 5, 7];
 const PGDrumNotes        = { kick: 36, snare: 38, closed: 42, open: 46 }; // General MIDI, canal 10
 const PGDrumVelocity     = 100;

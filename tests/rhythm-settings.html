@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>Test panneau rythme</title></head>
+<body>
+<pre id="result">Test en cours...</pre>
+<dialog id="rhythm-settings">
+  <small id="rhythm-current-tile"></small>
+  <input id="midi-drums" type="checkbox">
+  <input id="rhythm-count-in" type="checkbox">
+  <div class="drum-grid"></div>
+  <div id="rhythm-apply-controls">
+    <input type="radio" name="rhythm-scope" value="measure" checked>
+    <input type="radio" name="rhythm-scope" value="section">
+    <input type="radio" name="rhythm-scope" value="all">
+    <small id="rhythm-target"></small>
+  </div>
+  <fieldset class="rhythm-default">
+    <div class="rhythm-counts"></div>
+    <div class="note-grid"></div>
+    <div class="rhythm-buttons"></div>
+    <div class="accent-presets">
+      <button data-preset="backbeat">Backbeat</button>
+      <button data-preset="offbeat">Offbeat</button>
+      <button data-preset="charleston">Charleston</button>
+      <button data-preset="habanera">Habanera</button>
+      <button data-preset="bossa">Bossa</button>
+      <button data-preset="funk">Groove funk</button>
+      <button data-preset="anticipation">Anticipation</button>
+    </div>
+    <button id="rhythm-apply" type="button">Appliquer</button>
+  </fieldset>
+  <div class="rhythm-humanizer">
+    <input id="humanizer-enabled" type="checkbox">
+    <input id="humanizer-amount" type="range">
+    <output id="humanizer-value"></output>
+  </div>
+  <button id="rhythm-preview" type="button">Preview</button>
+</dialog>
+<script src="../config/AppConfig.js"></script>
+<script src="../core/TheoryData.js"></script>
+<script src="../core/Note.js"></script>
+<script src="../core/Interval.js"></script>
+<script src="../core/Scale.js"></script>
+<script src="../core/Chord.js"></script>
+<script src="../core/MusicEngine.js"></script>
+<script src="../ui/ProgressionComponent.js"></script>
+<script src="../sketch.js"></script>
+<script>
+  try {
+    const expect = (condition, message) => { if (!condition) throw new Error(message); };
+    window.width = 1200;
+    window.height = 800;
+    window.millis = () => 0;
+    window.redraw = () => {};
+    window.setTimeout = () => 1;
+    window.clearTimeout = () => {};
+    window.setInterval = () => 2;
+    window.clearInterval = () => {};
+    engine = new MusicEngine();
+    progression = new ProgressionComponent(engine);
+    degreesGrid = { showSevenths: false };
+    piano = { midiOutput: { drumsEnabled: false }, _setPianoZoneHover: () => {} };
+    progression.addChordObject(Chord.fromName('C', 'maj'));
+    progression.addChordObject(Chord.fromName('G', 'maj'), 2);
+    progression.selectSection(1);
+    progression.addChordObject(Chord.fromName('D', 'maj'));
+    progression.selectSection(0);
+    progression.selectedStep = progression.steps[0];
+    _setupRhythmSettings();
+    piano.onRhythmSettings();
+    const current = document.getElementById('rhythm-current-tile');
+    expect(current.textContent === 'Intro · Mesure 1 · C', 'Informations de la tuile sélectionnée');
+    const section = document.querySelector('input[value="section"]');
+    section.checked = true;
+    section.dispatchEvent(new Event('change'));
+    expect(current.textContent === 'Intro · Mesure 1 · C'
+      && document.getElementById('rhythm-target').textContent === 'Section : Intro',
+      'Le choix de portée ne modifie pas les informations de la tuile');
+    const firstNote = document.querySelector('.note-step[data-degree-index="0"][data-subdivision="0"]');
+    const otherNote = document.querySelector('.note-step[data-degree-index="1"][data-subdivision="0"]');
+    for (const [symbol, description] of [['•', 'staccato'], ['○', 'tenue'], ['X', 'silencieuse'], ['■', 'frappée']]) {
+      firstNote.click();
+      expect(firstNote.textContent === symbol && firstNote.getAttribute('aria-label').includes(description)
+        && otherNote.textContent === '■', `Cycle individuel dans la grille : ${description}`);
+    }
+    const hold = document.querySelector('.note-step[data-degree-index="0"][data-subdivision="1"]');
+    const following = document.querySelector('.note-step[data-degree-index="0"][data-subdivision="2"]');
+    hold.click();
+    expect(!following.disabled, 'Une tenue après un silence reste cliquable');
+    following.click();
+    following.click();
+    expect(following.textContent === '■', 'Une attaque individuelle est possible après un silence');
+    const patterns = {
+      backbeat: '..X...X.', offbeat: '.X.X.X.X', charleston: 'X..X....',
+      habanera: 'X..XX.X.', bossa: 'X..X.X..', funk: 'X.XX.X.X',
+      anticipation: 'X..X..XX'
+    };
+    for (const [name, expected] of Object.entries(patterns)) {
+      progression.changeDefaultNote(0, 0);
+      document.querySelector(`[data-preset="${name}"]`).click();
+      const actual = Array.from({ length: 8 }, (_, index) =>
+        progression._rhythmState(progression.defaultRhythm, progression.defaultOffbeats, index) === 'hit' ? 'X' : '.').join('');
+      expect(actual === expected && progression.defaultNotePattern.every(row => row.every(Boolean)),
+        `${name} : positions exactes et notes réactivées`);
+    }
+    document.querySelector('[data-preset="offbeat"]').click();
+    progression.playRhythmPreview();
+    expect(engine.activeNotes.size === 0, 'Offbeat : aucune attaque sur le premier temps');
+    progression._playStepBeat(progression._playingStep(), 0, true);
+    expect(engine.activeNotes.size > 0, 'Offbeat : attaque sur le premier contretemps');
+    progression.stop();
+    document.querySelector('[data-preset="backbeat"]').click();
+    progression.playRhythmPreview();
+    expect(engine.activeNotes.size === 0, 'Backbeat : aucune attaque sur le premier temps');
+    progression._onBeat();
+    expect(engine.activeNotes.size > 0, 'Backbeat : attaque sur le deuxième temps');
+    progression.stop();
+    document.querySelector('[data-preset="funk"]').click();
+    const root = document.querySelector('.note-step[data-degree-index="0"][data-subdivision="0"]');
+    root.click();
+    root.click();
+    root.click();
+    document.getElementById('rhythm-apply').click();
+    expect(progression.steps[0].noteStates[0][0] === 'rest'
+      && progression.steps[2].noteStates[0][0] === 'rest'
+      && !progression.sections[1].steps[0].noteStates,
+      'Le bouton dans le panneau applique la portée choisie à l’extérieur');
+    progression.play();
+    for (let beat = 0; beat < 4; beat++) progression._onBeat();
+    expect(current.textContent === 'Intro · Mesure 2 · Silence', 'Une mesure vide reste identifiable');
+    for (let beat = 0; beat < 4; beat++) progression._onBeat();
+    expect(current.textContent === 'Intro · Mesure 3 · G',
+      'Les informations suivent la lecture plutôt que la sélection');
+    progression.stop();
+    progression.selectedStep = null;
+    document.getElementById('rhythm-preview').click();
+    expect(current.textContent === 'Préécoute · C (tonique)', 'Informations de la préécoute sans sélection');
+    document.getElementById('rhythm-preview').click();
+    expect(current.textContent === 'Aucune tuile sélectionnée.', 'Aucune tuile après arrêt');
+    document.getElementById('rhythm-settings').close();
+    document.getElementById('result').textContent = 'Tous les tests du panneau rythme ont réussi.';
+  } catch (error) {
+    document.getElementById('result').textContent = `ÉCHEC : ${error.stack || error}`;
+  }
+</script>
+</body>
+</html>

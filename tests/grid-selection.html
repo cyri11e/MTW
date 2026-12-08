@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>Test sélection de la grille</title></head>
+<body>
+<pre id="result">Test en cours...</pre>
+<script src="../config/AppConfig.js"></script>
+<script src="../core/TheoryData.js"></script>
+<script src="../core/Note.js"></script>
+<script src="../core/Interval.js"></script>
+<script src="../core/Scale.js"></script>
+<script src="../core/Chord.js"></script>
+<script src="../core/MusicEngine.js"></script>
+<script src="../ui/DegreesGridComponent.js"></script>
+<script src="../ui/ProgressionComponent.js"></script>
+<script src="../sketch.js"></script>
+<script>
+  try {
+    const expect = (condition, message) => { if (!condition) throw new Error(message); };
+    window.width = 1200;
+    window.height = 800;
+    window.redraw = () => {};
+    engine = new MusicEngine();
+    degreesGrid = new DegreesGridComponent(engine);
+    modalWheel = { focus: false };
+    progression = new ProgressionComponent(engine, { x: 100, y: 200, width: 900, height: 100 });
+    piano = {
+      velocities: new Map(),
+      voiceChord: () => [],
+      _holdActive: () => false,
+      _setPianoZoneHover: () => {},
+      handleMouseReleased: () => {},
+      handleMouseMoved: () => {}
+    };
+    const bounds = degreesGrid._bounds();
+    const first = { x: bounds.x + 100, y: bounds.y + 40, w: 60, h: 60, chord: Chord.fromName('C', 'maj') };
+    const second = { x: bounds.x + 300, y: bounds.y + 40, w: 60, h: 60, chord: Chord.fromName('G', 'maj') };
+    degreesGrid.degreeCards = [first, second];
+    const event = { pointerType: 'mouse', button: 0 };
+    const point = (x, y) => { window.mouseX = x; window.mouseY = y; };
+    const click = card => {
+      point(card.x + card.w / 2, card.y + card.h / 2);
+      mousePressed(event);
+      mouseReleased(event);
+    };
+
+    click(first);
+    expect(engine.currentChord?.root.pc === 0, 'Premier clic : accord sélectionné');
+    degreesGrid.zoomedCard = first;
+    click(first);
+    expect(engine.activeNotes.size === 0 && !progression.draggedPayload,
+      'Second clic : accord désélectionné');
+
+    degreesGrid.zoomedCard = null;
+    click(first);
+    degreesGrid.zoomedCard = first;
+    click(second);
+    expect(engine.currentChord?.root.pc === 7, 'Un autre clic sélectionne le nouvel accord');
+
+    degreesGrid.zoomedCard = second;
+    point(second.x + second.w / 2, second.y + second.h / 2);
+    mousePressed(event);
+    point(second.x + second.w / 2 + 30, second.y + second.h / 2);
+    mouseDragged();
+    mouseReleased(event);
+    expect(engine.currentChord?.root.pc === 7, 'Un glissement annulé ne désélectionne pas l’accord');
+
+    progression.slotRects = [{ index: 0, x: 400, y: 220, w: 80, h: 60 }];
+    point(second.x + second.w / 2, second.y + second.h / 2);
+    mousePressed(event);
+    point(440, 250);
+    mouseDragged();
+    mouseReleased(event);
+    expect(progression.steps[0]?.chord.root.pc === 7, 'La tuile sélectionnée reste déplaçable');
+
+    document.getElementById('result').textContent = 'Tous les tests de sélection de la grille ont réussi.';
+  } catch (error) {
+    document.getElementById('result').textContent = `ÉCHEC : ${error.stack || error}`;
+  }
+</script>
+</body>
+</html>

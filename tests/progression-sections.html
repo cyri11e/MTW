@@ -550,6 +550,7 @@
       countIn.play();
       expect(countIn.countInBeat === 1 && countIn.engine.activeNotes.size === 0,
         'Le compte à rebours commence avant la séquence');
+      countIn.countInBeats = 0;
       for (let beat = 2; beat <= 4; beat++) {
         const tick = countInTimer;
         countInTimer = null;
@@ -561,6 +562,15 @@
       finalTick();
       expect(countIn.countInBeat === 0 && countIn.engine.activeNotes.size > 0,
         'La séquence démarre après le quatrième temps');
+      countIn.stop();
+      countIn.play();
+      expect(countIn.countInBeat === 0 && countIn._countInTimer === null && countIn.engine.activeNotes.size > 0,
+        'Lecture immédiate lorsque le compte à rebours est désactivé');
+      countIn.stop();
+      countIn.countInBeats = PGCountInBeats;
+      expect(countIn.playRhythmPreview() && countIn.countInBeat === 0 && countIn._countInTimer === null
+        && countIn.engine.activeNotes.size > 0 && countIn.countInBeats === PGCountInBeats,
+        'La préécoute démarre immédiatement sans changer le réglage de lecture');
     } finally {
       countIn.stop();
       window.setTimeout = countInSetTimeout;
@@ -694,12 +704,9 @@
     groove.handleMousePressed(150, 230, LEFT);
     groove.handleMouseReleased(150, 230);
     expect(groove.selectedStepLocation().stepIndex === 0, 'Un clic sélectionne la mesure');
-    const beforeApply = JSON.stringify(groove._sequenceData());
-    expect(!groove.applyRhythm('measure') && applyConfirmations === 1
-      && JSON.stringify(groove._sequenceData()) === beforeApply, 'Annulation sans modification');
-    window.confirm = () => { applyConfirmations++; return true; };
     expect(groove.applyRhythm('measure') && groove.steps[0].accents.join(',') === tresillo.join(',')
-      && groove.sections[1].steps[0].accents.every(accent => !accent), 'Application à la mesure sélectionnée uniquement');
+      && groove.sections[1].steps[0].accents.every(accent => !accent) && applyConfirmations === 0,
+      'Application directe à la mesure sélectionnée uniquement');
     groove.steps[1].rhythm[0] = 'rest';
     expect(groove.applyRhythm('section') && groove.steps[1].rhythm[0] === groove.defaultRhythm[0]
       && groove.sections[1].steps[0].accents.every(accent => !accent), 'Application à la section seule');

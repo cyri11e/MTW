@@ -53,51 +53,58 @@
       <dialog id="rhythm-settings" aria-labelledby="rhythm-settings-title">
         <header class="settings-header">
           <h2 id="rhythm-settings-title">Rythme et batterie</h2>
-          <form method="dialog"><button class="settings-close" type="submit" aria-label="Fermer">×</button></form>
-        </header>
-        <div class="rhythm-global-controls">
-          <label class="midi-drums"><input id="midi-drums" type="checkbox"> Batterie (canal MIDI 10)</label>
-          <label><input id="humanizer-enabled" type="checkbox"> Humanizer</label>
-          <label for="humanizer-amount">Variation</label>
-          <input id="humanizer-amount" type="range" min="0" max="25" value="10">
-          <output id="humanizer-value" for="humanizer-amount">10 %</output>
-        </div>
-        <small>Humanizer : retard jusqu’au pourcentage d’un temps et vélocité ± ce pourcentage, pour le séquenceur et la batterie.</small>
-        <div class="rhythm-settings-content">
-        <fieldset class="drum-pattern">
-          <legend>Batterie · motif du morceau</legend>
-          <div class="drum-grid" aria-label="Séquenceur de batterie"></div>
-          <small>Charley : — éteint · F fermé · O ouvert<br>Modifications immédiates, enregistrées avec le morceau. Sortie MIDI nécessaire.</small>
-        </fieldset>
-        <fieldset class="rhythm-default">
-          <legend>Rythme et accents</legend>
-          <div class="rhythm-counts" aria-label="Accents des temps et contretemps"></div>
-          <div class="note-grid" aria-label="Notes de l'accord par temps et contretemps"></div>
-          <small>■ attaque · Case bleue vide : tenue (clic pour couper)<br>3 inclut 2 / 4 · 7 inclut 6 / 9 · Une tenue au début dépend de la tuile précédente</small>
-          <div class="rhythm-buttons"></div>
-          <small>■ Frappé · • Staccato · X Silence · ○ Tenu</small>
-          <div class="rhythm-actions">
-            <div class="accent-presets">
-              <button type="button" data-preset="first">1st beat</button>
-              <button type="button" data-preset="all">All beat</button>
-              <button type="button" data-preset="tresillo">Tresillo</button>
-            </div>
+          <div class="settings-header-actions">
+            <button type="button" id="rhythm-preview" aria-pressed="false" aria-label="Écouter le motif" title="Écouter le motif">▶</button>
+            <form method="dialog"><button class="settings-close" type="submit" aria-label="Fermer">×</button></form>
           </div>
-          <div id="rhythm-apply-controls">
-            <div class="rhythm-apply-row">
-              <div class="rhythm-scopes" role="group" aria-label="Portée du rythme">
+        </header>
+        <div class="rhythm-settings-content">
+          <div class="rhythm-controls">
+            <small id="rhythm-current-tile">Aucune tuile sélectionnée.</small>
+            <div class="rhythm-global-controls">
+              <label><input id="rhythm-count-in" type="checkbox"> Compte à rebours avant lecture</label>
+            </div>
+            <div id="rhythm-apply-controls" class="rhythm-apply-row">
+              <div class="rhythm-scopes" role="group" aria-label="Portée">
                 <label><input type="radio" name="rhythm-scope" value="measure" checked> Mesure</label>
                 <label><input type="radio" name="rhythm-scope" value="section"> Section</label>
                 <label><input type="radio" name="rhythm-scope" value="all"> Tout</label>
               </div>
-              <button type="button" id="rhythm-apply">Appliquer</button>
+              <small id="rhythm-target"></small>
             </div>
-            <small id="rhythm-target"></small>
           </div>
-          <label id="rhythm-preview-control" class="rhythm-preview" hidden>
-            <input id="rhythm-preview" type="checkbox"> Preview : forcer le réglage partout
-          </label>
-        </fieldset>
+          <fieldset class="rhythm-default">
+            <legend>Rythme et accents</legend>
+            <div class="rhythm-counts" aria-label="Accents des temps et contretemps"></div>
+            <div class="note-grid" aria-label="Notes de l'accord par temps et contretemps"></div>
+            <small>■ Frappé · • Staccato · ○ Tenu · X Silence · ≠ États mixtes<br>Chaque case suit ce cycle au clic. Une tenue dépend de la note précédente.<br>3 inclut 2 / 4 · 7 inclut 6 / 9</small>
+            <div class="rhythm-buttons"></div>
+            <div class="accent-presets" role="group" aria-label="Motifs rythmiques">
+              <button type="button" data-preset="first">1st beat</button>
+              <button type="button" data-preset="all">All beat</button>
+              <button type="button" data-preset="tresillo">Tresillo</button>
+              <button type="button" data-preset="backbeat">Backbeat</button>
+              <button type="button" data-preset="offbeat">Offbeat</button>
+              <button type="button" data-preset="charleston">Charleston</button>
+              <button type="button" data-preset="habanera">Habanera</button>
+              <button type="button" data-preset="bossa">Bossa</button>
+              <button type="button" data-preset="funk">Groove funk</button>
+              <button type="button" data-preset="anticipation">Anticipation</button>
+            </div>
+            <button type="button" id="rhythm-apply">Appliquer</button>
+          </fieldset>
+          <fieldset class="drum-pattern">
+            <legend>Batterie · motif du morceau</legend>
+            <label class="midi-drums"><input id="midi-drums" type="checkbox"> Batterie (canal MIDI 10)</label>
+            <div class="drum-grid" aria-label="Séquenceur de batterie"></div>
+            <small>Charley : — éteint · F fermé · O ouvert<br>Modifications immédiates, enregistrées avec le morceau. Sortie MIDI nécessaire.</small>
+          </fieldset>
+          <div class="rhythm-humanizer">
+            <label><input id="humanizer-enabled" type="checkbox"> Humanizer</label>
+            <label for="humanizer-amount">Variation</label>
+            <input id="humanizer-amount" type="range" min="0" max="25" value="10">
+            <output id="humanizer-value" for="humanizer-amount">10 %</output>
+          </div>
         </div>
       </dialog>
       <script src="config/AppConfig.js"></script>

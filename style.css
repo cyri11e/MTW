@@ -43,6 +43,21 @@ canvas {
   gap: 12px;
   margin-bottom: 12px;
 }
+.settings-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#rhythm-settings #rhythm-preview {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  color: #e2e8f0;
+  background: #26334d;
+  border: 1px solid #475569;
+  border-radius: 4px;
+  cursor: pointer;
+}
 #midi-settings .settings-close, #rhythm-settings .settings-close {
   width: 36px;
   height: 36px;
@@ -55,14 +70,28 @@ canvas {
 }
 .rhythm-settings-content {
   display: grid;
-  gap: 16px;
+  gap: 8px 16px;
   align-items: start;
   grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-areas:
+    "controls rhythm"
+    "drums rhythm"
+    "humanizer rhythm";
 }
 @media (max-width: 700px) {
   .rhythm-settings-content {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+    grid-template-areas: "controls" "rhythm" "drums" "humanizer";
   }
+}
+.rhythm-controls {
+  grid-area: controls;
+  min-width: 0;
+}
+.rhythm-humanizer {
+  grid-area: humanizer;
 }
 .midi-settings-content {
   display: grid;
@@ -151,19 +180,16 @@ canvas {
   display: flex;
   align-items: center;
   gap: 5px;
-  margin-top: 14px;
+  margin: 4px 0 8px;
 }
-.rhythm-global-controls {
+.rhythm-global-controls, .rhythm-humanizer {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   margin-top: 14px;
 }
-.rhythm-global-controls .midi-drums {
-  margin-top: 0;
-}
-.rhythm-global-controls label {
+.rhythm-global-controls label, .rhythm-humanizer label {
   display: flex;
   align-items: center;
   gap: 5px;
@@ -172,16 +198,18 @@ canvas {
   width: 90px;
   accent-color: #3b82f6;
 }
-.midi-drums input {
+.midi-drums input, #rhythm-count-in {
   width: 18px;
   height: 18px;
   accent-color: #3b82f6;
 }
 .rhythm-default {
-  margin-top: 14px;
+  grid-area: rhythm;
+  margin-top: 6px;
 }
 .drum-pattern {
-  margin-top: 14px;
+  grid-area: drums;
+  margin-top: 6px;
 }
 .drum-grid {
   display: grid;
@@ -229,7 +257,7 @@ canvas {
   align-items: center;
 }
 .rhythm-counts {
-  padding-top: 15px;
+  padding-top: 4px;
 }
 .note-grid {
   margin-bottom: 6px;
@@ -274,10 +302,6 @@ canvas {
   background: #2563eb;
   content: "";
   pointer-events: none;
-}
-#rhythm-settings .note-step:disabled {
-  color: #64748b;
-  cursor: not-allowed;
 }
 #rhythm-settings .accent-control {
   position: relative;
@@ -326,17 +350,18 @@ canvas {
 .rhythm-default small {
   color: #e2e8f0;
 }
-.rhythm-actions, .accent-presets {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 5px;
-}
-.rhythm-actions {
+.accent-presets {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
   margin-top: 10px;
 }
 #rhythm-settings .accent-presets button {
-  padding: 6px 8px;
+  min-width: 0;
+  padding: 6px 2px;
+  font-size: clamp(9px, 1.2vw, 13px);
+  line-height: 1.15;
+  overflow-wrap: anywhere;
 }
 #rhythm-settings .accent-presets button[aria-pressed="true"] {
   color: #ffffff;
@@ -348,17 +373,23 @@ canvas {
 }
 .rhythm-apply-row {
   display: flex;
-  justify-content: space-between;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 12px;
   margin-top: 12px;
 }
-.rhythm-scopes label, .rhythm-preview {
+.rhythm-apply-row[hidden] {
+  display: none;
+}
+#rhythm-settings #rhythm-apply {
+  margin-top: 10px;
+}
+.rhythm-scopes label {
   display: flex;
   align-items: center;
   gap: 4px;
 }
-.rhythm-scopes input, .rhythm-preview input {
+.rhythm-scopes input {
   width: 18px;
   height: 18px;
   accent-color: #3b82f6;
@@ -366,21 +397,15 @@ canvas {
 .rhythm-scopes input {
   margin: 0;
 }
-#rhythm-target {
-  display: block;
-  margin-top: 6px;
-}
-.rhythm-preview {
-  margin-top: 12px;
-}
-.rhythm-preview[hidden] {
-  display: none;
+#rhythm-settings #rhythm-preview[aria-pressed="true"] {
+  color: #ffffff;
+  background: #2563eb;
 }
 #midi-settings button, #rhythm-settings button {
   padding: 8px 16px;
 }
 @media (max-width: 400px) {
-  #rhythm-settings .accent-presets button, #rhythm-settings #rhythm-apply {
+  #rhythm-settings #rhythm-apply {
     padding: 6px 3px;
     font-size: 12px;
   }
