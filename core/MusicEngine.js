@@ -7,6 +7,12 @@ class MusicEngine {
     this.listeners = new Set();
     this.latin = false; // Affichage C D E F par défaut (false = C/D/E)
     this.jazzRecognition = false; // Reconnaissance tolérante : une note en trop est ignorée
+    this.degreeMode = false; // Pastilles de degrés sur le piano et la guitare
+  }
+
+  setDegreeMode(enabled) {
+    this.degreeMode = Boolean(enabled);
+    this.notify('settingsChanged');
   }
 
   setJazzRecognition(enabled) {

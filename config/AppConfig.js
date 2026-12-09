@@ -335,6 +335,10 @@ const PNBlackOutBg       = '#0f172a';     // Touche noire hors gamme
 const PNBlackPressedBg   = '#2563eb';     // Touche noire enfoncée
 
 const PNRootDotInk       = '#ef4444';     // Point tonique
+const PNDegreeDot        = 2.8;           // Diamètre pastille de degré (mode degrés, piano)
+const PNDegreeFont       = 1.9;           // Police du degré dans la pastille
+const PNCapsuleWidthRatio = 2;            // Largeur gélule note|degré (× diamètre de pastille, guitare)
+const PNChromaticDegrees = ['1', 'b2', '2', 'b3', '3', '4', '#4', '5', 'b6', '6', 'b7', '7']; // Degrés hors gamme
 const GTWoodBg           = '#e9d6b0';     // Manche guitare (érable)
 const GTOpenMidi         = [64, 59, 55, 50, 45, 40]; // Cordes à vide, de haut en bas (E4 B3 G3 D3 A2 E2)
 const GTFrets            = 24;            // Nombre de frettes (0 = corde à vide)

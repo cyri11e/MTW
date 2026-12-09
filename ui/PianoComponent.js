@@ -732,6 +732,76 @@ class PianoComponent {
     return this._anim?.get(midi) ?? { p: 0, flash: 0 };
   }
 
+  _degreeLabel(pc) {
+    const sc = this.engine.currentScale;
+    const idx = sc.notes.findIndex(n => n.pc === pc);
+    if (idx >= 0 && sc.degrees[idx]) return String(sc.degrees[idx]);
+    return PNChromaticDegrees[(pc - sc.root.pc + 12) % 12];
+  }
+
+  _degreeInk(isRoot, inScale) {
+    return isRoot ? PNRootDotInk : inScale ? PNScaleDotInk : AppAccentOrange;
+  }
+
+  // Pastille de degré (piano) : disque plein avec le degré en blanc
+  _drawDegreeDot(cx, cy, dia, pc, isRoot, inScale) {
+    noStroke();
+    fill(this._degreeInk(isRoot, inScale));
+    circle(cx, cy, dia);
+    fill(GTPressedInk);
+    textStyle(BOLD);
+    textAlign(CENTER, CENTER);
+    textSize(rf(PNDegreeFont));
+    const label = formatMusicNotation(this._degreeLabel(pc));
+    textSize(Math.min(textSize(), textSize() * dia * 0.7 / textWidth(label)));
+    text(label, cx, cy);
+  }
+
+  // Gélule de la guitare : note (fond blanc) | degré (fond coloré)
+  _drawDegreeCapsule(cx, cy, dia, lift, cellW, midi, noteLabel, { pressed, isRoot, inScale }) {
+    const h = dia;
+    const w = Math.min(dia * PNCapsuleWidthRatio, cellW * 0.98);
+    const ink = this._degreeInk(isRoot, inScale);
+    const deg = formatMusicNotation(this._degreeLabel(midi % 12));
+    const rw = GTRingWeight;
+    let x = cx - w / 2;
+    let y = cy - h / 2;
+
+    noStroke();
+    if (!pressed) {
+      fill(GTDotShadowInk);
+      rect(x, y, w, h, h / 2);
+      x -= lift;
+      y -= lift;
+    }
+    const a = pressed ? this._animOf(midi) : null;
+    fill(pressed
+      ? (a.flash > 0.01 ? lerpColor(color(AppAccentBlue), color(FXFlashInk), a.flash * 0.8) : AppAccentBlue)
+      : ink);
+    rect(x, y, w, h, h / 2);
+    const half = w / 2 - rw;
+    if (pressed) {
+      stroke(GTPressedInk);
+      strokeWeight(1.5);
+      line(x + w / 2, y + h * 0.22, x + w / 2, y + h * 0.78);
+      noStroke();
+    } else {
+      fill(GTNoteBg);
+      rect(x + rw, y + rw, half, h - rw * 2, h / 2, 0, 0, h / 2);
+    }
+
+    textAlign(CENTER, CENTER);
+    textStyle(BOLD);
+    textSize(rf(GTNoteFont));
+    textSize(Math.min(textSize(), textSize() * half * 0.9 / textWidth(noteLabel)));
+    fill(pressed ? GTPressedInk : GTNoteInk);
+    text(noteLabel, x + rw + half / 2, y + h / 2);
+    textSize(rf(GTNoteFont));
+    textSize(Math.min(textSize(), textSize() * half * 0.9 / textWidth(deg)));
+    fill(GTPressedInk);
+    text(deg, x + w / 2 + half / 2, y + h / 2);
+  }
+
   _drawGuitar(radius, scalePCs, rootPC) {
     this._autoFollowNotes();
     this._syncAnim();
@@ -776,6 +846,11 @@ class PianoComponent {
         if (this._sequenceOnly() && !pressed) continue;
         let tx = cx;
         let ty = cy;
+
+        if (this.engine.degreeMode && (pressed || inScale)) {
+          this._drawDegreeCapsule(cx, cy, dia, lift, g.cellW, midi, label, { pressed, isRoot, inScale });
+          continue;
+        }
 
         if (pressed) {
           const a = this._animOf(midi);
@@ -1059,7 +1134,13 @@ class PianoComponent {
       }
 
       // Pastille tonique ou degré
-      if (inScale && !(this._sequenceOnly() && !isPressed)) {
+      const showDegree = this.engine.degreeMode && !(this._sequenceOnly() && !isPressed) && (inScale || isPressed);
+      if (showDegree) {
+        const dia = Math.min(rf(PNDegreeDot), k.w * 0.8);
+        // Même base (bas du cercle) que la petite pastille, le disque grandit vers le haut
+        this._drawDegreeDot(k.x + k.w / 2, k.y + k.h - ry(4.8) - d * 0.5 + rf(1.0) / 2 - dia / 2,
+          dia, k.pc, isRoot, inScale);
+      } else if (inScale && !(this._sequenceOnly() && !isPressed)) {
         noStroke();
         fill(isRoot ? PNRootDotInk : PNScaleDotInk);
         circle(k.x + k.w / 2, k.y + k.h - ry(4.8) - d * 0.5, rf(1.0));
@@ -1101,7 +1182,12 @@ class PianoComponent {
       noStroke();
       fill(a.flash > 0.01 ? lerpColor(color(sheenInk), color(FXFlashInk), a.flash) : sheenInk);
       rect(k.x + k.w * 0.15, k.y + kh * (0.04 + 0.28 * a.p), k.w * 0.7, kh * (0.5 - 0.02 * a.p), radius * 0.4);
-      if (inScale && !(this._sequenceOnly() && !isPressed)) {
+      const showDegree = this.engine.degreeMode && !(this._sequenceOnly() && !isPressed) && (inScale || isPressed);
+      if (showDegree) {
+        const dia = Math.min(rf(PNDegreeDot), k.w * 0.85);
+        this._drawDegreeDot(k.x + k.w / 2, k.y + k.h - ry(4.4) - d * 0.5 + rf(0.85) / 2 - dia / 2,
+          dia, k.pc, isRoot, inScale);
+      } else if (inScale && !(this._sequenceOnly() && !isPressed)) {
         noStroke();
         fill(isRoot ? PNRootDotInk : AppAccentCyan);
         circle(k.x + k.w / 2, k.y + k.h - ry(4.4) - d * 0.5, rf(0.85));
