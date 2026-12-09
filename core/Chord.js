@@ -94,8 +94,14 @@ class Chord {
       }
     }
 
-    return matches.sort((a, b) => a.inversion - b.inversion);
+    // Basse = fondamentale d'abord ; sinon l'usage (7e avant 6te, sus4 avant sus2), puis le renversement
+    const rootInBass = c => (c.inversion === 0 ? 0 : 1);
+    const usage = c => Chord.UNCOMMON_TYPES.has(c.type) ? 1 : 0;
+    return matches.sort((a, b) =>
+      rootInBass(a) - rootInBass(b) || usage(a) - usage(b) || a.inversion - b.inversion);
   }
+
+  static UNCOMMON_TYPES = new Set(['maj6', 'min6', 'sus2', 'sus4add9']);
 
   static identifyFromIntervals(semitonesList) {
     const target = [...new Set(semitonesList.map(s => ((s % 12) + 12) % 12))].sort((a, b) => a - b);
