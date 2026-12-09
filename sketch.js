@@ -106,6 +106,7 @@ async function setup() {
 
   engine.subscribe((_, eventType) => {
     if (eventType !== 'notesChanged') _invalidateStaticLayer();
+    _invalidatePianoLayer();
     if (!progression.isPlaying) redraw();
   });
   noLoop();
@@ -627,6 +628,7 @@ function _settingsOpen() {
 
 function windowResized() {
   _invalidateStaticLayer();
+  _invalidatePianoLayer();
   if (!progression || !piano || !modalWheel) return;
   const w = _canvasWidth(modalWheel.focus);
   const h = Math.max(AppMinH, windowHeight);
@@ -719,6 +721,39 @@ function _drawStaticLayer() {
   Object.assign(staticLayer, { valid: true, key, time: performance.now() });
 }
 
+const pianoLayer = { canvas: null, valid: false, key: '', time: 0, top: 0 };
+
+function _invalidatePianoLayer() {
+  pianoLayer.valid = false;
+}
+
+// Le piano (touches, boutons, statut) occupe une bande horizontale sous la progression
+function _drawPianoLayer() {
+  const cnv = drawingContext.canvas;
+  const density = pixelDensity();
+  const top = Math.max(0, Math.floor((piano.y - ry(PNHoldBtnH) - ry(0.8) - 4) * density));
+  const key = `${cnv.width}x${cnv.height}|${top}|${mouseX}|${mouseY}|${mouseIsPressed}`;
+  const cacheable = progression.isPlaying && !progression.maximized;
+  const reusable = cacheable && pianoLayer.valid && pianoLayer.key === key
+    && performance.now() - pianoLayer.time < PGStaticLayerMaxAgeMs;
+  if (reusable) {
+    drawingContext.save();
+    drawingContext.setTransform(1, 0, 0, 1, 0, 0);
+    drawingContext.drawImage(pianoLayer.canvas, 0, top);
+    drawingContext.restore();
+    perfHud.parts.piano = 0;
+    return;
+  }
+  _timed('piano', () => piano.draw());
+  const flashing = piano._anim && [...piano._anim.values()].some(anim => anim.flash > 0);
+  if (!cacheable || flashing) { pianoLayer.valid = false; return; }
+  pianoLayer.canvas ??= document.createElement('canvas');
+  pianoLayer.canvas.width = cnv.width;
+  pianoLayer.canvas.height = cnv.height - top;
+  pianoLayer.canvas.getContext('2d').drawImage(cnv, 0, top, cnv.width, cnv.height - top, 0, 0, cnv.width, cnv.height - top);
+  Object.assign(pianoLayer, { valid: true, key, time: performance.now() });
+}
+
 function _timed(name, fn) {
   const start = performance.now();
   fn();
@@ -757,7 +792,7 @@ function draw() {
   _applyRightColumn();
   _drawStaticLayer();
   _timed('progression', () => progression.draw());
-  _timed('piano', () => piano.draw());
+  _drawPianoLayer();
   if (!progression.maximized || monitor.area) _timed('moniteur', () => monitor.draw());
   degreesGrid.drawZoomedCard();
   progression.drawDragPreview(degreesGrid);
@@ -852,6 +887,7 @@ function mouseReleased(event) {
 }
 
 function keyPressed() {
+  _invalidatePianoLayer();
   if (_settingsOpen()) return;
   if (key === 'i' || key === 'I') { perfHud.visible = !perfHud.visible; redraw(); return false; }
   if (key === ' ') { progression.captureCurrentChord(); return false; }
