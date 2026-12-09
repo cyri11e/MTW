@@ -44,6 +44,7 @@ class ProgressionComponent {
     this._heldStep = null;
     this._heldEpoch = 0;
     this._pendingNotes = new Map();
+    this._recentOffs = new Map();
     this._pendingDrums = new Set();
     this.humanizerEnabled = false;
     this.humanizerAmount = 10;
@@ -497,6 +498,10 @@ class ProgressionComponent {
   }
 
   _cancelPendingNotes(midi = null) {
+    if (midi === null) {
+      for (const timer of this._recentOffs.values()) clearTimeout(timer);
+      this._recentOffs.clear();
+    }
     for (const [note, timers] of this._pendingNotes) {
       if (midi !== null && note !== midi) continue;
       if (timers.start !== null) clearTimeout(timers.start);
@@ -1156,7 +1161,7 @@ class ProgressionComponent {
       ? noteStates.every(row => ['hit', 'staccato'].includes(row[subdivision]))
       : ['hit', 'staccato'].includes(noteStates[degree][subdivision])));
     const retriggered = new Set([...attacks.keys()].filter(midi =>
-      this._heldNotes.has(midi) && this.engine.activeNotes.has(midi)));
+      (this._heldNotes.has(midi) && this.engine.activeNotes.has(midi)) || this._recentOffs.has(midi)));
     for (const midi of this._heldNotes) {
       const degree = this._heldNoteDegrees.get(midi);
       const held = degree < 0
@@ -1232,6 +1237,41 @@ class ProgressionComponent {
         if (releaseNotes) releaseNotes();
       }, this._beatMs() * PGStaccatoFraction + maxStaccatoDelay);
     }
+    this._scheduleEarlyReleases(noteStates, subdivision);
+  }
+
+  // Une note tenue qui sera réattaquée à la subdivision suivante est relâchée un peu avant :
+  // l'attaque reste pile sur le temps et la note a le temps de s'éteindre (comme un doigt qui se lève).
+  _scheduleEarlyReleases(states, subdivision) {
+    const next = subdivision + 1;
+    if (next >= PGBeatsPerMeasure * 2) return;
+    // Après un contretemps, la subdivision suivante est dans le temps suivant : seulement si la tuile continue
+    if (subdivision % 2 === 1 && !(this._beatsLeft > 0)) return;
+    const cellMs = this._beatMs() / 2;
+    const gap = Math.min(PGRetriggerGapMs, cellMs / 4);
+    const releaseMs = cellMs - gap;
+    const epoch = this._heldEpoch;
+    for (const midi of this._heldNotes) {
+      const degree = this._heldNoteDegrees.get(midi);
+      if (degree === undefined || !this.engine.activeNotes.has(midi)) continue;
+      const attacked = degree < 0
+        ? states.every(row => ['hit', 'staccato'].includes(row[next]))
+        : ['hit', 'staccato'].includes(states[degree][next]);
+      const timers = this._pendingNotes.get(midi) || { start: null, end: null };
+      if (!attacked || timers.end !== null) continue;
+      timers.end = setTimeout(() => {
+        timers.end = null;
+        if (timers.start === null) this._pendingNotes.delete(midi);
+        if (epoch !== (this.engine.clearEpoch || 0) || !this._heldNotes.has(midi)) return;
+        this.engine.noteOff(midi);
+        this._heldNotes.delete(midi);
+        this._heldNoteDegrees.delete(midi);
+        // Si le temps suivant arrive avant la fin de cet intervalle (timer en retard), l'attaque sera décalée
+        clearTimeout(this._recentOffs.get(midi));
+        this._recentOffs.set(midi, setTimeout(() => this._recentOffs.delete(midi), gap));
+      }, releaseMs);
+      this._pendingNotes.set(midi, timers);
+    }
   }
 
   _canArpeggiate(step, states, timings, subdivision) {
@@ -1270,7 +1310,7 @@ class ProgressionComponent {
       ? states.every(row => ['hit', 'staccato'].includes(row[subdivision]))
       : ['hit', 'staccato'].includes(states[degree][subdivision])));
     const retriggered = new Set([...attacks.keys()].filter(midi =>
-      this._heldNotes.has(midi) && this.engine.activeNotes.has(midi)));
+      (this._heldNotes.has(midi) && this.engine.activeNotes.has(midi)) || this._recentOffs.has(midi)));
     for (const midi of this._heldNotes) {
       const degree = this._heldNoteDegrees.get(midi);
       const held = degree < 0
@@ -1349,6 +1389,7 @@ class ProgressionComponent {
         this._pendingNotes.set(midi, timers);
       }
     }
+    this._scheduleEarlyReleases(states, subdivision);
   }
 
   _playStepBeat(step, beat, offbeat = false) {

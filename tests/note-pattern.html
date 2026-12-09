@@ -205,26 +205,33 @@
           releases.push(current.filter(message => message[0] === 0x80).map(message => message[1]).sort((a, b) => a - b));
           previous = messages.length;
         };
-        for (let beat = 0; beat < PGBeatsPerMeasure; beat++) {
-          if (beat) player._onBeat();
-          for (const timers of player._pendingNotes.values()) {
-            const timer = playbackTimers.get(timers.start);
-            expect(timer?.delay >= PGRetriggerGapMs, 'La note est relâchée avant sa nouvelle attaque');
-            playbackTimers.delete(timers.start);
+        const releaseEarly = () => {
+          for (const timers of [...player._pendingNotes.values()]) {
+            if (timers.end === null) continue;
+            const timer = playbackTimers.get(timers.end);
+            const cellMs = player._beatMs() / 2;
+            expect(timer?.delay === cellMs - Math.min(PGRetriggerGapMs, cellMs / 4),
+              'La note est relâchée juste avant sa nouvelle attaque');
+            playbackTimers.delete(timers.end);
             timer.callback();
           }
+          // Le temps s'écoule jusqu'à la prochaine subdivision : la séparation est respectée
+          for (const id of [...player._recentOffs.values()]) {
+            const mark = playbackTimers.get(id);
+            playbackTimers.delete(id);
+            mark.callback();
+          }
+        };
+        for (let beat = 0; beat < PGBeatsPerMeasure; beat++) {
+          if (beat) player._onBeat();
           collect();
+          releaseEarly();
           const offbeat = playbackTimers.get(player._offbeatTimer);
           expect(typeof offbeat?.callback === 'function', 'Le contretemps est programmé');
           playbackTimers.delete(player._offbeatTimer);
           offbeat.callback();
-          for (const timers of player._pendingNotes.values()) {
-            const timer = playbackTimers.get(timers.start);
-            expect(timer?.delay >= PGRetriggerGapMs, 'La note est relâchée avant sa nouvelle attaque');
-            playbackTimers.delete(timers.start);
-            timer.callback();
-          }
           collect();
+          releaseEarly();
         }
         player.stop();
         return { attacks, releases };
@@ -239,6 +246,28 @@
         same(preset.releases, expectedReleases, 'Pompe : relâchements MIDI avant chaque nouvelle attaque');
         same(playPompe(true, preview), preset, 'La pompe prédéfinie et le motif manuel produisent les mêmes messages');
       }
+
+      const lateEngine = new MusicEngine();
+      const late = new ProgressionComponent(lateEngine);
+      late.addChordObject(Chord.fromName('C', 'maj7'));
+      late.selectedStep = late.steps[0];
+      late.setChordPlayingPreset('pompe');
+      late.applyRhythm('measure');
+      late.play();
+      const lateOffbeat = playbackTimers.get(late._offbeatTimer);
+      playbackTimers.delete(late._offbeatTimer);
+      lateOffbeat.callback();
+      for (const timers of [...late._pendingNotes.values()]) {
+        const release = playbackTimers.get(timers.end);
+        playbackTimers.delete(timers.end);
+        release.callback();
+      }
+      expect(!lateEngine.activeNotes.has(64), 'Le relâchement anticipé a eu lieu');
+      late._onBeat();
+      const delayedStart = playbackTimers.get(late._pendingNotes.get(64)?.start);
+      expect(delayedStart?.delay >= PGRetriggerGapMs && !lateEngine.activeNotes.has(64),
+        'Un relâchement en retard retarde la réattaque pour garder la séparation');
+      late.stop();
     } finally {
       window.setTimeout = savedPlaybackTimers.setTimeout;
       window.clearTimeout = savedPlaybackTimers.clearTimeout;
