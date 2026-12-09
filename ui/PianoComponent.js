@@ -485,7 +485,7 @@ class PianoComponent {
     return { holdW, holdX, midiW, soundX, settingsX, rhythmX, clearW, clearX, octW, octX, swW, swX };
   }
 
-  // Commutateurs dans la colonne de gauche : A (accord, à venir) et œil en haut ; D et N en bas
+  // Commutateurs dans la colonne de gauche : A (fonction des notes de l'accord) et œil en haut ; D et N en bas
   _viewSwitchRects() {
     const col = this._pianoScrollRects().left;
     const size = Math.min(col.w - 8, ry(PNViewSwitchSize));
@@ -506,7 +506,7 @@ class PianoComponent {
     if (!rects) return;
     const e = this.engine;
     const items = [
-      ['chord', 'A', false, true], ['eye', null, e.hideOutOfScale, false],
+      ['chord', e.chordLabels === 'degree' ? '1' : 'A', e.chordLabels !== 'off', false], ['eye', null, e.hideOutOfScale, false],
       ['degrees', 'D', e.dotMode === 'degree', false], ['notes', 'N', e.showNotes, false]
     ];
     for (const [id, label, on, disabled] of items) {
@@ -556,13 +556,31 @@ class PianoComponent {
     if (hit('notes')) this.engine.setShowNotes(!this.engine.showNotes);
     else if (hit('degrees')) this.engine.cycleDotMode();
     else if (hit('eye')) this.engine.setHideOutOfScale(!this.engine.hideOutOfScale);
-    else if (hit('chord')) { /* fonction accord à venir */ }
+    else if (hit('chord')) this.engine.cycleChordLabels();
     else return false;
     if (typeof redraw === 'function') redraw();
     return true;
   }
 
   // Touche ou case hors gamme et non jouée, masquée par l'œil
+  _chordInk() {
+    return this.engine.currentChordAnalysis?.isDiatonic ? HMDiatonicInk : HMBorrowInk;
+  }
+
+  // OSD : fonction de la note dans l'accord reconnu (1, m3, 5, Δ7...)
+  _drawChordLabel(label, x, y, size, align = CENTER, halo = null) {
+    textAlign(align, TOP);
+    textStyle(BOLD);
+    textSize(size);
+    if (halo) {
+      stroke(halo);
+      strokeWeight(Math.max(2, size * 0.25));
+    } else noStroke();
+    fill(this._chordInk());
+    text(formatMusicNotation(label), x, y);
+    noStroke();
+  }
+
   _isHiddenByEye(pc, midi, scalePCs) {
     return this.engine.hideOutOfScale && !scalePCs.has(pc) && !this.engine.activeNotes.has(midi);
   }
@@ -992,6 +1010,21 @@ class PianoComponent {
       }
     }
 
+    // OSD de l'accord : fonction de chaque note, à droite de la pastille
+    const chordTones = this.engine.chordToneLabels;
+    if (chordTones.size) {
+      const w = this.engine.degreeMode && this.engine.showNotes ? Math.min(dia * PNCapsuleWidthRatio, g.cellW * 0.98) : dia;
+      const size = rf(GTNoteFont) * 1.1;
+      for (let r = 0; r < n; r++) {
+        for (let c = 0; c < this.guitarZoneSize; c++) {
+          const midi = this.guitarOpenMidi[r] + this.guitarZoneStart + c;
+          const tone = chordTones.get(midi % 12);
+          if (!tone || (this._sequenceOnly() && !this.engine.activeNotes.has(midi))) continue;
+          this._drawChordLabel(tone, g.nx + (c + 0.5) * g.cellW + w / 2 + 2, g.ny + (r + 0.5) * g.rowH - size / 2, size, LEFT, GTWoodBg);
+        }
+      }
+    }
+
     // Frettes désactivées : assombries
     noStroke();
     fill(0, 0, 0, GTDisabledAlpha);
@@ -1208,6 +1241,7 @@ class PianoComponent {
     // 2. Touches Blanches
     this._syncAnim();
     const keyDepth = ry(FXKeyDepth);
+    const chordTones = this.engine.chordToneLabels;
     for (let k of this.whiteKeys) {
       const isPressed = this.engine.activeNotes.has(k.midi);
       const inScale = scalePCs.has(k.pc);
@@ -1269,6 +1303,8 @@ class PianoComponent {
       textStyle(BOLD);
       textAlign(CENTER, CENTER);
       if (this.engine.showNotes && (!this._sequenceOnly() || isPressed)) text(formatMusicNotation(this.engine.spellNote(k.midi, { includeOctave: k.pc === 0 && this.engine.activeNotes.size === 0 })), k.x + k.w / 2, k.y + k.h - ry(2.4) - d * 0.5);
+      const whiteTone = chordTones.get(k.pc);
+      if (whiteTone && !(this._sequenceOnly() && !isPressed)) this._drawChordLabel(whiteTone, k.x + k.w / 2, k.y + ry(1.2), rf(PNWhiteLabelFont) * 1.2);
       this._shadeIfInactive(k, radius);
     }
 
@@ -1324,6 +1360,8 @@ class PianoComponent {
       const label = formatMusicNotation(this.engine.spellNote(k.midi));
       if (k.partial) fitTextToWidth(label, k.w - 2);
       if (this.engine.showNotes && (!this._sequenceOnly() || isPressed)) text(label, k.x + k.w / 2, k.y + k.h - ry(isPressed ? FXBlackLabelPressedY : FXBlackLabelRestY) - d * 0.5);
+      const blackTone = chordTones.get(k.pc);
+      if (blackTone && !(this._sequenceOnly() && !isPressed)) this._drawChordLabel(blackTone, k.x + k.w / 2, k.y + ry(1.2), rf(PNBlackLabelFont) * 1.2);
       this._shadeIfInactive(k, radius * 0.8);
     }
 

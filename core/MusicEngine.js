@@ -10,9 +10,38 @@ class MusicEngine {
     this.dotMode = 'dot'; // Pastilles : 'dot' (défaut), 'degree' (avec degrés) ou 'none'
     this.showNotes = true; // Noms de notes affichés sur le piano et la guitare
     this.hideOutOfScale = false; // Masque les touches / notes hors gamme non jouées
+    this.chordLabels = 'off'; // Fonction des notes de l'accord reconnu : 'off', 'degree' ou 'mixed'
   }
 
   static DOT_MODES = ['dot', 'degree', 'none'];
+  static CHORD_LABEL_MODES = ['off', 'mixed', 'degree'];
+  // Écriture hybride calquée sur le symbole d'accord : m3, Δ7, 7 (♭7), °7 ; d5 pour la quinte des accords diminués (m7♭5 garde ♭5)
+  static MIXED_CHORD_LABELS = { b3: 'm3', 7: 'Δ7', b7: '7', bb7: '°7' };
+
+  setChordLabels(mode) {
+    if (!MusicEngine.CHORD_LABEL_MODES.includes(mode)) throw new Error(`Mode d'affichage d'accord invalide : ${mode}`);
+    this.chordLabels = mode;
+    this.notify('settingsChanged');
+  }
+
+  cycleChordLabels() {
+    const modes = MusicEngine.CHORD_LABEL_MODES;
+    this.setChordLabels(modes[(modes.indexOf(this.chordLabels) + 1) % modes.length]);
+  }
+
+  // Fonction de chaque note de l'accord reconnu (pc -> libellé), vide si désactivé ou sans accord
+  get chordToneLabels() {
+    const chord = this.currentChord;
+    const labels = new Map();
+    if (this.chordLabels === 'off' || !chord) return labels;
+    chord.notes.forEach((note, i) => {
+      const degree = chord.degrees[i];
+      const isDim = chord.type === 'dim' || chord.type === 'dim7';
+      const mixed = isDim && degree === 'b5' ? 'd5' : (MusicEngine.MIXED_CHORD_LABELS[degree] ?? degree);
+      labels.set(note.pc, this.chordLabels === 'mixed' ? mixed : degree);
+    });
+    return labels;
+  }
 
   get degreeMode() { return this.dotMode === 'degree'; }
 
