@@ -7,11 +7,33 @@ class MusicEngine {
     this.listeners = new Set();
     this.latin = false; // Affichage C D E F par défaut (false = C/D/E)
     this.jazzRecognition = false; // Reconnaissance tolérante : une note en trop est ignorée
-    this.degreeMode = false; // Pastilles de degrés sur le piano et la guitare
+    this.dotMode = 'dot'; // Pastilles : 'dot' (défaut), 'degree' (avec degrés) ou 'none'
+    this.showNotes = true; // Noms de notes affichés sur le piano et la guitare
+    this.hideOutOfScale = false; // Masque les touches / notes hors gamme non jouées
   }
 
-  setDegreeMode(enabled) {
-    this.degreeMode = Boolean(enabled);
+  static DOT_MODES = ['dot', 'degree', 'none'];
+
+  get degreeMode() { return this.dotMode === 'degree'; }
+
+  setDotMode(mode) {
+    if (!MusicEngine.DOT_MODES.includes(mode)) throw new Error(`Mode de pastilles invalide : ${mode}`);
+    this.dotMode = mode;
+    this.notify('settingsChanged');
+  }
+
+  cycleDotMode() {
+    const modes = MusicEngine.DOT_MODES;
+    this.setDotMode(modes[(modes.indexOf(this.dotMode) + 1) % modes.length]);
+  }
+
+  setShowNotes(enabled) {
+    this.showNotes = Boolean(enabled);
+    this.notify('settingsChanged');
+  }
+
+  setHideOutOfScale(enabled) {
+    this.hideOutOfScale = Boolean(enabled);
     this.notify('settingsChanged');
   }
 

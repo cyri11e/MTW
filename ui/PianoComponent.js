@@ -485,6 +485,88 @@ class PianoComponent {
     return { holdW, holdX, midiW, soundX, settingsX, rhythmX, clearW, clearX, octW, octX, swW, swX };
   }
 
+  // Commutateurs dans la colonne de gauche : A (accord, à venir) et œil en haut ; D et N en bas
+  _viewSwitchRects() {
+    const col = this._pianoScrollRects().left;
+    const size = Math.min(col.w - 8, ry(PNViewSwitchSize));
+    if (size < PNViewSwitchMin) return null;
+    const x = col.x + (col.w - size) / 2;
+    const gap = Math.max(2, size * 0.2);
+    const top = this.y + gap;
+    const bottom = this.y + this.height - gap - size;
+    const rect = y => ({ x, y, w: size, h: size });
+    return {
+      chord: rect(top), eye: rect(top + size + gap),
+      degrees: rect(bottom - size - gap), notes: rect(bottom)
+    };
+  }
+
+  _drawViewSwitches() {
+    const rects = this._viewSwitchRects();
+    if (!rects) return;
+    const e = this.engine;
+    const items = [
+      ['chord', 'A', false, true], ['eye', null, e.hideOutOfScale, false],
+      ['degrees', 'D', e.dotMode === 'degree', false], ['notes', 'N', e.showNotes, false]
+    ];
+    for (const [id, label, on, disabled] of items) {
+      const r = rects[id];
+      fill(on ? AppAccentBlue : DGTileMinorBg);
+      stroke(DGTileBorder);
+      strokeWeight(1);
+      rect(r.x, r.y, r.w, r.h, r.w * 0.22);
+      noStroke();
+      fill(disabled ? AppTextMuted : AppTextPrimary);
+      textAlign(CENTER, CENTER);
+      textStyle(BOLD);
+      if (label) {
+        textSize(r.h * 0.62);
+        text(label, r.x + r.w / 2, r.y + r.h / 2);
+        if (id === 'degrees' && e.dotMode === 'none') {
+          stroke(AppTextPrimary);
+          strokeWeight(2);
+          line(r.x + r.w * 0.2, r.y + r.h * 0.8, r.x + r.w * 0.8, r.y + r.h * 0.2);
+          noStroke();
+        }
+      } else {
+        const cx = r.x + r.w / 2;
+        const cy = r.y + r.h / 2;
+        noFill();
+        stroke(AppTextPrimary);
+        strokeWeight(1.5);
+        ellipse(cx, cy, r.w * 0.7, r.h * 0.4);
+        noStroke();
+        fill(AppTextPrimary);
+        circle(cx, cy, r.h * 0.2);
+        if (on) {
+          stroke(AppTextPrimary);
+          strokeWeight(2);
+          line(r.x + r.w * 0.2, r.y + r.h * 0.8, r.x + r.w * 0.8, r.y + r.h * 0.2);
+        }
+        noStroke();
+      }
+    }
+  }
+
+  _handleViewSwitchClick(mx, my) {
+    const rects = this._viewSwitchRects();
+    if (!rects) return false;
+    const hit = id => mx >= rects[id].x && mx <= rects[id].x + rects[id].w &&
+      my >= rects[id].y && my <= rects[id].y + rects[id].h;
+    if (hit('notes')) this.engine.setShowNotes(!this.engine.showNotes);
+    else if (hit('degrees')) this.engine.cycleDotMode();
+    else if (hit('eye')) this.engine.setHideOutOfScale(!this.engine.hideOutOfScale);
+    else if (hit('chord')) { /* fonction accord à venir */ }
+    else return false;
+    if (typeof redraw === 'function') redraw();
+    return true;
+  }
+
+  // Touche ou case hors gamme et non jouée, masquée par l'œil
+  _isHiddenByEye(pc, midi, scalePCs) {
+    return this.engine.hideOutOfScale && !scalePCs.has(pc) && !this.engine.activeNotes.has(midi);
+  }
+
   _pianoScrollRects() {
     return {
       left: { x: 0, y: this.y, w: Math.max(0, this.x), h: this.height },
@@ -532,6 +614,8 @@ class PianoComponent {
       if (typeof redraw === 'function') redraw();
       return true;
     }
+
+    if (this._handleViewSwitchClick(mx, my)) return true;
 
     if (this.mode === 'guitar') {
       const g = this._guitarGeom();
@@ -760,7 +844,7 @@ class PianoComponent {
   // Gélule de la guitare : note (fond blanc) | degré (fond coloré)
   _drawDegreeCapsule(cx, cy, dia, lift, cellW, midi, noteLabel, { pressed, isRoot, inScale }) {
     const h = dia;
-    const w = Math.min(dia * PNCapsuleWidthRatio, cellW * 0.98);
+    const w = noteLabel ? Math.min(dia * PNCapsuleWidthRatio, cellW * 0.98) : dia;
     const ink = this._degreeInk(isRoot, inScale);
     const deg = formatMusicNotation(this._degreeLabel(midi % 12));
     const rw = GTRingWeight;
@@ -779,27 +863,29 @@ class PianoComponent {
       ? (a.flash > 0.01 ? lerpColor(color(AppAccentBlue), color(FXFlashInk), a.flash * 0.8) : AppAccentBlue)
       : ink);
     rect(x, y, w, h, h / 2);
-    const half = w / 2 - rw;
-    if (pressed) {
+    const half = noteLabel ? w / 2 - rw : w;
+    if (noteLabel && pressed) {
       stroke(GTPressedInk);
       strokeWeight(1.5);
       line(x + w / 2, y + h * 0.22, x + w / 2, y + h * 0.78);
       noStroke();
-    } else {
+    } else if (noteLabel) {
       fill(GTNoteBg);
       rect(x + rw, y + rw, half, h - rw * 2, h / 2, 0, 0, h / 2);
     }
 
     textAlign(CENTER, CENTER);
     textStyle(BOLD);
-    textSize(rf(GTNoteFont));
-    textSize(Math.min(textSize(), textSize() * half * 0.9 / textWidth(noteLabel)));
-    fill(pressed ? GTPressedInk : GTNoteInk);
-    text(noteLabel, x + rw + half / 2, y + h / 2);
+    if (noteLabel) {
+      textSize(rf(GTNoteFont));
+      textSize(Math.min(textSize(), textSize() * half * 0.9 / textWidth(noteLabel)));
+      fill(pressed ? GTPressedInk : GTNoteInk);
+      text(noteLabel, x + rw + half / 2, y + h / 2);
+    }
     textSize(rf(GTNoteFont));
     textSize(Math.min(textSize(), textSize() * half * 0.9 / textWidth(deg)));
     fill(GTPressedInk);
-    text(deg, x + w / 2 + half / 2, y + h / 2);
+    text(deg, noteLabel ? x + w / 2 + half / 2 : x + w / 2, y + h / 2);
   }
 
   _drawGuitar(radius, scalePCs, rootPC) {
@@ -844,11 +930,13 @@ class PianoComponent {
         const isRoot = pc === rootPC;
         const label = formatMusicNotation(this.engine.spellNote(midi));
         if (this._sequenceOnly() && !pressed) continue;
+        if (this._isHiddenByEye(pc, midi, scalePCs)) continue;
         let tx = cx;
         let ty = cy;
 
         if (this.engine.degreeMode && (pressed || inScale)) {
-          this._drawDegreeCapsule(cx, cy, dia, lift, g.cellW, midi, label, { pressed, isRoot, inScale });
+          this._drawDegreeCapsule(cx, cy, dia, lift, g.cellW, midi,
+            this.engine.showNotes ? label : null, { pressed, isRoot, inScale });
           continue;
         }
 
@@ -859,7 +947,7 @@ class PianoComponent {
           circle(cx, cy, dia);
           fill(GTPressedInk);
           textStyle(BOLD);
-        } else if (inScale) {
+        } else if (inScale && this.engine.dotMode !== 'none') {
           // Pastille légèrement soulevée (haut gauche), son ombre pleine reste à la place de la note
           noStroke();
           fill(GTDotShadowInk);
@@ -875,12 +963,12 @@ class PianoComponent {
           ty = cy - lift;
         } else {
           noStroke();
-          fill(GTNoteDimInk);
-          textStyle(NORMAL);
+          fill(inScale ? GTNoteInk : GTNoteDimInk);
+          textStyle(inScale ? BOLD : NORMAL);
         }
         textSize(rf(GTNoteFont));
         textAlign(CENTER, CENTER);
-        text(label, tx, ty);
+        if (this.engine.showNotes) text(label, tx, ty);
       }
     }
 
@@ -1075,6 +1163,7 @@ class PianoComponent {
 
     const scalePCs = new Set(this.engine.currentScale.notes.map(n => n.pc));
     const rootPC = this.engine.currentScale.root.pc;
+    this._drawViewSwitches();
 
     if (this.mode === 'guitar') {
       this._drawGuitar(radius, scalePCs, rootPC);
@@ -1102,6 +1191,13 @@ class PianoComponent {
     for (let k of this.whiteKeys) {
       const isPressed = this.engine.activeNotes.has(k.midi);
       const inScale = scalePCs.has(k.pc);
+      if (this._isHiddenByEye(k.pc, k.midi, scalePCs)) {
+        fill(AppCanvasBg);
+        stroke('#475569');
+        strokeWeight(1);
+        rect(k.x, k.y, k.w, k.h, 0, 0, radius, radius);
+        continue;
+      }
       const isRoot = k.pc === rootPC;
       const a = this._animOf(k.midi);
       const d = keyDepth * a.p;
@@ -1140,7 +1236,7 @@ class PianoComponent {
         // Même base (bas du cercle) que la petite pastille, le disque grandit vers le haut
         this._drawDegreeDot(k.x + k.w / 2, k.y + k.h - ry(4.8) - d * 0.5 + rf(1.0) / 2 - dia / 2,
           dia, k.pc, isRoot, inScale);
-      } else if (inScale && !(this._sequenceOnly() && !isPressed)) {
+      } else if (this.engine.dotMode === 'dot' && inScale && !(this._sequenceOnly() && !isPressed)) {
         noStroke();
         fill(isRoot ? PNRootDotInk : PNScaleDotInk);
         circle(k.x + k.w / 2, k.y + k.h - ry(4.8) - d * 0.5, rf(1.0));
@@ -1152,7 +1248,7 @@ class PianoComponent {
       textSize(rf(PNWhiteLabelFont));
       textStyle(BOLD);
       textAlign(CENTER, CENTER);
-      if (!this._sequenceOnly() || isPressed) text(formatMusicNotation(this.engine.spellNote(k.midi, { includeOctave: k.pc === 0 && this.engine.activeNotes.size === 0 })), k.x + k.w / 2, k.y + k.h - ry(2.4) - d * 0.5);
+      if (this.engine.showNotes && (!this._sequenceOnly() || isPressed)) text(formatMusicNotation(this.engine.spellNote(k.midi, { includeOctave: k.pc === 0 && this.engine.activeNotes.size === 0 })), k.x + k.w / 2, k.y + k.h - ry(2.4) - d * 0.5);
       this._shadeIfInactive(k, radius);
     }
 
@@ -1160,6 +1256,13 @@ class PianoComponent {
     for (let k of this.blackKeys) {
       const isPressed = this.engine.activeNotes.has(k.midi);
       const inScale = scalePCs.has(k.pc);
+      if (this._isHiddenByEye(k.pc, k.midi, scalePCs)) {
+        fill(AppCanvasBg);
+        stroke('#020617');
+        strokeWeight(1);
+        rect(k.x, k.y, k.w, k.h, 0, 0, radius * 0.8, radius * 0.8);
+        continue;
+      }
       const isRoot = k.pc === rootPC;
       const a = this._animOf(k.midi);
       const d = keyDepth * FXBlackDepthRatio * a.p;
@@ -1187,7 +1290,7 @@ class PianoComponent {
         const dia = Math.min(rf(PNDegreeDot), k.w * 0.85);
         this._drawDegreeDot(k.x + k.w / 2, k.y + k.h - ry(4.4) - d * 0.5 + rf(0.85) / 2 - dia / 2,
           dia, k.pc, isRoot, inScale);
-      } else if (inScale && !(this._sequenceOnly() && !isPressed)) {
+      } else if (this.engine.dotMode === 'dot' && inScale && !(this._sequenceOnly() && !isPressed)) {
         noStroke();
         fill(isRoot ? PNRootDotInk : AppAccentCyan);
         circle(k.x + k.w / 2, k.y + k.h - ry(4.4) - d * 0.5, rf(0.85));
@@ -1200,7 +1303,7 @@ class PianoComponent {
       textAlign(CENTER, CENTER);
       const label = formatMusicNotation(this.engine.spellNote(k.midi));
       if (k.partial) fitTextToWidth(label, k.w - 2);
-      if (!this._sequenceOnly() || isPressed) text(label, k.x + k.w / 2, k.y + k.h - ry(isPressed ? FXBlackLabelPressedY : FXBlackLabelRestY) - d * 0.5);
+      if (this.engine.showNotes && (!this._sequenceOnly() || isPressed)) text(label, k.x + k.w / 2, k.y + k.h - ry(isPressed ? FXBlackLabelPressedY : FXBlackLabelRestY) - d * 0.5);
       this._shadeIfInactive(k, radius * 0.8);
     }
 

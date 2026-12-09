@@ -48,7 +48,12 @@
           </div>
           <small>Glisser verticalement ou utiliser les flèches. Volume général : canaux actifs et batterie (MIDI CC 7).</small>
           <label class="midi-drums"><input id="jazz-recognition" type="checkbox"> Reconnaissance jazz : tolère une note en trop (Maj+J)</label>
-          <label class="midi-drums"><input id="degree-mode" type="checkbox"> Mode degrés sur le piano et la guitare (Maj+D)</label>
+          <label class="midi-drums">Pastilles
+            <select id="dot-mode">
+              <option value="dot">Pastilles</option>
+              <option value="degree">Pastilles avec degrés</option>
+              <option value="none">Aucune pastille</option>
+            </select> (Maj+D)</label>
         </div>
         <p id="midi-output-status" role="status"></p>
       </dialog>

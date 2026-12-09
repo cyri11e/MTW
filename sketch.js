@@ -137,13 +137,13 @@ function _setupMidiSettings() {
   const jazz = document.getElementById('jazz-recognition');
   jazz.checked = engine.jazzRecognition;
   jazz.addEventListener('change', () => engine.setJazzRecognition(jazz.checked));
-  const degrees = document.getElementById('degree-mode');
-  degrees.checked = engine.degreeMode;
-  degrees.addEventListener('change', () => engine.setDegreeMode(degrees.checked));
+  const dotMode = document.getElementById('dot-mode');
+  dotMode.value = engine.dotMode;
+  dotMode.addEventListener('change', () => engine.setDotMode(dotMode.value));
   engine.subscribe((_, eventType) => {
     if (eventType === 'settingsChanged') {
       jazz.checked = engine.jazzRecognition;
-      degrees.checked = engine.degreeMode;
+      dotMode.value = engine.dotMode;
     }
   });
   const masterVolume = document.getElementById('midi-master-volume');
@@ -903,7 +903,7 @@ function keyPressed() {
   if (_settingsOpen()) return;
   if (key === 'i' || key === 'I') { perfHud.visible = !perfHud.visible; redraw(); return false; }
   if (key === 'J') { engine.setJazzRecognition(!engine.jazzRecognition); redraw(); return false; }
-  if (key === 'D') { engine.setDegreeMode(!engine.degreeMode); redraw(); return false; }
+  if (key === 'D') { engine.cycleDotMode(); redraw(); return false; }
   if (key === ' ') { progression.captureCurrentChord(); return false; }
   if (key === 'Enter' || key.toLowerCase() === 'p') { progression.togglePlay(); return false; }
   if (key === '+' || key === '=') { progression.setBpm(progression.bpm + PGBpmStep); return false; }

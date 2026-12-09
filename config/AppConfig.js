@@ -335,6 +335,8 @@ const PNBlackOutBg       = '#0f172a';     // Touche noire hors gamme
 const PNBlackPressedBg   = '#2563eb';     // Touche noire enfoncée
 
 const PNRootDotInk       = '#ef4444';     // Point tonique
+const PNViewSwitchSize   = 3.4;           // Côté des commutateurs d'affichage (colonne de gauche, % hauteur)
+const PNViewSwitchMin    = 10;            // Taille minimale (px) sous laquelle ils sont masqués
 const PNDegreeDot        = 2.8;           // Diamètre pastille de degré (mode degrés, piano)
 const PNDegreeFont       = 1.9;           // Police du degré dans la pastille
 const PNCapsuleWidthRatio = 2;            // Largeur gélule note|degré (× diamètre de pastille, guitare)
