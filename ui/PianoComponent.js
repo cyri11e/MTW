@@ -841,13 +841,13 @@ class PianoComponent {
     text(label, cx, cy);
   }
 
-  // Gélule de la guitare : note (fond blanc) | degré (fond coloré)
+  // Gélule de la guitare : note | degré. Au repos : fond blanc, liseré et degré colorés (rouge = tonique).
+  // Jouée : remplie de la couleur du degré, texte et séparateur blancs.
   _drawDegreeCapsule(cx, cy, dia, lift, cellW, midi, noteLabel, { pressed, isRoot, inScale }) {
     const h = dia;
     const w = noteLabel ? Math.min(dia * PNCapsuleWidthRatio, cellW * 0.98) : dia;
     const ink = this._degreeInk(isRoot, inScale);
     const deg = formatMusicNotation(this._degreeLabel(midi % 12));
-    const rw = GTRingWeight;
     let x = cx - w / 2;
     let y = cy - h / 2;
 
@@ -857,35 +857,37 @@ class PianoComponent {
       rect(x, y, w, h, h / 2);
       x -= lift;
       y -= lift;
-    }
-    const a = pressed ? this._animOf(midi) : null;
-    fill(pressed
-      ? (a.flash > 0.01 ? lerpColor(color(AppAccentBlue), color(FXFlashInk), a.flash * 0.8) : AppAccentBlue)
-      : ink);
-    rect(x, y, w, h, h / 2);
-    const half = noteLabel ? w / 2 - rw : w;
-    if (noteLabel && pressed) {
+      fill(GTNoteBg);
+      stroke(ink);
+    } else {
+      const a = this._animOf(midi);
+      const base = isRoot || !inScale ? ink : AppAccentBlue;
+      fill(a.flash > 0.01 ? lerpColor(color(base), color(FXFlashInk), a.flash * 0.8) : base);
       stroke(GTPressedInk);
+    }
+    strokeWeight(GTRingWeight);
+    rect(x, y, w, h, h / 2);
+
+    if (noteLabel) {
+      stroke(pressed ? GTPressedInk : ink);
       strokeWeight(1.5);
       line(x + w / 2, y + h * 0.22, x + w / 2, y + h * 0.78);
-      noStroke();
-    } else if (noteLabel) {
-      fill(GTNoteBg);
-      rect(x + rw, y + rw, half, h - rw * 2, h / 2, 0, 0, h / 2);
     }
+    noStroke();
 
+    const half = noteLabel ? w / 2 - GTRingWeight : w;
     textAlign(CENTER, CENTER);
     textStyle(BOLD);
     if (noteLabel) {
       textSize(rf(GTNoteFont));
       textSize(Math.min(textSize(), textSize() * half * 0.9 / textWidth(noteLabel)));
       fill(pressed ? GTPressedInk : GTNoteInk);
-      text(noteLabel, x + rw + half / 2, y + h / 2);
+      text(noteLabel, x + w / 4, y + h / 2);
     }
     textSize(rf(GTNoteFont));
     textSize(Math.min(textSize(), textSize() * half * 0.9 / textWidth(deg)));
-    fill(GTPressedInk);
-    text(deg, noteLabel ? x + w / 2 + half / 2 : x + w / 2, y + h / 2);
+    fill(pressed ? GTPressedInk : ink);
+    text(deg, noteLabel ? x + w * 0.75 : x + w / 2, y + h / 2);
   }
 
   _drawGuitar(radius, scalePCs, rootPC) {
@@ -917,6 +919,7 @@ class PianoComponent {
 
     const dia = Math.min(g.rowH * GTNoteDiaRowPct, g.cellW * GTNoteDiaColPct);
     const lift = dia * GTDotLiftPct;
+    const anyPlayed = this.engine.activeNotes.size > 0;
     for (let r = 0; r < n; r++) {
       for (let c = 0; c < this.guitarZoneSize; c++) {
         const fret = this.guitarZoneStart + c;
@@ -931,6 +934,22 @@ class PianoComponent {
         const label = formatMusicNotation(this.engine.spellNote(midi));
         if (this._sequenceOnly() && !pressed) continue;
         if (this._isHiddenByEye(pc, midi, scalePCs)) continue;
+        if (anyPlayed && !pressed && inScale) {
+          // Notes de la gamme non jouées : pastille remplie par le fond du manche, texte discret
+          const w = this.engine.dotMode === 'degree' && this.engine.showNotes
+            ? Math.min(dia * PNCapsuleWidthRatio, g.cellW * 0.98) : dia;
+          noStroke();
+          fill(GTWoodBg);
+          rect(cx - w / 2, cy - dia / 2, w, dia, dia / 2);
+          if (this.engine.showNotes) {
+            fill(GTNoteDimInk);
+            textStyle(NORMAL);
+            textSize(rf(GTNoteFont));
+            textAlign(CENTER, CENTER);
+            text(label, cx, cy);
+          }
+          continue;
+        }
         let tx = cx;
         let ty = cy;
 
@@ -942,8 +961,9 @@ class PianoComponent {
 
         if (pressed) {
           const a = this._animOf(midi);
+          const base = isRoot ? PNRootDotInk : AppAccentBlue;
           noStroke();
-          fill(a.flash > 0.01 ? lerpColor(color(AppAccentBlue), color(FXFlashInk), a.flash * 0.8) : AppAccentBlue);
+          fill(a.flash > 0.01 ? lerpColor(color(base), color(FXFlashInk), a.flash * 0.8) : base);
           circle(cx, cy, dia);
           fill(GTPressedInk);
           textStyle(BOLD);
