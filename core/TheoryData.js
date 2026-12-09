@@ -71,6 +71,13 @@ class TheoryData {
     minadd9 : { degrees: ['1', 'b3', '5', '9'], label: 'Mineur add9', symbol: 'madd9' },  
     //sus2add9: { degrees: ['1', '2', '5', '9'], label: 'Suspendu 2 add9', symbol: 'sus2add9' },
     sus4add9: { degrees: ['1', '4', '5', '9'], label: 'Suspendu 4 add9', symbol: 'sus4add9' } ,
+    dom7b9: { degrees: ['1', '3', '5', 'b7', 'b9'], label: '7e de dominante b9', symbol: '7b9' },
+    dom7s9: { degrees: ['1', '3', '5', 'b7', '#9'], label: '7e de dominante #9', symbol: '7#9' },
+    dom7s5: { degrees: ['1', '3', '#5', 'b7'],      label: '7e de dominante #5', symbol: '7#5' },
+    dom7b5: { degrees: ['1', '3', 'b5', 'b7'],      label: '7e de dominante b5', symbol: '7b5' },
+    maj7s5: { degrees: ['1', '3', '#5', '7'],       label: 'Majeur 7 #5',        symbol: 'Maj7#5' },
+    maj69:  { degrees: ['1', '3', '5', '6', '9'],   label: 'Majeur 6/9',         symbol: '6/9' },
+    min69:  { degrees: ['1', 'b3', '5', '6', '9'],  label: 'Mineur 6/9',         symbol: 'm6/9' },
 
   };
 
