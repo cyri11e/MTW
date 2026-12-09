@@ -316,6 +316,17 @@ class Scale {
    * (Emprunt modal, Dominante secondaire, Substitution tritonique, Accord Napolitain, Tierce Picarde...)
    */
   analyzeChord(chord) {
+    // Appelée à chaque frame pour chaque tuile : la gamme est immuable, on mémorise par instance d'accord
+    this._analysisCache ??= new WeakMap();
+    let analysis = this._analysisCache.get(chord);
+    if (!analysis) {
+      analysis = this._analyzeChord(chord);
+      this._analysisCache.set(chord, analysis);
+    }
+    return analysis;
+  }
+
+  _analyzeChord(chord) {
     const intervalFromRoot = (chord.root.pc - this.root.pc + 12) % 12;
 
     // 1. Vérifie d'abord si l'accord est purement diatonique

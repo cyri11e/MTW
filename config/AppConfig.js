@@ -197,6 +197,7 @@ const PGCountInBeats     = 4;             // Temps du compte à rebours
 const PGStaccatoFraction = 0.25;          // Durée staccato, en fraction de temps
 const PGArpeggioSpacingMs = 20;           // Écart maximal entre notes arpégées
 const PGRetriggerGapMs   = 10;           // Séparation entre deux attaques d'une même note
+const PGStaticLayerMaxAgeMs = 150;       // Pendant la lecture, rafraîchissement maximal de la grille et de la roue mises en cache
 const PGNoteVelocity     = 100;           // Vélocité des accords non accentués
 const PGAccentVelocity   = 127;           // Vélocité des accords accentués
 const PGRhythmStates     = ['hit', 'staccato', 'rest', 'hold'];

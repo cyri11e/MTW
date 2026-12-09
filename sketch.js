@@ -104,7 +104,8 @@ async function setup() {
   _setupMidiSettings();
   _setupRhythmSettings();
 
-  engine.subscribe(() => {
+  engine.subscribe((_, eventType) => {
+    if (eventType !== 'notesChanged') _invalidateStaticLayer();
     if (!progression.isPlaying) redraw();
   });
   noLoop();
@@ -625,6 +626,7 @@ function _settingsOpen() {
 }
 
 function windowResized() {
+  _invalidateStaticLayer();
   if (!progression || !piano || !modalWheel) return;
   const w = _canvasWidth(modalWheel.focus);
   const h = Math.max(AppMinH, windowHeight);
@@ -682,14 +684,81 @@ function _applyRightColumn() {
     : null;
 }
 
-function draw() {
+const perfHud = { visible: false, last: 0, fps: 0, frameMs: 0, parts: {} };
+
+// Pendant la lecture, la grille et la roue (statiques) sont figées dans un calque rejoué à chaque frame
+const staticLayer = { canvas: null, valid: false, key: '', time: 0 };
+
+function _invalidateStaticLayer() {
+  staticLayer.valid = false;
+}
+
+function _drawStaticLayer() {
+  const cnv = drawingContext.canvas;
+  const key = `${cnv.width}x${cnv.height}|${progression.maximized}|${mouseX}|${mouseY}|${mouseIsPressed}`;
+  const reusable = progression.isPlaying && staticLayer.valid && staticLayer.key === key
+    && staticLayer.canvas && staticLayer.canvas.width === cnv.width && staticLayer.canvas.height === cnv.height
+    && performance.now() - staticLayer.time < PGStaticLayerMaxAgeMs;
+  if (reusable) {
+    drawingContext.save();
+    drawingContext.setTransform(1, 0, 0, 1, 0, 0);
+    drawingContext.drawImage(staticLayer.canvas, 0, 0);
+    drawingContext.restore();
+    perfHud.parts.grille = 0;
+    perfHud.parts.roue = 0;
+    return;
+  }
   background(AppCanvasBg);
+  _timed('grille', () => degreesGrid.draw());
+  if (!progression.maximized) _timed('roue', () => modalWheel.draw());
+  if (!progression.isPlaying) { staticLayer.valid = false; return; }
+  staticLayer.canvas ??= document.createElement('canvas');
+  staticLayer.canvas.width = cnv.width;
+  staticLayer.canvas.height = cnv.height;
+  staticLayer.canvas.getContext('2d').drawImage(cnv, 0, 0);
+  Object.assign(staticLayer, { valid: true, key, time: performance.now() });
+}
+
+function _timed(name, fn) {
+  const start = performance.now();
+  fn();
+  perfHud.parts[name] = performance.now() - start;
+}
+
+function _drawPerfHud() {
+  const lines = [
+    `FPS ${perfHud.fps.toFixed(0)}  ·  frame ${perfHud.frameMs.toFixed(1)} ms`,
+    ...Object.entries(perfHud.parts).map(([name, ms]) => `${name.padEnd(12)} ${ms.toFixed(1)} ms`)
+  ];
+  push();
+  textFont('monospace');
+  textStyle(NORMAL);
+  textSize(12);
+  textAlign(LEFT, TOP);
+  const w = Math.max(...lines.map(line => textWidth(line))) + 16;
+  const h = lines.length * 16 + 12;
+  noStroke();
+  fill(0, 0, 0, 200);
+  rect(8, 8, w, h, 6);
+  fill(perfHud.frameMs > 16.7 ? '#ff6b6b' : '#7CFC9A');
+  text(lines[0], 16, 14);
+  fill(AppTextPrimary);
+  lines.slice(1).forEach((line, i) => text(line, 16, 30 + i * 16));
+  pop();
+}
+
+function draw() {
+  const frameStart = performance.now();
+  if (perfHud.last) {
+    const dt = frameStart - perfHud.last;
+    perfHud.fps = perfHud.fps ? perfHud.fps * 0.9 + (1000 / dt) * 0.1 : 1000 / dt;
+  }
+  perfHud.last = frameStart;
   _applyRightColumn();
-  degreesGrid.draw();
-  if (!progression.maximized) modalWheel.draw();
-  progression.draw();
-  piano.draw();
-  if (!progression.maximized || monitor.area) monitor.draw();
+  _drawStaticLayer();
+  _timed('progression', () => progression.draw());
+  _timed('piano', () => piano.draw());
+  if (!progression.maximized || monitor.area) _timed('moniteur', () => monitor.draw());
   degreesGrid.drawZoomedCard();
   progression.drawDragPreview(degreesGrid);
   if (progression.countInBeat > 0) {
@@ -704,6 +773,8 @@ function draw() {
     text(String(progression.countInBeat), width / 2, height / 2);
     pop();
   }
+  perfHud.frameMs = performance.now() - frameStart;
+  if (perfHud.visible) _drawPerfHud();
 }
 
 function mousePressed(event) {
@@ -782,6 +853,7 @@ function mouseReleased(event) {
 
 function keyPressed() {
   if (_settingsOpen()) return;
+  if (key === 'i' || key === 'I') { perfHud.visible = !perfHud.visible; redraw(); return false; }
   if (key === ' ') { progression.captureCurrentChord(); return false; }
   if (key === 'Enter' || key.toLowerCase() === 'p') { progression.togglePlay(); return false; }
   if (key === '+' || key === '=') { progression.setBpm(progression.bpm + PGBpmStep); return false; }
