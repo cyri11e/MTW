@@ -564,21 +564,27 @@ class PianoComponent {
 
   // Touche ou case hors gamme et non jouée, masquée par l'œil
   _chordInk() {
-    return this.engine.currentChordAnalysis?.isDiatonic ? HMDiatonicInk : HMBorrowInk;
+    return HMDiatonicInk;
   }
 
   // OSD : fonction de la note dans l'accord reconnu (1, m3, 5, Δ7...)
-  _drawChordLabel(label, x, y, size, align = CENTER, halo = null) {
+  _drawChordLabel(label, x, y, size, align = CENTER, isRoot = false) {
     textAlign(align, TOP);
     textStyle(BOLD);
     textSize(size);
-    if (halo) {
-      stroke(halo);
-      strokeWeight(Math.max(2, size * 0.25));
+    const str = formatMusicNotation(label);
+    const padX = size * 0.25;
+    const w = textWidth(str) + padX * 2;
+    const h = size * 1.2;
+    fill(PNChordLabelBg);
+    if (isRoot) {
+      stroke(PNRootDotInk);
+      strokeWeight(Math.max(1.5, size * 0.12));
     } else noStroke();
-    fill(this._chordInk());
-    text(formatMusicNotation(label), x, y);
+    rect(align === LEFT ? x - padX : x - w / 2, y - size * 0.1, w, h, size * 0.2);
     noStroke();
+    fill(this._chordInk());
+    text(str, x, y);
   }
 
   _isHiddenByEye(pc, midi, scalePCs) {
@@ -1013,14 +1019,15 @@ class PianoComponent {
     // OSD de l'accord : fonction de chaque note, à droite de la pastille
     const chordTones = this.engine.chordToneLabels;
     if (chordTones.size) {
+      const chordRootPC = this.engine.currentChord.root.pc;
       const w = this.engine.degreeMode && this.engine.showNotes ? Math.min(dia * PNCapsuleWidthRatio, g.cellW * 0.98) : dia;
       const size = rf(GTNoteFont) * 1.1;
       for (let r = 0; r < n; r++) {
         for (let c = 0; c < this.guitarZoneSize; c++) {
           const midi = this.guitarOpenMidi[r] + this.guitarZoneStart + c;
           const tone = chordTones.get(midi % 12);
-          if (!tone || (this._sequenceOnly() && !this.engine.activeNotes.has(midi))) continue;
-          this._drawChordLabel(tone, g.nx + (c + 0.5) * g.cellW + w / 2 + 2, g.ny + (r + 0.5) * g.rowH - size / 2, size, LEFT, GTWoodBg);
+          if (!tone || !this.engine.activeNotes.has(midi)) continue;
+          this._drawChordLabel(tone, g.nx + (c + 0.5) * g.cellW + w / 2 + 2, g.ny + (r + 0.5) * g.rowH - size / 2, size, LEFT, midi % 12 === chordRootPC);
         }
       }
     }
@@ -1242,6 +1249,8 @@ class PianoComponent {
     this._syncAnim();
     const keyDepth = ry(FXKeyDepth);
     const chordTones = this.engine.chordToneLabels;
+    const whiteChordLabels = [];
+    const chordRootPC = this.engine.currentChord?.root.pc;
     for (let k of this.whiteKeys) {
       const isPressed = this.engine.activeNotes.has(k.midi);
       const inScale = scalePCs.has(k.pc);
@@ -1304,7 +1313,7 @@ class PianoComponent {
       textAlign(CENTER, CENTER);
       if (this.engine.showNotes && (!this._sequenceOnly() || isPressed)) text(formatMusicNotation(this.engine.spellNote(k.midi, { includeOctave: k.pc === 0 && this.engine.activeNotes.size === 0 })), k.x + k.w / 2, k.y + k.h - ry(2.4) - d * 0.5);
       const whiteTone = chordTones.get(k.pc);
-      if (whiteTone && !(this._sequenceOnly() && !isPressed)) this._drawChordLabel(whiteTone, k.x + k.w / 2, k.y + ry(1.2), rf(PNWhiteLabelFont) * 1.2);
+      if (whiteTone && isPressed) whiteChordLabels.push({ text: whiteTone, x: k.x + k.w / 2, y: k.y + ry(1.2), size: rf(PNWhiteLabelFont) * 1.2, isRoot: k.pc === chordRootPC });
       this._shadeIfInactive(k, radius);
     }
 
@@ -1361,9 +1370,12 @@ class PianoComponent {
       if (k.partial) fitTextToWidth(label, k.w - 2);
       if (this.engine.showNotes && (!this._sequenceOnly() || isPressed)) text(label, k.x + k.w / 2, k.y + k.h - ry(isPressed ? FXBlackLabelPressedY : FXBlackLabelRestY) - d * 0.5);
       const blackTone = chordTones.get(k.pc);
-      if (blackTone && !(this._sequenceOnly() && !isPressed)) this._drawChordLabel(blackTone, k.x + k.w / 2, k.y + ry(1.2), rf(PNBlackLabelFont) * 1.2);
+      if (blackTone && isPressed) this._drawChordLabel(blackTone, k.x + k.w / 2, k.y + ry(1.2), rf(PNBlackLabelFont) * 1.2, CENTER, k.pc === chordRootPC);
       this._shadeIfInactive(k, radius * 0.8);
     }
+
+    // Libellés des touches blanches dessinés en dernier, une ligne plus bas que ceux des touches noires
+    for (const l of whiteChordLabels) this._drawChordLabel(l.text, l.x, l.y + l.size * 1.5, l.size, CENTER, l.isRoot);
 
     if (this._pianoZoneHovered) {
       const zoneH = this.height * PNZoneSelectFraction;

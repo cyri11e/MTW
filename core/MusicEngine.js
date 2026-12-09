@@ -34,11 +34,20 @@ class MusicEngine {
     const chord = this.currentChord;
     const labels = new Map();
     if (this.chordLabels === 'off' || !chord) return labels;
+    const hasThird = chord.degrees.some(d => d === '3' || d === 'b3');
+    const hasSeventh = chord.degrees.some(d => ['6', '7', 'b7', 'bb7'].includes(d));
+    // Hybride : 2 / 4 deviennent sus2 / sus4 sans tierce, sinon add9 / add11 ; 9 / 11 seuls = add sans septième
+    const hybrid = (degree) => {
+      if (degree === '2') return hasThird ? 'add9' : 'sus2';
+      if (degree === '4') return hasThird ? 'add11' : 'sus4';
+      if (degree === '9' && !hasSeventh) return 'add9';
+      if (degree === '11' && !hasSeventh) return 'add11';
+      if (degree === 'b5' && (chord.type === 'dim' || chord.type === 'dim7')) return 'd5';
+      return MusicEngine.MIXED_CHORD_LABELS[degree] ?? degree;
+    };
     chord.notes.forEach((note, i) => {
       const degree = chord.degrees[i];
-      const isDim = chord.type === 'dim' || chord.type === 'dim7';
-      const mixed = isDim && degree === 'b5' ? 'd5' : (MusicEngine.MIXED_CHORD_LABELS[degree] ?? degree);
-      labels.set(note.pc, this.chordLabels === 'mixed' ? mixed : degree);
+      labels.set(note.pc, this.chordLabels === 'mixed' ? hybrid(degree) : degree);
     });
     return labels;
   }

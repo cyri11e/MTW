@@ -305,10 +305,12 @@ class Scale {
       min7: '7',   // ii7 en minuscule = mineur 7
       dom7: '7',   // V7 en majuscule = dominante 7
       m7b5: 'ø7',
-      dim7: '°7'
+      dim7: '°7',
+      maj7s5: '+Δ7'
     };
 
-    const suffix = suffixes[chord.type] ?? chord.symbol;
+    // Forme compacte : Maj → Δ (mMaj7 → mΔ7, Maj9 → Δ9)
+    const suffix = suffixes[chord.type] ?? chord.symbol.replace(/Maj/g, 'Δ');
     return `${accidental}${baseRoman}${suffix}`;
   }
   /**
