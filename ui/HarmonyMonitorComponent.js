@@ -77,7 +77,9 @@ class HarmonyMonitorComponent {
 
     if (chord && analysis) {
       const chordName = chord.getFullName({ latin: this.engine.latin });
-      const invText = chord.inversion > 0 ? ` (Renv. ${chord.inversion})` : '';
+      const extraText = chord.extraNotes
+        ? ` + ${chord.extraNotes.map(n => this.engine.spellNote(n)).join(', ')}` : '';
+      const invText = (chord.inversion > 0 ? ` (Renv. ${chord.inversion})` : '') + extraText;
 
       fill(analysis.isDiatonic ? HMDiatonicInk : HMBorrowInk);
       textSize(rf(HMChordFont));

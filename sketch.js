@@ -134,6 +134,12 @@ function _setupMidiSettings() {
   const select = document.getElementById('midi-output');
   const status = document.getElementById('midi-output-status');
   const channels = dialog.querySelectorAll('.midi-channels input[type="checkbox"]');
+  const jazz = document.getElementById('jazz-recognition');
+  jazz.checked = engine.jazzRecognition;
+  jazz.addEventListener('change', () => engine.setJazzRecognition(jazz.checked));
+  engine.subscribe((_, eventType) => {
+    if (eventType === 'settingsChanged') jazz.checked = engine.jazzRecognition;
+  });
   const masterVolume = document.getElementById('midi-master-volume');
   const channelVolumes = dialog.querySelectorAll('.midi-channels input[type="range"]');
   const updateVolume = (input, value) => {
@@ -890,6 +896,7 @@ function keyPressed() {
   _invalidatePianoLayer();
   if (_settingsOpen()) return;
   if (key === 'i' || key === 'I') { perfHud.visible = !perfHud.visible; redraw(); return false; }
+  if (key === 'J') { engine.setJazzRecognition(!engine.jazzRecognition); redraw(); return false; }
   if (key === ' ') { progression.captureCurrentChord(); return false; }
   if (key === 'Enter' || key.toLowerCase() === 'p') { progression.togglePlay(); return false; }
   if (key === '+' || key === '=') { progression.setBpm(progression.bpm + PGBpmStep); return false; }

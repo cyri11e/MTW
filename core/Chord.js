@@ -40,7 +40,9 @@ class Chord {
     return new Chord(root, intervals);
   }
 
-  static detect(inputs, scaleContext = null) {
+  // tolerant : si rien ne correspond, ignore une note (la plus aiguë d'abord, jamais la basse)
+  // et signale-la dans chord.extraNotes
+  static detect(inputs, scaleContext = null, { tolerant = false } = {}) {
     if (!inputs || inputs.length < 3) return [];
 
     const notes = inputs.map(n => {
@@ -48,6 +50,12 @@ class Chord {
       if (typeof n === 'string') return Note.fromName(n);
       return n;
     });
+
+    if (tolerant) {
+      const exact = Chord.detect(notes, scaleContext);
+      if (exact.length > 0) return exact;
+      return Chord._detectIgnoringOneNote(notes, scaleContext);
+    }
 
     const distinctNotes = new Set(notes.map(note => note.midi !== null ? `midi_${note.midi}` : `pc_${note.pc}`));
     if (distinctNotes.size < 3) return [];
@@ -99,6 +107,23 @@ class Chord {
     const usage = c => Chord.UNCOMMON_TYPES.has(c.type) ? 1 : 0;
     return matches.sort((a, b) =>
       rootInBass(a) - rootInBass(b) || usage(a) - usage(b) || a.inversion - b.inversion);
+  }
+
+  static _detectIgnoringOneNote(notes, scaleContext) {
+    const keyOf = n => (n.midi ?? n.pc);
+    const bass = notes.reduce((low, n) => (keyOf(n) < keyOf(low) ? n : low), notes[0]);
+    const candidates = [...notes]
+      .filter(n => n.pc !== bass.pc)
+      .sort((a, b) => keyOf(b) - keyOf(a));
+    for (const extra of candidates) {
+      const rest = notes.filter(n => n.pc !== extra.pc);
+      const matches = Chord.detect(rest, scaleContext);
+      if (matches.length > 0) {
+        matches.forEach(c => { c.extraNotes = [extra]; });
+        return matches;
+      }
+    }
+    return [];
   }
 
   static UNCOMMON_TYPES = new Set(['maj6', 'min6', 'sus2', 'sus4add9']);

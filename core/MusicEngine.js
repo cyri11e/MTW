@@ -6,6 +6,13 @@ class MusicEngine {
     this.detectedInterval = null;
     this.listeners = new Set();
     this.latin = false; // Affichage C D E F par défaut (false = C/D/E)
+    this.jazzRecognition = false; // Reconnaissance tolérante : une note en trop est ignorée
+  }
+
+  setJazzRecognition(enabled) {
+    this.jazzRecognition = Boolean(enabled);
+    this._recomputeHarmony();
+    this.notify('settingsChanged');
   }
 
   // =========================================================================
@@ -88,7 +95,7 @@ class MusicEngine {
 
   _recomputeHarmony() {
     const notesList = Array.from(this.activeNotes.values());
-    this.detectedChords = Chord.detect(notesList, this.currentScale);
+    this.detectedChords = Chord.detect(notesList, this.currentScale, { tolerant: this.jazzRecognition });
     this.detectedInterval = null;
 
     // Si exactement 2 notes sont jouées, mesure l'intervalle entre la basse et l'aiguë
