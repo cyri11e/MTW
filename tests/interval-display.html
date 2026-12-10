@@ -108,8 +108,10 @@
     realEngine.clearNotes();
     [55, 60, 67].forEach(note => realEngine.noteOn(note));
     expect(realEngine.currentChord?.getFullName({ latin: false }) === 'C5'
-      && realEngine.currentChord.inversion === 1 && drawReal().some(label => label.includes('Renv. 1')),
-      'Power chord renversé');
+      && realEngine.currentChord.inversion === 1 && drawReal().some(label => label.includes('5/') && !label.includes('Renv')),
+      'Power chord renversé affiché en slash');
+    expect(Chord.detect(['E3', 'G3', 'C4'])[0].getSlashName({ latin: false }) === 'C/E'
+      && Chord.detect(['C3', 'E3', 'G3'])[0].getSlashName({ latin: false }) === 'C', 'Renversement en accord / slash');
     realEngine.clearNotes();
     [60, 66, 72].forEach(note => realEngine.noteOn(note));
     expect(realEngine.currentChord === null, 'Un triton doublé ne forme pas un power chord');

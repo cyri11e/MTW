@@ -76,10 +76,10 @@ class HarmonyMonitorComponent {
     const interval = this.engine.currentInterval;
 
     if (chord && analysis) {
-      const chordName = chord.getFullName({ latin: this.engine.latin });
+      const chordName = chord.getSlashName({ latin: this.engine.latin });
       const extraText = chord.extraNotes
         ? ` + ${chord.extraNotes.map(n => this.engine.spellNote(n)).join(', ')}` : '';
-      const invText = (chord.inversion > 0 ? ` (Renv. ${chord.inversion})` : '') + extraText;
+      const invText = extraText;
 
       fill(analysis.isDiatonic ? HMDiatonicInk : HMBorrowInk);
       textSize(rf(HMChordFont));

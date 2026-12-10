@@ -444,7 +444,7 @@ function _setupRhythmSettings() {
       itemType.textContent = 'Général';
     } else {
       const step = progression.sections[location.sectionIndex].steps[location.stepIndex];
-      const chord = step ? formatMusicNotation(step.chord.getFullName({ latin: engine.latin })) : 'Silence';
+      const chord = step ? formatMusicNotation(step.chord.getSlashName({ latin: engine.latin, bassMidi: step.midiNotes?.length ? Math.min(...step.midiNotes) : null })) : 'Silence';
       itemType.textContent = `Mesure ${location.stepIndex + 1} · ${chord}`;
     }
   };
@@ -455,12 +455,12 @@ function _setupRhythmSettings() {
       : progression.selectedMeasureLocation();
     if (progression.isPlaying && progression._previewStep && !progression.drumPreview &&
         !progression.selectedStepLocation()) {
-      const chord = formatMusicNotation(progression._previewStep.chord.getFullName({ latin: engine.latin }));
+      const chord = formatMusicNotation(progression._previewStep.chord.getSlashName({ latin: engine.latin, bassMidi: progression._previewStep.midiNotes?.length ? Math.min(...progression._previewStep.midiNotes) : null }));
       currentTile.textContent = `Préécoute · ${chord} (tonique)`;
     } else if (location) {
       const section = progression.sections[location.sectionIndex];
       const step = section.steps[location.stepIndex];
-      const chord = step ? formatMusicNotation(step.chord.getFullName({ latin: engine.latin })) : 'Silence';
+      const chord = step ? formatMusicNotation(step.chord.getSlashName({ latin: engine.latin, bassMidi: step.midiNotes?.length ? Math.min(...step.midiNotes) : null })) : 'Silence';
       currentTile.textContent = `${section.name} · Mesure ${location.stepIndex + 1} · ${chord}`;
     } else if (progression.isPlaying && progression.drumPreview) {
       currentTile.textContent = 'Préécoute · Batterie seule';
@@ -941,21 +941,21 @@ function mousePressed(event) {
     progression.clearSelection();
     if (gridAction.chord) {
       const selected = gridAction.card === degreesGrid.zoomedCard;
-      if (!selected) {
-        engine.clearNotes();
-        let voiced = piano.voiceChord(gridAction.chord);
-        if (!voiced.length) {
-          let prevMidi = -1;
-          voiced = gridAction.chord.notes.map(note => {
-            let midi = 60 + note.pc;
-            if (midi <= prevMidi) midi += 12;
-            prevMidi = midi;
-            return midi;
-          });
-        }
-        for (const midi of voiced) engine.noteOn(midi);
+      if (!selected) engine.clearNotes();
+      let voiced = selected
+        ? Array.from(engine.activeNotes.keys()).filter(note => typeof note === 'number').sort((a, b) => a - b)
+        : piano.voiceChord(gridAction.chord);
+      if (!voiced.length) {
+        let prevMidi = -1;
+        voiced = gridAction.chord.notes.map(note => {
+          let midi = 60 + note.pc;
+          if (midi <= prevMidi) midi += 12;
+          prevMidi = midi;
+          return midi;
+        });
       }
-      progression.startExternalDrag(gridAction.chord, gridAction.card, gridAction.zoom, mouseX, mouseY);
+      if (!selected) for (const midi of voiced) engine.noteOn(midi);
+      progression.startExternalDrag(gridAction.chord, gridAction.card, gridAction.zoom, mouseX, mouseY, voiced);
       progression.draggedPayload.deselectOnClick = selected;
       redraw();
     }

@@ -169,4 +169,23 @@ class Chord {
     const rootName = this.root.getName({ latin, forcedNote: this.rootLetter, includeOctave: false });
     return `${rootName}${this.symbol}`;
   }
+
+  get bassNote() {
+    if (!this.inversion) return this.notes[0];
+    const mod = interval => ((interval.semitones % 12) + 12) % 12;
+    const target = [...new Set(this.intervals.map(mod))].sort((a, b) => a - b)[this.inversion];
+    return this.notes[this.intervals.findIndex(interval => mod(interval) === target)] || this.notes[0];
+  }
+
+  // Nom avec renversement en accord / slash : C/E
+  // bassMidi : voicing réel (tuiles du séquenceur), sinon le renversement détecté
+  getSlashName({ latin = true, bassMidi = null } = {}) {
+    const name = this.getFullName({ latin });
+    let bass = this.inversion > 0 ? this.bassNote : null;
+    if (bassMidi !== null) {
+      const found = this.notes.find(n => n.pc === ((bassMidi % 12) + 12) % 12);
+      bass = found && found.pc !== this.root.pc ? found : null;
+    }
+    return bass ? `${name}/${this.spellNote(bass, { latin })}` : name;
+  }
 }

@@ -228,9 +228,10 @@ class ProgressionComponent {
     return true;
   }
 
-  addChordObject(chord, targetIndex = null, insert = false) {
+  addChordObject(chord, targetIndex = null, insert = false, midiNotes = null) {
     const analysis = this.engine.currentScale.analyzeChord(chord);
-    const entry = { chord, analysis, midiNotes: this._buildDefaultVoicing(chord) };
+    const entry = { chord, analysis, midiNotes: midiNotes?.length ? [...midiNotes] : this._buildDefaultVoicing(chord) };
+    if (midiNotes?.length && typeof this.getFretboardState === 'function') entry.fretboard = this.getFretboardState();
 
     if (!this._placeEntry(entry, targetIndex, insert)) return false;
 
@@ -1817,10 +1818,10 @@ class ProgressionComponent {
   _playingStep() {
     return this._previewStep || this.steps.at(this.currentStepIndex);
   }
-  startExternalDrag(chord, card, zoom, startX, startY) {
+  startExternalDrag(chord, card, zoom, startX, startY, midiNotes = null) {
     const analysis = this.engine.currentScale.analyzeChord(chord);
     this.draggedPayload = {
-      source: 'grid', chord, analysis, card: { ...card }, zoom, startX, startY, moved: false
+      source: 'grid', chord, analysis, card: { ...card }, zoom, startX, startY, moved: false, midiNotes
     };
   }
 
@@ -2136,7 +2137,7 @@ class ProgressionComponent {
     if (this.slotExpandRect && mx >= this.slotExpandRect.x && mx <= this.slotExpandRect.x + this.slotExpandRect.w &&
         my >= this.slotExpandRect.y && my <= this.slotExpandRect.y + this.slotExpandRect.h) {
       if (this.draggedPayload.source === 'grid') {
-        this.addChordObject(this.draggedPayload.chord);
+        this.addChordObject(this.draggedPayload.chord, null, false, this.draggedPayload.midiNotes);
       } else if (this.draggedPayload.source === 'progression') {
         const from = this.draggedPayload.fromIndex;
         const [step] = this.steps.splice(from, 1);
@@ -2155,7 +2156,7 @@ class ProgressionComponent {
     if (target) {
       const drag = this.draggedPayload;
       if (drag.source === 'grid') {
-        this.addChordObject(drag.chord, target.index, target.mode === 'insert');
+        this.addChordObject(drag.chord, target.index, target.mode === 'insert', drag.midiNotes);
       } else if (target.mode === 'insert') {
         const [step] = this.steps.splice(drag.fromIndex, 1);
         const index = Math.min(this.steps.length, target.index - (drag.fromIndex < target.index ? 1 : 0));
@@ -2796,7 +2797,10 @@ class ProgressionComponent {
   _drawStepTile(slot, step, isPlaying, radius) {
     const { x, y, w, h, index } = slot;
     const liveAnalysis = this.engine.currentScale.analyzeChord(step.chord);
-    const chordName = step.chord.getFullName({ latin: this.engine.latin });
+    const chordName = step.chord.getSlashName({
+      latin: this.engine.latin,
+      bassMidi: step.midiNotes?.length ? Math.min(...step.midiNotes) : null
+    });
     const roman = formatMusicNotation(liveAnalysis.roman);
     const isMinor = Array.of('min', 'dim', 'min7', 'm7b5', 'dim7').includes(step.chord.type);
 
