@@ -18,10 +18,24 @@
     </main>
       <dialog id="midi-settings" aria-labelledby="midi-settings-title">
         <header class="settings-header">
-          <h2 id="midi-settings-title">Sortie MIDI</h2>
+          <h2 id="midi-settings-title">Paramètres</h2>
           <form method="dialog"><button class="settings-close" type="submit" aria-label="Fermer">×</button></form>
         </header>
         <div class="midi-settings-content">
+          <div class="bg-picker">
+            <span>Couleur de fond</span>
+            <div id="bg-color" class="bg-swatches" role="radiogroup" aria-label="Couleur de fond"></div>
+          </div>
+          <label class="midi-drums"><input id="jazz-recognition" type="checkbox"> Reconnaissance jazz : tolère une note en trop (Maj+J)</label>
+          <label class="midi-drums">Pastilles
+            <select id="dot-mode">
+              <option value="dot">Pastilles</option>
+              <option value="degree">Pastilles avec degrés</option>
+              <option value="none">Aucune pastille</option>
+            </select> (Maj+D)</label>
+          <details class="midi-panel" open>
+          <summary>Sortie MIDI</summary>
+          <div class="midi-panel-body">
           <div>
             <label for="midi-output">Appareil</label>
             <select id="midi-output"></select>
@@ -47,15 +61,10 @@
             </fieldset>
           </div>
           <small>Glisser verticalement ou utiliser les flèches. Volume général : canaux actifs et batterie (MIDI CC 7).</small>
-          <label class="midi-drums"><input id="jazz-recognition" type="checkbox"> Reconnaissance jazz : tolère une note en trop (Maj+J)</label>
-          <label class="midi-drums">Pastilles
-            <select id="dot-mode">
-              <option value="dot">Pastilles</option>
-              <option value="degree">Pastilles avec degrés</option>
-              <option value="none">Aucune pastille</option>
-            </select> (Maj+D)</label>
+          <p id="midi-output-status" role="status"></p>
+          </div>
+          </details>
         </div>
-        <p id="midi-output-status" role="status"></p>
       </dialog>
       <dialog id="rhythm-settings" aria-labelledby="rhythm-settings-title">
         <header class="settings-header">

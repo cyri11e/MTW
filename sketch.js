@@ -137,6 +137,29 @@ function _setupMidiSettings() {
   const jazz = document.getElementById('jazz-recognition');
   jazz.checked = engine.jazzRecognition;
   jazz.addEventListener('change', () => engine.setJazzRecognition(jazz.checked));
+  const bgColor = document.getElementById('bg-color');
+  const savedBg = localStorage.getItem('mtw-bg-color');
+  if (AppBgChoices.some(c => c.value === savedBg)) AppCanvasBg = savedBg;
+  const swatches = AppBgChoices.map(c => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'bg-swatch' + (c.key ? ' key' : '');
+    btn.style.background = c.value;
+    btn.title = c.label;
+    btn.setAttribute('role', 'radio');
+    btn.setAttribute('aria-label', c.label);
+    btn.addEventListener('click', () => {
+      AppCanvasBg = c.value;
+      localStorage.setItem('mtw-bg-color', c.value);
+      refreshSwatches();
+    });
+    bgColor.appendChild(btn);
+    return btn;
+  });
+  function refreshSwatches() {
+    swatches.forEach((btn, i) => btn.setAttribute('aria-checked', String(AppBgChoices[i].value === AppCanvasBg)));
+  }
+  refreshSwatches();
   const dotMode = document.getElementById('dot-mode');
   dotMode.value = engine.dotMode;
   dotMode.addEventListener('change', () => engine.setDotMode(dotMode.value));

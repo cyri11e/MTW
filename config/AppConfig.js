@@ -90,7 +90,30 @@ function fitTextToWidth(label, availableWidth) {
   if (measured > 0) textSize(Math.min(textSize(), textSize() * Math.max(0, availableWidth) / measured));
 }
 
-const AppCanvasBg        = '#ff00ff';     // Couleur de fond générale de l'écran
+let   AppCanvasBg        = '#ff00ff';     // Couleur de fond générale de l'écran (modifiable dans les paramètres)
+const AppBgChoices = [
+  { value: '#ff00ff', label: 'Violet incrustation', key: true },
+  { value: '#00b140', label: 'Vert green screen', key: true },
+  { value: '#0047bb', label: 'Bleu incrustation', key: true },
+  { value: '#000000', label: 'Noir' },
+  { value: '#1e293b', label: 'Ardoise' },
+  { value: '#0f172a', label: 'Bleu nuit' },
+  { value: '#3b0764', label: 'Prune' },
+  { value: '#14532d', label: 'Vert forêt' },
+  { value: '#7f1d1d', label: 'Bordeaux' },
+  { value: '#78350f', label: 'Brun' },
+  { value: '#ffffff', label: 'Blanc' },
+  { value: '#6b7280', label: 'Gris' },
+  { value: '#d1d5db', label: 'Gris clair' },
+  { value: '#1e3a8a', label: 'Bleu roi' },
+  { value: '#0e7490', label: 'Turquoise' },
+  { value: '#0f766e', label: 'Sarcelle' },
+  { value: '#4d7c0f', label: 'Olive' },
+  { value: '#ca8a04', label: 'Moutarde' },
+  { value: '#ea580c', label: 'Orange' },
+  { value: '#be185d', label: 'Framboise' },
+  { value: '#a78bfa', label: 'Lavande' },
+];
 const AppPanelBg         = '#1e2430';     // Couleur de fond des panneaux et conteneurs
 const AppPanelBorder     = '#323c50';     // Couleur de bordure des panneaux
 const AppPanelRadius     = 1.2;           // Rayon d'arrondi des panneaux (% de height)
