@@ -152,6 +152,7 @@ function _setupMidiSettings() {
       AppCanvasBg = c.value;
       localStorage.setItem('mtw-bg-color', c.value);
       refreshSwatches();
+      redraw();
     });
     bgColor.appendChild(btn);
     return btn;
