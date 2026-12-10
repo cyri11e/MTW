@@ -31,6 +31,15 @@ class DegreesGridComponent {
     return { gap, harmW, ordW, flagW, harmX, ordX, flagX };
   }
 
+  containsPoint(mx, my) {
+    const { x, y, w, h } = this._bounds();
+    const zoom = DGZoomFactor;
+    const card = this.zoomedCard;
+    return (mx >= x && mx <= x + w && my >= y && my <= y + h) || Boolean(card &&
+      mx >= card.x - card.w * (zoom - 1) / 2 && mx <= card.x + card.w * (zoom + 1) / 2 &&
+      my >= card.y - card.h * (zoom - 1) / 2 && my <= card.y + card.h * (zoom + 1) / 2);
+  }
+
   handleMousePressed(mx, my) {
     const { x, y, w, h } = this._bounds();
 

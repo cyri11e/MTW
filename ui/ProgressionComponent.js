@@ -635,6 +635,78 @@ class ProgressionComponent {
     return true;
   }
 
+  // Déplace une extrémité de segment à une position absolue (en sixièmes de case depuis le début de la mesure),
+  // en étendant ou raccourcissant la tenue sur les cases voisines. Retourne la nouvelle case de l'extrémité.
+  moveDefaultNoteEdge(degree, index, edge, absTick) {
+    const cells = PGBeatsPerMeasure * 2;
+    if (!Number.isInteger(degree) || !Number.isInteger(index) || !['start', 'end'].includes(edge) ||
+        !Number.isFinite(absTick)) {
+      throw new Error('Réglage de segment invalide');
+    }
+    const segment = this.defaultNoteSegments().find(item => item.degree === degree &&
+      (edge === 'start' ? !item.carried && item.start === index : item.end === index));
+    if (!segment) throw new Error('Extrémité de segment invalide');
+    const startAbs = segment.start * 6 + segment.startTick;
+    const endAbs = segment.end * 6 + segment.endTick;
+    const target = edge === 'start' ? Math.min(Math.max(0, absTick), endAbs) : Math.max(Math.min(cells * 6, absTick), startAbs);
+    let cell = Math.min(cells - 1, Math.floor(target / 6));
+    const position = target - cell * 6;
+    let tick = PGNoteTimingTicks.reduce((nearest, value) =>
+      Math.abs(value - position) < Math.abs(nearest - position) ? value : nearest);
+    if (edge === 'end' && tick === 0 && cell - 1 >= segment.start) { cell--; tick = 6; }
+    if (edge === 'start' && tick === 6 && cell + 1 <= segment.end) { cell++; tick = 0; }
+
+    const states = (this.defaultNoteStates ||
+      this._noteStates(this.defaultRhythm, this.defaultOffbeats, this.defaultNotePattern)).map(row => [...row]);
+    const before = JSON.stringify([states, this.defaultNoteTiming]);
+    const row = states[degree];
+    if (edge === 'end') {
+      if (cell > segment.end) {
+        for (let i = segment.end + 1; i <= cell; i++) {
+          if (row[i] !== 'rest') { cell = i - 1; tick = 6; break; }
+        }
+        if (cell > segment.end) {
+          if (segment.staccato) row[segment.end] = 'hit';
+          for (let i = segment.end + 1; i <= cell; i++) row[i] = 'hold';
+        }
+      } else {
+        for (let i = cell + 1; i <= segment.end; i++) row[i] = 'rest';
+      }
+    } else if (cell < segment.start) {
+      for (let i = segment.start - 1; i >= cell; i--) {
+        if (row[i] !== 'rest') { cell = i + 1; tick = 0; break; }
+      }
+      if (cell < segment.start) {
+        row[cell] = 'hit';
+        for (let i = cell + 1; i <= segment.start; i++) row[i] = 'hold';
+      }
+    } else if (cell > segment.start) {
+      for (let i = segment.start; i < cell; i++) row[i] = 'rest';
+      if (row[cell] !== 'staccato') row[cell] = 'hit';
+    }
+    const staccato = segment.staccato && row[segment.end] === 'staccato';
+    const defaultTick = edge === 'start' ? 0 : staccato && cell === segment.end ? 3 : 6;
+    const oldIndex = edge === 'start' ? segment.start : segment.end;
+    this.defaultNoteTiming = this.defaultNoteTiming.filter(item => item.degree !== degree || item.edge !== edge ||
+      (item.index !== oldIndex && item.index !== cell));
+    if (tick !== defaultTick) this.defaultNoteTiming.push({ degree, index: cell, edge, tick });
+    this.defaultNoteStates = states;
+    this._resetDefaultNoteStatesIfOriginal();
+    this._pruneDefaultNoteTiming();
+    const changed = before !== JSON.stringify([this.defaultNoteStates || this._noteStates(
+      this.defaultRhythm, this.defaultOffbeats, this.defaultNotePattern), this.defaultNoteTiming]);
+    if (changed && typeof redraw === 'function') redraw();
+    return { index: cell, changed };
+  }
+
+  _resetDefaultNoteStatesIfOriginal() {
+    const original = this._noteStates(this.defaultRhythm, this.defaultOffbeats, this.defaultNotePattern);
+    if (this.defaultNoteStates.every((states, degree) =>
+      states.every((state, index) => state === original[degree][index]))) {
+      this.defaultNoteStates = null;
+    }
+  }
+
   _pruneNoteTiming(states, timings) {
     const segments = this._noteSegments(states);
     let kept = timings.filter(item => segments.some(segment => segment.degree === item.degree &&
@@ -790,6 +862,38 @@ class ProgressionComponent {
     const section = this.sections[sectionIndex];
     return section.drumMeasures?.[stepIndex] || section.drumDefaults ||
       this.allDrumDefaults || { pattern: this.baseDrumPattern, bpm: null };
+  }
+
+  // Sélectionne une mesure (tuile ou silence) et retourne à la sélection si la section est vide.
+  _selectMeasure(sectionIndex, stepIndex) {
+    this.selectSection(sectionIndex);
+    const step = this.steps[stepIndex];
+    this.selectedStep = step || null;
+    this.selectedSilence = !step && stepIndex >= 0 && stepIndex < this.steps.length
+      ? { sectionIndex, stepIndex } : null;
+  }
+
+  navigateMeasure(direction) {
+    const location = this.selectedMeasureLocation();
+    let sectionIndex = location ? location.sectionIndex : this.sectionIndex;
+    let stepIndex = location ? location.stepIndex + direction
+      : direction > 0 ? 0 : this.sections[sectionIndex].steps.length - 1;
+    while (stepIndex < 0 || stepIndex >= this.sections[sectionIndex].steps.length) {
+      sectionIndex += direction;
+      if (sectionIndex < 0 || sectionIndex >= this.sections.length) return false;
+      stepIndex = direction > 0 ? 0 : this.sections[sectionIndex].steps.length - 1;
+    }
+    this._selectMeasure(sectionIndex, stepIndex);
+    return true;
+  }
+
+  navigateSection(direction) {
+    const location = this.selectedMeasureLocation();
+    const sectionIndex = (location ? location.sectionIndex : this.sectionIndex) + direction;
+    if (sectionIndex < 0 || sectionIndex >= this.sections.length) return false;
+    const length = this.sections[sectionIndex].steps.length;
+    this._selectMeasure(sectionIndex, length ? Math.min(location ? location.stepIndex : 0, length - 1) : -1);
+    return true;
   }
 
   selectedMeasureLocation() {
@@ -1718,6 +1822,18 @@ class ProgressionComponent {
     this.draggedPayload = {
       source: 'grid', chord, analysis, card: { ...card }, zoom, startX, startY, moved: false
     };
+  }
+
+  containsPoint(mx, my) {
+    return this.sectionRects.some(r => mx >= r.x && mx <= r.x + r.w && my >= r.y && my <= r.y + r.h) ||
+      (mx >= this.x && mx <= this.x + this.width && my >= this.y - 6 && my <= this.y + this.height + 6);
+  }
+
+  clearSelection() {
+    if (!this.selectedStep && !this.selectedSilence) return;
+    this.selectedStep = null;
+    this.selectedSilence = null;
+    if (typeof redraw === 'function') redraw();
   }
 
   handleMousePressed(mx, my, button = LEFT) {

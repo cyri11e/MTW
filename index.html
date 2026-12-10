@@ -77,7 +77,6 @@
         </header>
         <div class="rhythm-settings-content">
           <div class="rhythm-controls">
-            <small id="rhythm-current-tile">Aucune tuile sélectionnée.</small>
             <div id="rhythm-apply-controls" class="rhythm-apply-row">
               <div class="rhythm-scopes" role="group" aria-label="Portée">
                 <label><input type="radio" name="rhythm-scope" value="measure" checked> Mesure</label>
@@ -89,8 +88,19 @@
           </div>
           <fieldset class="rhythm-default">
             <legend>Rythme et accents</legend>
+            <div class="rhythm-nav">
+              <button type="button" id="rhythm-prev-section" aria-label="Section précédente" title="Section précédente">⏮</button>
+              <button type="button" id="rhythm-prev-tile" aria-label="Tuile précédente" title="Tuile précédente">◀</button>
+              <div class="rhythm-nav-label">
+                <span id="rhythm-item-type" class="rhythm-item-type">Général</span>
+                <small id="rhythm-current-tile" role="status">Réglage général</small>
+              </div>
+              <button type="button" id="rhythm-next-tile" aria-label="Tuile suivante" title="Tuile suivante">▶</button>
+              <button type="button" id="rhythm-next-section" aria-label="Section suivante" title="Section suivante">⏭</button>
+            </div>
             <div class="rhythm-counts" aria-label="Accents des temps et contretemps"></div>
             <div class="note-grid" aria-label="Notes de l'accord par temps et contretemps"></div>
+            <div class="global-handles" aria-label="Poignées globales : déplacent toutes les notes de la case"></div>
             <div class="rhythm-buttons"></div>
             <div class="accent-presets" role="group" aria-label="Motifs rythmiques">
               <button type="button" data-preset="first">1st beat</button>

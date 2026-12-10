@@ -343,16 +343,63 @@ canvas {
 }
 .rhythm-buttons {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(8, minmax(0, 1fr));
   gap: 3px;
   margin-left: 27px;
   margin-bottom: 8px;
+}
+.global-handles {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 3px;
+  margin: 0 0 2px 27px;
+}
+.global-handles .note-cell {
+  height: 18px;
+  border-bottom: 1px dashed #475569;
+}
+.global-handles .note-handle::before {
+  border-color: #34d399;
 }
 .rhythm-counts, .note-grid {
   display: grid;
   grid-template-columns: 24px repeat(8, minmax(0, 1fr));
   gap: 3px;
   align-items: center;
+}
+.rhythm-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.rhythm-nav small {
+  font-size: 15px;
+}
+.rhythm-nav-label {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+.rhythm-item-type {
+  padding: 2px 12px;
+  color: #fbbf24;
+  border: 2px solid #fbbf24;
+  border-radius: 6px;
+  font-size: 16px;
+  font-weight: bold;
+  text-transform: uppercase;
+}
+.rhythm-nav small {
+  flex: 1;
+  text-align: center;
+  color: #e2e8f0;
+}
+#rhythm-settings .rhythm-nav button {
+  min-width: 32px;
+  padding: 4px 6px;
 }
 .rhythm-counts {
   padding-top: 12px;
@@ -492,29 +539,19 @@ canvas {
 }
 .rhythm-cell {
   position: relative;
-  height: 64px;
+  height: 32px;
   background: #26334d;
   border: 1px solid #475569;
   border-radius: 4px;
 }
 #rhythm-settings .rhythm-symbol {
-  position: absolute;
-  width: 50%;
-  height: 55%;
+  width: 100%;
+  height: 100%;
   padding: 0;
   border: 0;
   color: #e2e8f0;
   background: none;
-  font: bold 26px "Noto Sans", sans-serif;
-}
-#rhythm-settings .rhythm-symbol.beat {
-  top: 0;
-  left: 0;
-}
-#rhythm-settings .rhythm-symbol.offbeat {
-  right: 0;
-  bottom: 0;
-  font-size: 17px;
+  font: bold 20px "Noto Sans", sans-serif;
 }
 .rhythm-default small {
   color: #e2e8f0;
@@ -637,7 +674,7 @@ canvas {
     height: 26px;
   }
   #rhythm-settings .rhythm-cell {
-    height: 58px;
+    height: 28px;
   }
   #rhythm-settings .accent-presets button {
     padding: 4px 2px;

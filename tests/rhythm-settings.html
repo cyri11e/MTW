@@ -5,6 +5,8 @@
 <pre id="result">Test en cours...</pre>
 <dialog id="rhythm-settings">
   <small id="rhythm-current-tile"></small>
+  <button id="rhythm-prev-section"></button><button id="rhythm-prev-tile"></button>
+  <button id="rhythm-next-tile"></button><button id="rhythm-next-section"></button>
   <input id="midi-drums" type="checkbox">
   <button id="rhythm-count-in" type="button" aria-pressed="false">3,2,1!</button>
   <button id="drum-preview" type="button">Preview batterie</button>
@@ -29,6 +31,7 @@
   <fieldset class="rhythm-default">
     <div class="rhythm-counts"></div>
     <div class="note-grid"></div>
+    <div class="global-handles"></div>
     <div class="rhythm-buttons"></div>
     <div class="accent-presets">
       <button data-preset="backbeat">Backbeat</button>
@@ -338,7 +341,7 @@
     document.getElementById('rhythm-preview').click();
     expect(current.textContent === 'Préécoute · C (tonique)', 'Informations de la préécoute sans sélection');
     document.getElementById('rhythm-preview').click();
-    expect(current.textContent === 'Aucune tuile sélectionnée.', 'Aucune tuile après arrêt');
+    expect(current.textContent === 'Réglage général', 'Réglage général sans tuile après arrêt');
     progression.selectedSilence = { sectionIndex: 0, stepIndex: 1 };
     piano.onRhythmSettings();
     expect(current.textContent === 'Intro · Mesure 2 · Silence', 'La sélection d’un silence est affichée');
@@ -356,6 +359,42 @@
     expect(progression.defaultNoteStates[0][1] === 'staccato'
       && pompe.getAttribute('aria-pressed') === 'false',
       'La variante courte remplace la pompe et affiche sa sélection');
+    const resting = () => PGNoteDegrees.map(() => Array(8).fill('rest'));
+    progression.selectSection(0);
+    progression.selectedStep = progression.steps[0];
+    progression.selectedSilence = null;
+    document.getElementById('rhythm-next-tile').click();
+    expect(current.textContent === 'Intro · Mesure 2 · Silence', 'Tuile suivante');
+    document.getElementById('rhythm-prev-tile').click();
+    expect(current.textContent === 'Intro · Mesure 1 · C', 'Tuile précédente');
+    document.getElementById('rhythm-next-section').click();
+    expect(progression.sectionIndex === 1 && current.textContent.endsWith('Mesure 1 · D'), 'Section suivante');
+    document.getElementById('rhythm-prev-section').click();
+    expect(progression.sectionIndex === 0 && current.textContent === 'Intro · Mesure 1 · C', 'Section précédente');
+    progression.defaultNoteMuted.fill(false);
+    progression.defaultNoteTiming = [];
+    progression.defaultNoteStates = resting();
+    progression.defaultNoteStates[0][0] = 'hit';
+    progression.defaultNoteStates[0][4] = 'hit';
+    progression.moveDefaultNoteEdge(0, 0, 'end', 20);
+    expect(progression.defaultNoteStates[0].slice(0, 5).join() === 'hit,hold,hold,hold,hit'
+      && progression.defaultNoteTiming.some(item => item.index === 3 && item.edge === 'end' && item.tick === 2),
+      'Une poignée de fin traverse plusieurs cases en prolongeant la note');
+    expect(progression.moveDefaultNoteEdge(0, 3, 'end', 48).index === 3
+      && progression.defaultNoteStates[0][4] === 'hit', 'La prolongation s’arrête avant la note suivante');
+    expect(progression.moveDefaultNoteEdge(0, 4, 'start', 12).index === 4, 'Le début ne chevauche pas la note précédente');
+    progression.moveDefaultNoteEdge(0, 3, 'end', 8);
+    expect(progression.defaultNoteStates[0].slice(0, 4).join() === 'hit,hold,rest,rest',
+      'Raccourcir la fin libère les cases suivantes');
+    progression.moveDefaultNoteEdge(0, 4, 'start', 6 * 2);
+    expect(progression.defaultNoteStates[0].slice(2, 5).join() === 'hit,hold,hold',
+      'Le début avance vers les cases libres');
+    const globalHandle = document.querySelector('.global-handles .note-cell:nth-child(3) .note-handle-start');
+    piano.onRhythmSettings();
+    expect(globalHandle && !globalHandle.hidden && globalHandle.dataset.degrees === '0',
+      'Une poignée globale regroupe les débuts de la case');
+    progression.defaultNoteStates = null;
+    progression.defaultNoteTiming = [];
     document.getElementById('rhythm-settings').close();
     document.getElementById('result').textContent = 'Tous les tests du panneau rythme ont réussi.';
   } catch (error) {

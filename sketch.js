@@ -294,25 +294,78 @@ function _setupRhythmSettings() {
   const rhythmGrid = dialog.querySelector('.rhythm-buttons');
   const rhythmCounts = dialog.querySelector('.rhythm-counts');
   const noteGrid = dialog.querySelector('.note-grid');
+  const globalRow = dialog.querySelector('.global-handles');
+  const noteCells = PGNoteDegrees.map(() => []);
+  const globalCells = [];
+  let updateRhythm;
+  // Glisse une extrémité de segment sur toute la mesure ; les poignées globales déplacent plusieurs lignes à la fois.
+  const beginEdgeDrag = (event, handle, edge, degrees, index, cells) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    const first = cells[0].getBoundingClientRect();
+    const pitch = cells[1].getBoundingClientRect().left - first.left;
+    const startX = event.clientX;
+    const current = degrees.map(degree => ({ degree, index }));
+    const grabbed = Number(handle.getAttribute('aria-valuenow'));
+    const offset = event.clientX - (first.left + (index * 6 + grabbed) / 6 * pitch);
+    const move = moveEvent => {
+      if (Math.abs(moveEvent.clientX - startX) < 2) return;
+      const position = (moveEvent.clientX - offset - first.left) / pitch * 6;
+      let changed = false;
+      for (const item of current) {
+        const result = progression.moveDefaultNoteEdge(item.degree, item.index, edge, position);
+        item.index = result.index;
+        changed = changed || result.changed;
+      }
+      if (changed) updateRhythm();
+    };
+    const end = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+  };
   if (rhythmGrid) {
     rhythmCounts.appendChild(document.createElement('span'));
-    for (let beat = 0; beat < PGBeatsPerMeasure; beat++) {
+    for (let subdivision = 0; subdivision < PGBeatsPerMeasure * 2; subdivision++) {
+      const beat = Math.floor(subdivision / 2);
+      const part = subdivision % 2;
+      const label = document.createElement('button');
+      label.type = 'button';
+      label.className = 'accent-control';
+      label.dataset.index = String(subdivision);
+      label.textContent = part ? '&' : String(beat + 1);
+      rhythmCounts.appendChild(label);
       const cell = document.createElement('div');
       cell.className = 'rhythm-cell';
-      for (let part = 0; part < 2; part++) {
-        const label = document.createElement('button');
-        label.type = 'button';
-        label.className = 'accent-control';
-        label.dataset.index = String(beat * 2 + part);
-        label.textContent = part ? '&' : String(beat + 1);
-        rhythmCounts.appendChild(label);
-        const symbol = document.createElement('button');
-        symbol.type = 'button';
-        symbol.className = `rhythm-symbol ${part ? 'offbeat' : 'beat'}`;
-        symbol.dataset.beat = String(beat);
-        cell.appendChild(symbol);
-      }
+      const symbol = document.createElement('button');
+      symbol.type = 'button';
+      symbol.className = `rhythm-symbol ${part ? 'offbeat' : 'beat'}`;
+      symbol.dataset.beat = String(beat);
+      cell.appendChild(symbol);
       rhythmGrid.appendChild(cell);
+    }
+  }
+  if (globalRow) {
+    for (let subdivision = 0; subdivision < PGBeatsPerMeasure * 2; subdivision++) {
+      const cell = document.createElement('div');
+      cell.className = 'note-cell';
+      globalCells.push(cell);
+      for (const edge of ['start', 'end']) {
+        const handle = document.createElement('span');
+        handle.className = `note-handle note-handle-${edge}`;
+        handle.hidden = true;
+        handle.setAttribute('aria-valuenow', '0');
+        handle.addEventListener('pointerdown', event => {
+          const degrees = (handle.dataset.degrees || '').split(',').filter(Boolean).map(Number);
+          if (degrees.length) beginEdgeDrag(event, handle, edge, degrees, subdivision, globalCells);
+        });
+        cell.appendChild(handle);
+      }
+      globalRow.appendChild(cell);
     }
   }
   for (let degreeIndex = PGNoteDegrees.length - 1; degreeIndex >= 0; degreeIndex--) {
@@ -339,6 +392,7 @@ function _setupRhythmSettings() {
         updateRhythm();
       });
       cell.appendChild(button);
+      noteCells[degreeIndex][subdivision] = cell;
       for (const edge of ['start', 'end']) {
         const handle = document.createElement('span');
         handle.className = `note-handle note-handle-${edge}`;
@@ -347,28 +401,8 @@ function _setupRhythmSettings() {
         handle.setAttribute('aria-valuemin', '0');
         handle.setAttribute('aria-valuemax', '6');
         handle.hidden = true;
-        let dragStart = null;
-        let dragOffset = 0;
-        handle.addEventListener('pointerdown', event => {
-          if (event.button !== 0) return;
-          event.preventDefault();
-          dragStart = event.clientX;
-          const rect = cell.getBoundingClientRect();
-          dragOffset = event.clientX - rect.left - Number(handle.getAttribute('aria-valuenow')) / 6 * rect.width;
-          handle.setPointerCapture(event.pointerId);
-        });
-        handle.addEventListener('pointermove', event => {
-          if (dragStart === null || Math.abs(event.clientX - dragStart) < 2) return;
-          const rect = cell.getBoundingClientRect();
-          const position = Math.max(0, Math.min(6, (event.clientX - dragOffset - rect.left) / rect.width * 6));
-          const tick = PGNoteTimingTicks.reduce((nearest, value) =>
-            Math.abs(value - position) < Math.abs(nearest - position) ? value : nearest);
-          if (progression.setDefaultNoteTiming(degreeIndex, subdivision, edge, tick)) updateRhythm();
-        });
-        const endDrag = () => { dragStart = null; };
-        handle.addEventListener('pointerup', endDrag);
-        handle.addEventListener('pointercancel', endDrag);
-        handle.addEventListener('lostpointercapture', endDrag);
+        handle.addEventListener('pointerdown', event =>
+          beginEdgeDrag(event, handle, edge, [degreeIndex], subdivision, noteCells[degreeIndex]));
         handle.addEventListener('keydown', event => {
           if (!['ArrowLeft', 'ArrowDown', 'ArrowRight', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
           event.preventDefault();
@@ -397,6 +431,23 @@ function _setupRhythmSettings() {
   const currentTile = document.getElementById('rhythm-current-tile');
   const target = document.getElementById('rhythm-target');
   const scopes = dialog.querySelectorAll('input[name="rhythm-scope"]');
+  const itemType = document.getElementById('rhythm-item-type');
+  const updateItemType = () => {
+    if (!itemType) return;
+    const scope = dialog.querySelector('input[name="rhythm-scope"]:checked').value;
+    const location = progression.selectedMeasureLocation();
+    if (scope === 'all') {
+      itemType.textContent = progression.title || 'Morceau';
+    } else if (scope === 'section') {
+      itemType.textContent = `Section ${progression.sections[progression.sectionIndex].name}`;
+    } else if (!location) {
+      itemType.textContent = 'Général';
+    } else {
+      const step = progression.sections[location.sectionIndex].steps[location.stepIndex];
+      const chord = step ? formatMusicNotation(step.chord.getFullName({ latin: engine.latin })) : 'Silence';
+      itemType.textContent = `Mesure ${location.stepIndex + 1} · ${chord}`;
+    }
+  };
   const updateCurrentTile = () => {
     const playingSequence = progression.isPlaying && !progression._previewStep && progression.currentStepIndex >= 0;
     const location = playingSequence
@@ -414,17 +465,18 @@ function _setupRhythmSettings() {
     } else if (progression.isPlaying && progression.drumPreview) {
       currentTile.textContent = 'Préécoute · Batterie seule';
     } else {
-      currentTile.textContent = 'Aucune tuile sélectionnée.';
+      currentTile.textContent = 'Réglage général';
     }
   };
   const updateTarget = () => {
+    updateItemType();
     const scope = dialog.querySelector('input[name="rhythm-scope"]:checked').value;
     const location = progression.selectedMeasureLocation();
     target.textContent = scope === 'measure'
       ? location ? '' : "Sélectionnez d'abord une mesure."
       : scope === 'section' ? `Section : ${progression.sections[progression.sectionIndex].name}` : 'Toutes les sections';
   };
-  const updateRhythm = () => {
+  updateRhythm = () => {
     const segments = progression.defaultNoteSegments();
     for (const button of rhythmButtons) {
       const beat = Number(button.dataset.beat);
@@ -504,6 +556,20 @@ function _setupRhythmSettings() {
       button.setAttribute('aria-label', label);
       button.title = label;
     }
+    globalCells.forEach((cell, subdivision) => {
+      for (const edge of ['start', 'end']) {
+        const handle = cell.querySelector(`.note-handle-${edge}`);
+        const matches = segments.filter(item => edge === 'start'
+          ? !item.carried && item.start === subdivision : item.end === subdivision);
+        handle.hidden = !matches.length;
+        if (!matches.length) continue;
+        const tick = edge === 'start' ? matches[0].startTick : matches[0].endTick;
+        handle.style.left = `${tick / 6 * 100}%`;
+        handle.dataset.degrees = matches.map(item => item.degree).join(',');
+        handle.setAttribute('aria-valuenow', String(tick));
+        handle.title = `${edge === 'start' ? 'Début' : 'Fin'} global de la case ${subdivision + 1}`;
+      }
+    });
     for (const button of presetButtons) {
       const preset = PGAccentPresets[button.dataset.preset];
       button.setAttribute('aria-pressed', String(!progression.defaultArpeggios.some(Boolean) &&
@@ -640,6 +706,19 @@ function _setupRhythmSettings() {
     else updateDrums();
   };
   piano.onRhythmPlaybackStop = () => { if (dialog.open) update(); };
+  for (const [id, navigate, direction] of [
+    ['rhythm-prev-section', 'navigateSection', -1], ['rhythm-prev-tile', 'navigateMeasure', -1],
+    ['rhythm-next-tile', 'navigateMeasure', 1], ['rhythm-next-section', 'navigateSection', 1]]) {
+    const button = document.getElementById(id);
+    if (!button) continue;
+    button.addEventListener('click', () => {
+      if (progression.isPlaying || !progression[navigate](direction)) return;
+      progression.loadCurrentStepRhythm();
+      progression.loadCurrentDrumSettings();
+      update();
+      redraw();
+    });
+  }
   const changeHumanizer = () => {
     progression.setHumanizer(humanizer.checked, Number(humanizerAmount.value));
     humanizerValue.textContent = `${progression.humanizerAmount} %`;
@@ -852,8 +931,14 @@ function mousePressed(event) {
   if (_settingsOpen()) return;
   if (piano && event.pointerType === 'touch') piano._setPianoZoneHover(false);
   degreesGrid.compact = modalWheel.focus;
+  const outsideSequencer = !progression.containsPoint(mouseX, mouseY);
+  if (degreesGrid.zoomedCard && !degreesGrid.containsPoint(mouseX, mouseY) && !piano._holdActive()) {
+    piano.velocities.clear();
+    engine.clearNotes();
+  }
   const gridAction = degreesGrid.handleMousePressed(mouseX, mouseY);
   if (gridAction) {
+    progression.clearSelection();
     if (gridAction.chord) {
       const selected = gridAction.card === degreesGrid.zoomedCard;
       if (!selected) {
@@ -880,10 +965,13 @@ function mousePressed(event) {
   if (progression.handleMousePressed(mouseX, mouseY, event.button)) return;
   const previousFocus = modalWheel.focus;
   if (!progression.maximized && modalWheel.handleMousePressed(mouseX, mouseY, event.button)) {
+    if (outsideSequencer) progression.clearSelection();
     if (modalWheel.focus !== previousFocus && width !== _canvasWidth(modalWheel.focus)) windowResized();
     return;
   }
   piano.handleMousePressed(mouseX, mouseY, event.button);
+  // Le bouton de réglages du piano ouvre le panneau sur la sélection courante : on la conserve alors.
+  if (outsideSequencer && !_settingsOpen()) progression.clearSelection();
 }
 
 function mouseMoved(event) {
