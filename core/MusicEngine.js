@@ -4,6 +4,7 @@ class MusicEngine {
     this.activeNotes = new Map(); // clé: midi (number) ou "pc_X", valeur: Note
     this.detectedChords = [];
     this.detectedInterval = null;
+    this._gridChord = null;
     this.listeners = new Set();
     this.latin = false; // Affichage C D E F par défaut (false = C/D/E)
     this.jazzRecognition = false; // Reconnaissance tolérante : une note en trop est ignorée
@@ -127,11 +128,15 @@ class MusicEngine {
   noteOn(midiOrNote, { source = 'app', velocity = 100 } = {}) {
     const note = typeof midiOrNote === 'number' ? Note.fromMidi(midiOrNote) : midiOrNote;
     const key = note.midi !== null ? note.midi : `pc_${note.pc}`;
+    const hadGridChord = this._gridChord !== null;
+    this._gridChord = null;
 
     if (!this.activeNotes.has(key)) {
       this.activeNotes.set(key, note);
       this._recomputeHarmony();
       this.notify('notesChanged', { action: 'on', midi: note.midi, source, velocity });
+    } else if (hadGridChord) {
+      this.notify('harmonyChanged');
     }
   }
 
@@ -140,12 +145,14 @@ class MusicEngine {
     const key = note.midi !== null ? note.midi : `pc_${note.pc}`;
 
     if (this.activeNotes.delete(key)) {
+      this._gridChord = null;
       this._recomputeHarmony();
       this.notify('notesChanged', { action: 'off', midi: note.midi });
     }
   }
 
   clearNotes() {
+    this._gridChord = null;
     if (this.activeNotes.size > 0) {
       this.activeNotes.clear();
       this.clearEpoch = (this.clearEpoch || 0) + 1;
@@ -158,6 +165,16 @@ class MusicEngine {
   // =========================================================================
   // ANALYSE HARMONIQUE (Accords & Intervalles)
   // =========================================================================
+
+  selectGridChord(chord) {
+    this._gridChord = new Chord(chord.root, chord.intervals, {
+      rootLetter: chord.rootLetter,
+      type: chord.type,
+      label: chord.label,
+      symbol: chord.symbol
+    });
+    this.notify('harmonyChanged');
+  }
 
   _recomputeHarmony() {
     const notesList = Array.from(this.activeNotes.values());
@@ -179,7 +196,7 @@ class MusicEngine {
 
   // Accord principal détecté (null si moins de 3 notes distinctes ou accord inconnu)
   get currentChord() {
-    return this.detectedChords.at(0) || null;
+    return this._gridChord || this.detectedChords.at(0) || null;
   }
 
   // Intervalle détecté (uniquement si 2 notes distinctes sont jouées)

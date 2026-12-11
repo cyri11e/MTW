@@ -988,7 +988,10 @@ function mousePressed(event) {
           return midi;
         });
       }
-      if (!selected) for (const midi of voiced) engine.noteOn(midi);
+      if (!selected) {
+        for (const midi of voiced) engine.noteOn(midi);
+        if (piano.mode === 'guitar') engine.selectGridChord(gridAction.chord);
+      }
       progression.startExternalDrag(gridAction.chord, gridAction.card, gridAction.zoom, mouseX, mouseY, voiced);
       progression.draggedPayload.deselectOnClick = selected;
       redraw();
