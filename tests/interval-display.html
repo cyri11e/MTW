@@ -23,7 +23,7 @@
   window.textSize = size => size === undefined ? fontSize : (fontSize = size);
   window.textWidth = label => label.length * fontSize * 0.6;
   let rendered = [];
-  window.text = (label, x, y) => rendered.push({ label, x, y });
+  window.text = (label, x, y) => rendered.push({ label, x, y, fontSize });
   try {
     const expect = (condition, message) => { if (!condition) throw new Error(message); };
     const engine = { activeNotes: new Map(), currentChord: null, currentChordAnalysis: null, currentInterval: null };
@@ -104,12 +104,29 @@
     labels = drawReal();
     expect(realEngine.currentChord?.getFullName({ latin: false }) === 'C5'
       && realEngine.currentChord.inversion === 0 && labels.some(label => label.includes('C5 — Power Chord'))
+      && !labels.some(label => label.includes('Renv.'))
       && realEngine.currentChordAnalysis.isDiatonic, 'Power chord en position fondamentale');
     realEngine.clearNotes();
     [55, 60, 67].forEach(note => realEngine.noteOn(note));
     expect(realEngine.currentChord?.getFullName({ latin: false }) === 'C5'
-      && realEngine.currentChord.inversion === 1 && drawReal().some(label => label.includes('5/') && !label.includes('Renv')),
-      'Power chord renversé affiché en slash');
+      && realEngine.currentChord.inversion === 1 && drawReal().some(label => label.includes('5/') && label.includes('Renv. 1')),
+      'Power chord renversé affiché en slash avec son numéro');
+    for (const [notes, slash, inversion] of [
+      [[64, 67, 72], 'C/E', 1],
+      [[55, 60, 64], 'C/G', 2],
+      [[59, 60, 64, 67], 'CMaj7/B', 3]
+    ]) {
+      realEngine.clearNotes();
+      notes.forEach(note => realEngine.noteOn(note));
+      for (const screenWidth of [600, 1200]) {
+        window.width = screenWidth;
+        const label = drawReal().find(value => value.includes(`Renv. ${inversion}`));
+        expect(label && label.includes(slash), `Renversement ${inversion} et notation slash visibles`);
+        const row = rendered.find(item => item.label === label);
+        expect(row.label.length * row.fontSize * 0.6 <= rx(HMW) - rx(1.5) * 2 + 0.001,
+          `Renversement ${inversion} contenu dans le moniteur`);
+      }
+    }
     expect(Chord.detect(['E3', 'G3', 'C4'])[0].getSlashName({ latin: false }) === 'C/E'
       && Chord.detect(['C3', 'E3', 'G3'])[0].getSlashName({ latin: false }) === 'C', 'Renversement en accord / slash');
     realEngine.clearNotes();

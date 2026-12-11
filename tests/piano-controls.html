@@ -71,7 +71,8 @@
     const at = (k) => [k.x + k.w / 2, k.y + k.h * 0.8];
     piano.handleMousePressed(...at(a), 2);
     piano.handleMousePressed(...at(b), 2);
-    expect(piano.pianoActiveLo === a.midi && piano.pianoActiveHi === b.midi, 'Clic droit piano : zone active');
+    expect(piano.pianoActiveLo === a.midi && piano.pianoActiveHi === a.midi + 12,
+      'Clic droit piano : zone élargie à une octave');
     expect(!piano._isPianoKeyActive(piano.whiteKeys[0].midi) && piano._isPianoKeyActive(a.midi), 'Touches hors zone assombries');
     expect(piano.engine.activeNotes.size === 0, 'Le clic droit ne joue pas de note');
     piano.handleMousePressed(...at(a), 2);
@@ -92,14 +93,31 @@
       'Le glissement depuis la zone ne joue ni ne relâche de note');
     piano.handleMousePressed(...top(black));
     piano.handleMouseReleased();
-    expect(piano.pianoActiveLo === black.midi && piano.pianoActiveHi === a.midi,
-      'Deuxième clic en haut : zone inversée avec touche noire');
+    expect(piano.pianoActiveLo === piano.startMidi && piano.pianoActiveHi === piano.startMidi + 12,
+      'Deuxième clic en haut : zone inversée élargie avec touche noire');
     piano.handleMousePressed(...top(a));
     piano.handleMouseReleased();
     piano.handleMousePressed(...top(a));
     piano.handleMouseReleased();
     expect(piano.pianoActiveLo === null && piano.pianoActiveHi === null,
       'Deux clics en haut sur la même touche réinitialisent la zone');
+
+    const firstMidi = piano.startMidi;
+    const lastMidi = firstMidi + piano._displayKeyCount() - 1;
+    piano._pickPianoBound(lastMidi - 1);
+    piano._pickPianoBound(lastMidi);
+    expect(piano.pianoActiveLo === lastMidi - 12 && piano.pianoActiveHi === lastMidi,
+      'Octave minimale conservée au bord droit du clavier');
+    piano._pickPianoBound(firstMidi + 1);
+    piano._pickPianoBound(firstMidi);
+    expect(piano.pianoActiveLo === firstMidi && piano.pianoActiveHi === firstMidi + 12,
+      'Octave minimale conservée au bord gauche en sélection inversée');
+    piano._pickPianoBound(firstMidi + 18);
+    piano._pickPianoBound(firstMidi + 2);
+    expect(piano.pianoActiveLo === firstMidi + 2 && piano.pianoActiveHi === firstMidi + 18,
+      'Une sélection piano plus large est conservée');
+    piano._pickPianoBound(firstMidi);
+    piano._pickPianoBound(firstMidi);
 
     piano.handleMousePressed(...at(a));
     expect(piano.engine.activeNotes.size === 1 && piano.engine.activeNotes.has(a.midi), 'Clic en bas joue la touche');
@@ -158,11 +176,32 @@
     piano.guitarActiveLo = 0; piano.guitarActiveHi = piano.guitarFrets;
     piano.handleMousePressed(...cell(1), 2);
     piano.handleMousePressed(...cell(3), 2);
-    expect(piano.guitarActiveLo === 1 && piano.guitarActiveHi === 3, 'Clic droit guitare : zone active (case entière)');
+    expect(piano.guitarActiveLo === 1 && piano.guitarActiveHi === 4,
+      'Clic droit guitare : zone élargie à quatre cases');
     piano.handleMousePressed(g.nx + 1.5 * g.cellW, g.ny + g.rowH / 2);
     expect(piano.engine.activeNotes.has(piano.guitarOpenMidi[0] + 1),
       'La partie haute de la guitare continue à jouer');
     piano.handleMouseReleased();
+    piano.guitarZoneStart = piano.guitarFrets + 1 - piano.guitarZoneSize;
+    piano._pickFretBound(23);
+    piano._pickFretBound(24);
+    expect(piano.guitarActiveLo === 21 && piano.guitarActiveHi === 24,
+      'Quatre cases conservées au bord droit du manche');
+    piano._pickFretBound(piano.guitarZoneStart + 1);
+    piano._pickFretBound(piano.guitarZoneStart);
+    expect(piano.guitarActiveLo === piano.guitarZoneStart && piano.guitarActiveHi === piano.guitarZoneStart + 3,
+      'Quatre cases conservées au bord gauche en sélection inversée');
+    piano._pickFretBound(18);
+    piano._pickFretBound(23);
+    expect(piano.guitarActiveLo === 18 && piano.guitarActiveHi === 23,
+      'Une sélection guitare plus large est conservée');
+    piano._pickFretBound(18);
+    piano._pickFretBound(18);
+    expect(piano.guitarActiveLo === 0 && piano.guitarActiveHi === piano.guitarFrets,
+      'Deux clics sur la même case réinitialisent la zone');
+    piano.applyFretboardState({ mode: 'guitar', zoneStart: 12, lo: 23, hi: 24 });
+    expect(piano.guitarActiveLo === 21 && piano.guitarActiveHi === 24,
+      'Une ancienne zone guitare trop étroite est élargie à la restauration');
     piano.mode = 'piano';
     document.getElementById('result').textContent = 'Tous les tests des contrôles piano ont réussi.';
   } catch (error) {

@@ -79,13 +79,13 @@ class HarmonyMonitorComponent {
       const chordName = chord.getSlashName({ latin: this.engine.latin });
       const extraText = chord.extraNotes
         ? ` + ${chord.extraNotes.map(n => this.engine.spellNote(n)).join(', ')}` : '';
-      const invText = extraText;
+      const invText = chord.inversion ? ` (Renv. ${chord.inversion})` : '';
 
       fill(analysis.isDiatonic ? HMDiatonicInk : HMBorrowInk);
       textSize(rf(HMChordFont));
       textStyle(BOLD);
-      const label = formatMusicNotation(`[ ${analysis.roman} ]  ${chordName} — ${chord.label}${invText}`);
-      if (compact) textSize(Math.min(textSize(), textSize() * Math.max(0, w - padX * 2) / textWidth(label)));
+      const label = formatMusicNotation(`[ ${analysis.roman} ]  ${chordName} — ${chord.label}${invText}${extraText}`);
+      fitTextToWidth(label, w - padX * 2);
       text(label, x + padX, y + h * (compact ? 0.46 : 0.60));
 
       fill(analysis.isDiatonic ? '#86efac' : '#fdba74');

@@ -116,6 +116,23 @@ class PianoComponent {
     return true;
   }
 
+  _minimumRange(first, second, minimumSpan, lowerLimit, upperLimit) {
+    let lo = Math.min(first, second);
+    let hi = Math.max(first, second);
+    const missing = Math.max(0, minimumSpan - (hi - lo));
+    if (second > first) hi += missing;
+    else lo -= missing;
+    if (lo < lowerLimit) {
+      hi += lowerLimit - lo;
+      lo = lowerLimit;
+    }
+    if (hi > upperLimit) {
+      lo -= hi - upperLimit;
+      hi = upperLimit;
+    }
+    return [lo, hi];
+  }
+
   _pickPianoBound(midi) {
     if (this._pendingMidi === null) {
       this._pendingMidi = midi;
@@ -124,8 +141,10 @@ class PianoComponent {
       this.pianoActiveHi = null;
       this._pendingMidi = null;
     } else {
-      this.pianoActiveLo = Math.min(this._pendingMidi, midi);
-      this.pianoActiveHi = Math.max(this._pendingMidi, midi);
+      [this.pianoActiveLo, this.pianoActiveHi] = this._minimumRange(
+        this._pendingMidi, midi, 12, Math.min(this.startMidi, this._pendingMidi),
+        Math.max(this._pendingMidi, Math.min(PNPianoMidiMax, this.startMidi + this._displayKeyCount() - 1))
+      );
       this._pendingMidi = null;
     }
   }
@@ -239,8 +258,10 @@ class PianoComponent {
       this.guitarActiveHi = this.guitarFrets;
       this._pendingFret = null;
     } else {
-      this.guitarActiveLo = Math.min(this._pendingFret, fret);
-      this.guitarActiveHi = Math.max(this._pendingFret, fret);
+      [this.guitarActiveLo, this.guitarActiveHi] = this._minimumRange(
+        this._pendingFret, fret, 3, Math.min(this.guitarZoneStart, this._pendingFret),
+        Math.max(this._pendingFret, Math.min(this.guitarFrets, this.guitarZoneStart + this.guitarZoneSize - 1))
+      );
       this._pendingFret = null;
     }
   }
@@ -258,8 +279,9 @@ class PianoComponent {
     if (!state) return;
     if (!this.lockViewMode) this.mode = state.mode;
     this.guitarZoneStart = state.zoneStart;
-    this.guitarActiveLo = state.lo;
-    this.guitarActiveHi = state.hi;
+    [this.guitarActiveLo, this.guitarActiveHi] = this._minimumRange(
+      state.lo, state.hi, 3, 0, this.guitarFrets
+    );
     this._pendingFret = null;
     this._lastActiveSig = '';
   }
