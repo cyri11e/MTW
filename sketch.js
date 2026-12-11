@@ -152,6 +152,8 @@ function _setupMidiSettings() {
       AppCanvasBg = c.value;
       localStorage.setItem('mtw-bg-color', c.value);
       refreshSwatches();
+      _invalidateStaticLayer();
+      _invalidatePianoLayer();
       redraw();
     });
     bgColor.appendChild(btn);
@@ -810,6 +812,37 @@ function _invalidateStaticLayer() {
   staticLayer.valid = false;
 }
 
+function _drawBackgroundBrand() {
+  push();
+  noStroke();
+  textFont(AppFontFamily);
+  textAlign(CENTER, TOP);
+  if (AppCanvasBg === '#ff00ff' || AppCanvasBg === '#00b140') {
+    fill(255, 220);
+    textStyle(NORMAL);
+    textSize(Math.min(24, height * DGY / 100));
+    const label = 'MTW - Music Theory Workshop - by seereal10';
+    fitTextToWidth(label, width * 0.96);
+    text(label, width / 2, 1);
+  } else {
+    const rgb = [1, 3, 5].map(offset => parseInt(AppCanvasBg.slice(offset, offset + 2), 16));
+    const lightBackground = rgb[0] * 0.299 + rgb[1] * 0.587 + rgb[2] * 0.114 > 150;
+    const centerX = progression.x + progression.width / 2;
+    fill(lightBackground ? 0 : 255, 48);
+    textStyle(BOLD);
+    textSize(Math.min(progression.width * 0.48, height * 0.155));
+    fitTextToWidth('MTW', progression.width * 0.96);
+    text('MTW', centerX, height * 0.41);
+    textSize(Math.min(progression.width * 0.08, height * 0.035));
+    fitTextToWidth('Music Theory Workshop', progression.width * 0.96);
+    text('Music Theory Workshop', centerX, height * 0.57);
+    textStyle(NORMAL);
+    textSize(Math.min(progression.width * 0.045, height * 0.022));
+    text('by seereal10', centerX, height * 0.61);
+  }
+  pop();
+}
+
 function _drawStaticLayer() {
   const cnv = drawingContext.canvas;
   const key = `${cnv.width}x${cnv.height}|${progression.maximized}|${mouseX}|${mouseY}|${mouseIsPressed}`;
@@ -826,6 +859,7 @@ function _drawStaticLayer() {
     return;
   }
   background(AppCanvasBg);
+  _drawBackgroundBrand();
   _timed('grille', () => degreesGrid.draw());
   if (!progression.maximized) _timed('roue', () => modalWheel.draw());
   if (!progression.isPlaying) { staticLayer.valid = false; return; }
