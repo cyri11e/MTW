@@ -46,6 +46,15 @@
 
     click(first);
     expect(engine.currentChord?.root.pc === 0, 'Premier clic : accord sélectionné');
+    const helpEvent = { ...event, target: { id: 'app-help' } };
+    const activeBeforeHelp = [...engine.activeNotes.keys()];
+    point(0, 0);
+    mousePressed(helpEvent);
+    mouseReleased(helpEvent);
+    window.key = 'Enter';
+    keyPressed(helpEvent);
+    expect(JSON.stringify([...engine.activeNotes.keys()]) === JSON.stringify(activeBeforeHelp)
+      && !progression.isPlaying, "Le bouton d'aide ne modifie ni les notes ni la lecture");
     degreesGrid.zoomedCard = first;
     click(first);
     expect(engine.activeNotes.size === 0 && !progression.draggedPayload,

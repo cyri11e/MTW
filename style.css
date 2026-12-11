@@ -5,6 +5,69 @@ html, body {
 canvas {
   display: block;
 }
+.app-body {
+  position: relative;
+}
+
+.app-help {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  z-index: 9999;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 26px;
+  height: clamp(12px, 2vh, 22px);
+  color: #e2e8f0;
+  background: #1e293b;
+  border: 1px solid #38bdf8;
+  border-radius: 6px;
+  font: 700 clamp(11px, 1.8vh, 16px)/1 "Noto Sans", sans-serif;
+  text-decoration: none;
+}
+.app-help:hover, .app-help:focus-visible {
+  color: #0f172a;
+  background: #38bdf8;
+  outline: 2px solid #e2e8f0;
+  outline-offset: 2px;
+}
+.help-page {
+  box-sizing: border-box;
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 32px 20px 64px;
+  color: #e2e8f0;
+  font: 16px/1.6 "Noto Sans", sans-serif;
+}
+.help-body {
+  background: #0f172a;
+}
+.help-page a {
+  color: #7dd3fc;
+}
+.help-page a:focus-visible {
+  outline: 2px solid #7dd3fc;
+  outline-offset: 3px;
+}
+.help-page h1, .help-page h2 {
+  color: #38bdf8;
+  line-height: 1.25;
+}
+.help-page h1 { margin-bottom: 8px; }
+.help-page section {
+  margin-top: 40px;
+  scroll-margin-top: 20px;
+}
+.help-page nav {
+  margin-top: 28px;
+  padding: 12px 24px;
+  background: #1e293b;
+  border: 1px solid #475569;
+  border-radius: 8px;
+}
+.help-page nav h2 { margin: 4px 0; }
+.help-page li { margin: 6px 0; }
 
 .splash {
   position: fixed;

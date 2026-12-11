@@ -962,6 +962,7 @@ function draw() {
 }
 
 function mousePressed(event) {
+  if (event.target?.id === 'app-help') return;
   if (_settingsOpen()) return;
   if (piano && event.pointerType === 'touch') piano._setPianoZoneHover(false);
   degreesGrid.compact = modalWheel.focus;
@@ -1029,6 +1030,7 @@ function mouseDragged() {
 }
 
 function mouseReleased(event) {
+  if (event.target?.id === 'app-help') return;
   if (_settingsOpen()) return;
   const drag = progression.draggedPayload;
   const deselectGrid = drag?.source === 'grid' && drag.deselectOnClick && !drag.moved
@@ -1047,7 +1049,8 @@ function mouseReleased(event) {
   piano.handleMouseMoved(mouseX, mouseY, event.pointerType !== 'touch');
 }
 
-function keyPressed() {
+function keyPressed(event) {
+  if (event?.target?.id === 'app-help') return;
   _invalidatePianoLayer();
   if (_settingsOpen()) return;
   if (key === 'i' || key === 'I') { perfHud.visible = !perfHud.visible; redraw(); return false; }
@@ -1079,6 +1082,7 @@ function keyPressed() {
 }
 
 function keyReleased(event) {
+  if (event.target?.id === 'app-help' && !piano.keyboardNotes.has(event.key.toLowerCase())) return;
   if (_settingsOpen() && event.key.toLowerCase() !== 'shift'
       && !piano.keyboardNotes.has(event.key.toLowerCase())) return;
   piano.handleKeyReleased(event.key);
