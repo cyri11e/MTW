@@ -28,7 +28,6 @@
       velocities: new Map(),
       voiceChord: () => [],
       _holdActive: () => false,
-      _viewSwitchAt: () => false,
       _setPianoZoneHover: () => {},
       handleMouseReleased: () => {},
       handleMouseMoved: () => {}
@@ -114,11 +113,10 @@
     degreesGrid.zoomedCard = first;
     for (const midi of [60, 64, 67]) engine.noteOn(midi);
     const switchRect = { x: 5, y: 700, w: 20, h: 20 };
-    piano._viewSwitchAt = (x, y) => x >= switchRect.x && x <= switchRect.x + switchRect.w
+    piano.handleMousePressed = (x, y) => x >= switchRect.x && x <= switchRect.x + switchRect.w
       && y >= switchRect.y && y <= switchRect.y + switchRect.h;
     point(switchRect.x + 10, switchRect.y + 10);
     modalWheel.handleMousePressed = () => false;
-    piano.handleMousePressed = () => {};
     mousePressed(event);
     expect(engine.activeNotes.size === 3, 'Un commutateur de vue conserve les notes jouées');
     point(5, 600);

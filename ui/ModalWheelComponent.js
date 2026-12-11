@@ -194,32 +194,43 @@ class ModalWheelComponent {
 
     if (dist > this.rOuter) return false;
 
-    // 3. Moyeu central (Cadenas Tonique/Mode & Flèches)
+    // 3. Moyeu central (cadenas, flèches, tonique, mode) : zones de clic = géométrie dessinée
     if (dist < this.rInner && !isRightClick) {
-      if (Math.abs(dx) < this.rInner * 0.58) {
-        if (dy < 0) this.lockRoot = !this.lockRoot;
-        else this.lockMode = !this.lockMode;
-        if (typeof redraw === 'function') redraw();
-        return true;
-      }
-
+      const hub = this._hubLayout();
+      const inBox = (cx, cy, hw, hh) => Math.abs(mx - cx) <= hw && Math.abs(my - cy) <= hh;
       const targetType = sc.type === 'custom' ? 'major' : sc.type;
       const maxModes = TheoryData.SCALES[targetType].degrees.length;
       const currentMode = sc.type === 'custom' ? 1 : sc.mode;
+      const rootName = () => sc.root.getName({ latin: false, forcedNote: sc.rootLetter });
+      const arrowHalf = hub.arrowHalf;
 
-      if (Math.abs(dx) >= Math.abs(dy) && !this.lockRoot) {
-        const step = dx < 0 ? -1 : 1;
-        const newRootPc = (sc.root.pc + step + 12) % 12;
-        const newRootName = Note.fromPC(newRootPc).getName({ latin: false, preferFlats: step < 0 });
-        this.engine.setScale(newRootName, targetType, currentMode);
+      for (const dir of [-1, 1]) {
+        if (!inBox(hub.sideX(dir), hub.rootY, arrowHalf, arrowHalf)) continue;
+        if (!this.lockRoot) {
+          const newRootPc = (sc.root.pc + dir + 12) % 12;
+          const newRootName = Note.fromPC(newRootPc).getName({ latin: false, preferFlats: dir < 0 });
+          this.engine.setScale(newRootName, targetType, currentMode);
+        }
         return true;
       }
 
-      if (Math.abs(dy) > Math.abs(dx) && !this.lockMode) {
-        const modeDelta = dy < 0 ? 1 : -1;
-        const nextMode = ((currentMode - 1 + modeDelta + maxModes) % maxModes) + 1;
-        const rootName = sc.root.getName({ latin: false, forcedNote: sc.rootLetter });
-        this.engine.setScale(rootName, targetType, nextMode);
+      for (const [arrowY, modeDelta] of [[hub.upY, 1], [hub.downY, -1]]) {
+        if (!inBox(this.x, arrowY, arrowHalf, arrowHalf)) continue;
+        if (!this.lockMode) {
+          const nextMode = ((currentMode - 1 + modeDelta + maxModes) % maxModes) + 1;
+          this.engine.setScale(rootName(), targetType, nextMode);
+        }
+        return true;
+      }
+
+      if (inBox(hub.rowX, hub.rootY, hub.rowHalfW, hub.rowHalfH)) {
+        this.lockRoot = !this.lockRoot;
+        if (typeof redraw === 'function') redraw();
+        return true;
+      }
+      if (inBox(hub.rowX, hub.modeY, hub.rowHalfW, hub.rowHalfH)) {
+        this.lockMode = !this.lockMode;
+        if (typeof redraw === 'function') redraw();
         return true;
       }
       return true;
@@ -290,6 +301,32 @@ class ModalWheelComponent {
   _drawPadlock(cx, cy, isLocked, activeColor = MWLockActiveInk) {
     const s = Math.max(1, wheelRf(1.0) / 10);
     drawPadlock(cx, cy, isLocked, s, activeColor);
+  }
+
+  // Géométrie du moyeu, partagée par le dessin et les zones de clic
+  _hubLayout() {
+    const r = this.rInner;
+    return {
+      rootY: this.y - r * 0.38,
+      upY: this.y,
+      modeY: this.y + r * 0.4,
+      downY: this.y + r * 0.8,
+      lockX: this.x - r * 0.42,
+      textX: this.x + r * 0.08,
+      textW: r * 0.8,
+      rowX: this.x - r * 0.06,
+      rowHalfW: r * 0.56,
+      rowHalfH: r * 0.17,
+      arrowHalf: r * 0.18,
+      sideX: dir => this.x + dir * r * 0.76
+    };
+  }
+
+  _fitHubText(str, size, maxWidth) {
+    textSize(size);
+    textStyle(NORMAL);
+    const w = textWidth(str);
+    if (w > maxWidth) textSize(size * maxWidth / w);
   }
 
   draw() {
@@ -427,43 +464,34 @@ class ModalWheelComponent {
     noStroke();
 
     const rootName = sc.root.getName({ latin: this.engine.latin, forcedNote: sc.rootLetter });
-    const familyLabel = sc.type === 'custom' ? 'Personnalisée' : TheoryData.SCALES[sc.type].label;
     const modeLabel = sc.type === 'custom' ? 'Libre' : sc.modeLabel;
+    const hub = this._hubLayout();
 
-    rectMode(CENTER);
     textAlign(CENTER, CENTER);
+    textStyle(NORMAL);
 
     // Flèches Haut / Bas (Modes)
     fill(this.lockMode ? 65 : AppAccentCyan);
-    textSize(this._rf(1.5));
-    text('▲', this.x, this.y - this.rInner + ry(1.3));
-    text('▼', this.x, this.y + this.rInner - ry(1.3));
+    textSize(this._rf(1.8));
+    text('▲', this.x, hub.upY);
+    text('▼', this.x, hub.downY);
 
-    // Flèches Gauche / Droite (Tonique)
+    // Flèches Gauche / Droite (Tonique), à hauteur de la tonique
     fill(this.lockRoot ? 65 : AppAccentGold);
-    text('◀', this.x - this.rInner + wheelRx(0.9), this.y);
-    text('▶', this.x + this.rInner - wheelRx(0.9), this.y);
+    text('◀', hub.sideX(-1), hub.rootY);
+    text('▶', hub.sideX(1), hub.rootY);
 
-    const boxW = this.rInner * 1.25;
-
-    // Ligne 1 : Cadenas Tonique + Tonique + Gamme
-    this._drawPadlock(this.x - this.rInner * 0.56, this.y - ry(1.8), this.lockRoot, MWLockActiveInk);
+    // Tonique (grande) : cadenas devant, nom centré
+    this._drawPadlock(hub.lockX, hub.rootY, this.lockRoot, MWLockActiveInk);
     fill(this.lockRoot ? MWLockActiveInk : AppTextPrimary);
-    textSize(this._rf(MWHubTitleFont));
-    textStyle(NORMAL);
-    textLeading(this._rf(MWHubTitleFont) * 1.1);
-    text(formatMusicNotation(`${rootName} ${familyLabel}`), this.x + wheelRx(0.4), this.y - ry(1.8), boxW, this.rInner * 0.55);
+    this._fitHubText(formatMusicNotation(rootName), this._rf(MWHubTitleFont) * 1.7, hub.textW);
+    text(formatMusicNotation(rootName), hub.textX, hub.rootY);
 
-    // Ligne 2 : Cadenas Mode + Nom du mode
-    this._drawPadlock(this.x - this.rInner * 0.56, this.y + ry(1.9), this.lockMode, AppAccentCyan);
+    // Mode : cadenas devant, nom centré
+    this._drawPadlock(hub.lockX, hub.modeY, this.lockMode, AppAccentCyan);
     fill(this.lockMode ? AppAccentCyan : DGRomanMinorInk);
-    textSize(this._rf(MWHubSubFont));
-    textStyle(NORMAL);
-    textLeading(this._rf(MWHubSubFont) * 1.1);
-    text(formatMusicNotation(modeLabel), this.x + wheelRx(0.4), this.y + ry(1.9), boxW, this.rInner * 0.48);
-
-    rectMode(CORNER);
-
+    this._fitHubText(formatMusicNotation(modeLabel), this._rf(MWHubSubFont), hub.textW);
+    text(formatMusicNotation(modeLabel), hub.textX, hub.modeY);
     // 4. SÉLECTEUR DE GAMMES PRÊTES À L'EMPLOI
     this._drawFamilySelector();
 

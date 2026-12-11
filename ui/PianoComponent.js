@@ -570,12 +570,6 @@ class PianoComponent {
     }
   }
 
-  _viewSwitchAt(mx, my) {
-    const rects = this._viewSwitchRects();
-    return Boolean(rects && Object.values(rects).some(r =>
-      mx >= r.x && mx <= r.x + r.w && my >= r.y && my <= r.y + r.h));
-  }
-
   _handleViewSwitchClick(mx, my) {
     const rects = this._viewSwitchRects();
     if (!rects) return false;

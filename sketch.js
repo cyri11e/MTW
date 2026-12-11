@@ -967,11 +967,8 @@ function mousePressed(event) {
   if (piano && event.pointerType === 'touch') piano._setPianoZoneHover(false);
   degreesGrid.compact = modalWheel.focus;
   const outsideSequencer = !progression.containsPoint(mouseX, mouseY);
-  if (degreesGrid.zoomedCard && !degreesGrid.containsPoint(mouseX, mouseY) && !piano._holdActive()
-    && !piano._viewSwitchAt(mouseX, mouseY)) {
-    piano.velocities.clear();
-    engine.clearNotes();
-  }
+  const deselectOnEmptyClick = degreesGrid.zoomedCard && !degreesGrid.containsPoint(mouseX, mouseY)
+    && !piano._holdActive();
   const gridAction = degreesGrid.handleMousePressed(mouseX, mouseY);
   if (gridAction) {
     progression.clearSelection();
@@ -1008,7 +1005,11 @@ function mousePressed(event) {
     if (modalWheel.focus !== previousFocus && width !== _canvasWidth(modalWheel.focus)) windowResized();
     return;
   }
-  piano.handleMousePressed(mouseX, mouseY, event.button);
+  // Un clic sur une commande (piano, roue, séquenceur) conserve la sélection ; seul un clic dans le vide la retire
+  if (!piano.handleMousePressed(mouseX, mouseY, event.button) && deselectOnEmptyClick) {
+    piano.velocities.clear();
+    engine.clearNotes();
+  }
   // Le bouton de réglages du piano ouvre le panneau sur la sélection courante : on la conserve alors.
   if (outsideSequencer && !_settingsOpen()) progression.clearSelection();
 }
