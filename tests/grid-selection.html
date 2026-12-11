@@ -28,6 +28,7 @@
       velocities: new Map(),
       voiceChord: () => [],
       _holdActive: () => false,
+      _viewSwitchAt: () => false,
       _setPianoZoneHover: () => {},
       handleMouseReleased: () => {},
       handleMouseMoved: () => {}
@@ -108,6 +109,21 @@
     progression._playStepBeat(progression.steps[0], 0);
     expect(engine.currentChord?.getFullName({ latin: false }) === 'Fm6' && engine._gridChord === null,
       'La lecture du séquenceur conserve la reconnaissance habituelle');
+
+    engine.clearNotes();
+    degreesGrid.zoomedCard = first;
+    for (const midi of [60, 64, 67]) engine.noteOn(midi);
+    const switchRect = { x: 5, y: 700, w: 20, h: 20 };
+    piano._viewSwitchAt = (x, y) => x >= switchRect.x && x <= switchRect.x + switchRect.w
+      && y >= switchRect.y && y <= switchRect.y + switchRect.h;
+    point(switchRect.x + 10, switchRect.y + 10);
+    modalWheel.handleMousePressed = () => false;
+    piano.handleMousePressed = () => {};
+    mousePressed(event);
+    expect(engine.activeNotes.size === 3, 'Un commutateur de vue conserve les notes jouées');
+    point(5, 600);
+    mousePressed(event);
+    expect(engine.activeNotes.size === 0, 'Un clic ailleurs désélectionne toujours');
     engine.clearNotes();
     click(halfDiminished);
     engine.setScale('C', 'major');

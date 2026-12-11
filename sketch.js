@@ -967,7 +967,8 @@ function mousePressed(event) {
   if (piano && event.pointerType === 'touch') piano._setPianoZoneHover(false);
   degreesGrid.compact = modalWheel.focus;
   const outsideSequencer = !progression.containsPoint(mouseX, mouseY);
-  if (degreesGrid.zoomedCard && !degreesGrid.containsPoint(mouseX, mouseY) && !piano._holdActive()) {
+  if (degreesGrid.zoomedCard && !degreesGrid.containsPoint(mouseX, mouseY) && !piano._holdActive()
+    && !piano._viewSwitchAt(mouseX, mouseY)) {
     piano.velocities.clear();
     engine.clearNotes();
   }
