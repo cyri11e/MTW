@@ -329,6 +329,7 @@ const PNH                = 30.0;          // Hauteur totale (% height)
 const PNMaxY             = 30.0;          // Haut de l'instrument agrandi (% height)
 
 const PNStartMidi        = 36;            // Note MIDI de départ (36 = C2)
+const PNMidiMasterVolume = 102;           // Volume général MIDI par défaut (0 à 127, 102 = 80 %)
 const PNOctaves          = 4;             // Nombre d'octaves par défaut (4 octaves sur pleine largeur)
 const PNMinOctaves       = 2;             // Minimum d'octaves affichables
 const PNMaxOctaves       = 8;             // Maximum nominal (limité à 88 touches)

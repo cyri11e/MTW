@@ -1981,6 +1981,7 @@ class ProgressionComponent {
           this.engine.clearNotes();
           if (step.fretboard && typeof this.applyFretboardState === 'function') this.applyFretboardState(step.fretboard);
           for (let midi of step.midiNotes) this.engine.noteOn(midi);
+          if (this.engine.currentScale.type === 'pentatonic') this.engine.selectGridChord(step.chord);
 
           this.draggedPayload = {
             source: 'progression',
@@ -2193,12 +2194,20 @@ class ProgressionComponent {
     return {
       root: chord.root.getName({ latin: false, forcedNote: chord.rootLetter, includeOctave: false }),
       degrees: chord.degrees,
-      inversion: chord.inversion || 0
+      inversion: chord.inversion || 0,
+      ...(chord.omittedFifth ? { omittedFifthType: chord.type } : {})
     };
   }
 
   _deserializeChord(data) {
     const intervals = data.degrees.map(d => Interval.fromDegree(d));
+    if (data.omittedFifthType !== undefined) {
+      const chord = Chord.withoutFifth(data.root, data.omittedFifthType);
+      if (data.inversion || chord.degrees.join(',') !== data.degrees.join(',')) {
+        throw new Error('accord sans quinte invalide');
+      }
+      return chord;
+    }
     return new Chord(data.root, intervals, { inversion: data.inversion || 0 });
   }
 

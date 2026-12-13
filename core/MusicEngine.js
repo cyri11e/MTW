@@ -171,7 +171,8 @@ class MusicEngine {
       rootLetter: chord.rootLetter,
       type: chord.type,
       label: chord.label,
-      symbol: chord.symbol
+      symbol: chord.symbol,
+      omittedFifth: chord.omittedFifth
     });
     this.notify('harmonyChanged');
   }

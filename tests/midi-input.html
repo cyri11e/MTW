@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>Test entrée MIDI</title></head>
+<body>
+<pre id="result">Test en cours...</pre>
+<script src="../config/AppConfig.js"></script>
+<script src="../core/TheoryData.js"></script>
+<script src="../core/Note.js"></script>
+<script src="../core/Interval.js"></script>
+<script src="../core/Scale.js"></script>
+<script src="../core/Chord.js"></script>
+<script src="../core/MusicEngine.js"></script>
+<script src="../core/MidiOutput.js"></script>
+<script src="../ui/PianoComponent.js"></script>
+<script>
+  (async () => {
+    try {
+      const expect = (condition, message) => { if (!condition) throw new Error(message); };
+      window.width = 1200;
+      window.height = 800;
+      const first = { id: 'a', name: 'Clavier A', type: 'input', state: 'connected' };
+      const second = { id: 'b', name: 'Clavier B', type: 'input', state: 'connected' };
+      const sent = [];
+      const output = { id: 'out', name: 'Synthé', state: 'connected', send: data => sent.push([...data]) };
+      const access = {
+        inputs: new Map([[first.id, first], [second.id, second]]),
+        outputs: new Map([[output.id, output]])
+      };
+      Object.defineProperty(navigator, 'requestMIDIAccess', {
+        configurable: true, value: () => Promise.resolve(access)
+      });
+      const engine = new MusicEngine();
+      const piano = new PianoComponent(engine);
+      await Promise.resolve();
+      piano.mode = 'guitar';
+      expect(piano.midiInputs().length === 2 && piano.midiInputSelection === 'all' &&
+        piano.midiInputChannels.size === 16, 'Toutes les entrées et les 16 canaux actifs par défaut');
+      expect(piano.midiOutput.setMuted(false), 'Sortie MIDI activée');
+      sent.length = 0;
+      const send = (input, status, note, value) => input.onmidimessage({ data: [status, note, value] });
+      send(first, 0x90, 60, 90);
+      send(second, 0x9f, 64, 80);
+      expect(engine.activeNotes.has(60) && engine.activeNotes.has(64), 'Notes de deux entrées et canaux reçues');
+      expect(sent.length === 0, 'Aucun relais MIDI vers la sortie');
+      send(first, 0x80, 60, 0);
+      send(second, 0x8f, 64, 0);
+      expect(engine.activeNotes.size === 0, 'Relâchement des notes reçues');
+
+      send(first, 0x90, 60, 90);
+      send(second, 0x91, 60, 90);
+      piano.setMidiInputSelection('port:b');
+      expect(engine.activeNotes.has(60), 'La note partagée reste active sur l’entrée retenue');
+      send(first, 0x90, 62, 90);
+      expect(!engine.activeNotes.has(62), 'Entrée non sélectionnée ignorée');
+      send(second, 0x81, 60, 0);
+      expect(!engine.activeNotes.has(60), 'Note partagée libérée après le dernier relâchement');
+      expect(piano.midiOutput.outputId === 'out' && !piano.midiOutput.muted, 'Sortie indépendante de l’entrée');
+
+      let captures = 0;
+      piano.onSustainPedal = () => { captures++; };
+      send(second, 0xb1, 64, 127);
+      expect(captures === 1, 'Pédale acceptée sur le canal actif');
+      send(second, 0x91, 65, 90);
+      piano.setMidiInputChannel(1, false);
+      expect(!engine.activeNotes.has(65), 'Note libérée si son canal est désactivé');
+      send(second, 0x91, 65, 90);
+      send(second, 0xb1, 64, 127);
+      expect(!engine.activeNotes.has(65) && captures === 1, 'Notes et pédale filtrées');
+      piano.setMidiInputChannel(1, true);
+      send(second, 0xb1, 64, 127);
+      expect(captures === 2, 'État de pédale réinitialisé après filtrage');
+
+      engine.noteOn(67);
+      send(second, 0x90, 67, 80);
+      piano.setMidiInputSelection('none');
+      expect(engine.activeNotes.has(67), 'Une note préexistante de l’application est conservée');
+      engine.noteOff(67);
+      send(second, 0x90, 68, 80);
+      expect(!engine.activeNotes.has(68), 'Aucune entrée désactive la réception');
+
+      piano.setMidiInputSelection('port:b');
+      send(second, 0x90, 69, 80);
+      second.state = 'disconnected';
+      access.inputs.delete(second.id);
+      access.onstatechange({ port: second });
+      expect(!engine.activeNotes.has(69) && piano.midiInputSelection === 'port:b' &&
+        piano.midiStatus.includes('déconnectée'), 'Déconnexion libère la note et conserve la sélection');
+      second.state = 'connected';
+      access.inputs.set(second.id, second);
+      access.onstatechange({ port: second });
+      send(second, 0x90, 70, 80);
+      expect(engine.activeNotes.has(70) && piano.midiStatus.includes('Clavier B'), 'Reconnexion de l’entrée choisie');
+      engine.clearNotes();
+      engine.noteOn(70);
+      send(second, 0x80, 70, 0);
+      expect(engine.activeNotes.has(70), 'Un relâchement MIDI ancien ne coupe pas une nouvelle note de l’application');
+      engine.clearNotes();
+
+      let invalid = false;
+      try { piano.setMidiInputChannel(16, true); } catch (error) { invalid = true; }
+      expect(invalid, 'Canal invalide refusé');
+      document.getElementById('result').textContent = 'Tous les tests de l’entrée MIDI ont réussi.';
+    } catch (error) {
+      document.getElementById('result').textContent = `ÉCHEC : ${error.stack}`;
+    }
+  })();
+</script>
+</body>
+</html>

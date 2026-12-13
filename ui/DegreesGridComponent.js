@@ -131,8 +131,11 @@ class DegreesGridComponent {
     noStroke();
     fill(AppTextPrimary);
     textSize(rf(DGBtnFont));
-    const harmonyLabel = `${appIsCompact() ? '' : 'Accords : '}${this.showSevenths ? '7ème' : 'Triades'}`;
-    if (appIsCompact()) textSize(Math.min(textSize(), textSize() * Math.max(0, harmW - 4) / textWidth(harmonyLabel)));
+    const harmonyMode = sc.type === 'pentatonic'
+      ? (this.showSevenths ? '4 sons' : '3 sons')
+      : (this.showSevenths ? '7ème' : 'Triades');
+    const harmonyLabel = `${appIsCompact() ? '' : 'Accords : '}${harmonyMode}`;
+    if (appIsCompact() || sc.type === 'pentatonic') fitTextToWidth(harmonyLabel, harmW - 4);
     text(harmonyLabel, harmX + harmW / 2, y + btnH / 2);
 
     // Indexation des 7 accords diatoniques
@@ -188,12 +191,14 @@ class DegreesGridComponent {
       const isTargetSlot = activeAnalysis && activeAnalysis.chromaticIndex === slot;
 
       // Accord prévu de l'autre famille (ex. tétrade jouée en mode triades) : la tuile affiche cet accord
-      if (isTargetSlot && activeAnalysis.isDiatonic && (!diatonicItem || diatonicItem.chord.type !== activeChord.type)) {
+      if (isTargetSlot && activeAnalysis.isDiatonic && (!diatonicItem || diatonicItem.chord.type !== activeChord.type ||
+          diatonicItem.chord.omittedFifth !== activeChord.omittedFifth)) {
         const alt = otherBySlot.get(slot);
-        if (alt && alt.chord.type === activeChord.type) diatonicItem = alt;
+        if (alt && alt.chord.type === activeChord.type && alt.chord.omittedFifth === activeChord.omittedFifth) diatonicItem = alt;
       }
       // Accord diatonique non harmonisé (sus2, sus4, add9...) : la tuile affiche l'accord joué
-      if (isTargetSlot && activeAnalysis.isDiatonic && (!diatonicItem || diatonicItem.chord.type !== activeChord.type)) {
+      if (isTargetSlot && activeAnalysis.isDiatonic && (!diatonicItem || diatonicItem.chord.type !== activeChord.type ||
+          diatonicItem.chord.omittedFifth !== activeChord.omittedFifth)) {
         diatonicItem = { chord: activeChord, roman: activeAnalysis.roman };
       }
 
@@ -212,7 +217,7 @@ class DegreesGridComponent {
       // CAS 2 : Accord DIATONIQUE
       if (diatonicItem) {
         const isPlaying = isTargetSlot && activeAnalysis.isDiatonic;
-        const isMinor = Array.of('min', 'dim', 'min7', 'm7b5', 'dim7').includes(diatonicItem.chord.type);
+        const isMinor = diatonicItem.chord.type.startsWith('min') || Array.of('dim', 'm7b5', 'dim7').includes(diatonicItem.chord.type);
 
         const card = {
           x: isPlaying ? overlayX : cardX, y: cardY, w: isPlaying ? fullWidth : cardW, h: cardH, chord: diatonicItem.chord,
@@ -257,13 +262,13 @@ class DegreesGridComponent {
       fill(AppTextPrimary);
       textSize(romanTextSize(roman, DGRomanFont * this._fontScale()));
       textStyle(BOLD);
-      if (appIsCompact()) fitTextToWidth(roman, w - 4);
+      if (appIsCompact() || this.engine.currentScale.type === 'pentatonic') fitTextToWidth(roman, w - 4);
       drawRomanText(roman, x + w / 2, y + h * 0.48);
 
       fill(DGChordInk);
       textSize(rf(DGChordFont * this._fontScale()));
       textStyle(NORMAL);
-      if (appIsCompact()) fitTextToWidth(formatMusicNotation(chordName), w - 4);
+      if (appIsCompact() || this.engine.currentScale.type === 'pentatonic') fitTextToWidth(formatMusicNotation(chordName), w - 4);
       text(formatMusicNotation(chordName), x + w / 2, y + h * 0.78);
       return;
     }

@@ -4,7 +4,7 @@ class MidiOutput {
     this.outputId = null;
     this.muted = true;
     this.channels = new Set([0]);
-    this.masterVolume = 127;
+    this.masterVolume = PNMidiMasterVolume;
     this.channelVolumes = Array(8).fill(102);
     this.drumsEnabled = false;
     this.drumPreviewEnabled = false;

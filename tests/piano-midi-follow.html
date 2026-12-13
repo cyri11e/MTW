@@ -28,8 +28,9 @@
       guitarOpenMidi: GTOpenMidi, guitarFrets: GTFrets, guitarZoneSize: GTZoneSize,
       guitarZoneStart: 0, guitarActiveLo: 0, guitarActiveHi: GTFrets
     });
-    const on = note => piano._handleMIDIMessage({ data: [144, note, 100] }, {});
-    const off = note => piano._handleMIDIMessage({ data: [128, note, 0] }, {});
+    const input = {};
+    const on = note => piano._handleMIDIMessage({ data: [144, note, 100] }, input);
+    const off = note => piano._handleMIDIMessage({ data: [128, note, 0] }, input);
     const visible = note => note >= piano.startMidi && note < piano.startMidi + piano._displayKeyCount();
     piano._buildKeys();
 

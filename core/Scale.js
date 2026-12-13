@@ -240,8 +240,8 @@ class Scale {
 
 
     /**
-   * Harmonise la gamme en empilant les tierces diatoniques (triades ou 7e)
-   * @param {boolean} includeSevenths - false = triades (I, ii, iii...), true = tétrades (IΔ7, ii7, V7...)
+   * Harmonise la gamme en accords de trois ou quatre sons.
+   * @param {boolean} includeSevenths - false = trois sons, true = quatre sons si possible
    * @returns {Array<{ degreeNumber: number, degreeLabel: string, roman: string, chord: Chord }>}
    */
   harmonize(includeSevenths = false) {
@@ -251,22 +251,30 @@ class Scale {
     const stepIndices = includeSevenths ? Array.of(0, 2, 4, 6) : Array.of(0, 2, 4);
 
     return this.notes.map((rootNote, i) => {
-      // Empilement d'une note sur deux dans la gamme
-      const stackNotes = stepIndices.map(offset => {
-        const target = this.notes.at((i + offset) % len);
-        return Note.fromPC(target.pc);
-      });
-
-      // Identification de l'accord formé (en forçant la fondamentale sur rootNote)
-      const detected = Chord.detect(stackNotes, this);
-      let chord = detected.find(c => c.root.pc === rootNote.pc) || new Chord(rootNote, stackNotes.map(n => Interval.between(rootNote, n)), { rootLetter: rootNote.forcedNote });
-
-      // Dans une pentatonique, une note sur deux ne correspond pas toujours à des tierces.
-      if (this.type === 'pentatonic' && !includeSevenths) {
-        const triad = ['maj', 'min', 'dim', 'aug']
-          .map(type => Chord.fromName(rootNote, type))
-          .find(candidate => candidate.notes.every(note => this.contains(note)));
-        if (triad) chord = triad;
+      let chord;
+      if (this.type === 'pentatonic') {
+        const findChord = (types, omitFifth = false) => {
+          for (const type of types) {
+            const candidate = omitFifth ? Chord.withoutFifth(rootNote, type) : Chord.fromName(rootNote, type);
+            if (candidate.notes.every(note => this.contains(note))) return candidate;
+          }
+          return null;
+        };
+        const three = () => findChord(['maj', 'min', 'dim', 'aug', 'sus2', 'sus4'])
+          || findChord(['min7', 'dom7', 'maj7', 'maj6', 'min6'], true);
+        chord = includeSevenths
+          ? findChord(['add9', 'minadd9', 'maj7', 'min7', 'dom7', 'm7b5', 'dim7', 'maj6', 'min6'])
+            || findChord(['maj69', 'min69', 'maj9', 'min9', 'dom9', 'min11'], true)
+            || three()
+          : three();
+        if (!chord) return null;
+      } else {
+        const stackNotes = stepIndices.map(offset => {
+          const target = this.notes.at((i + offset) % len);
+          return Note.fromPC(target.pc);
+        });
+        const detected = Chord.detect(stackNotes, this);
+        chord = detected.find(c => c.root.pc === rootNote.pc) || new Chord(rootNote, stackNotes.map(n => Interval.between(rootNote, n)), { rootLetter: rootNote.forcedNote });
       }
 
       // Force l'orthographe exacte de la gamme sur l'accord harmonisé
@@ -282,7 +290,7 @@ class Scale {
         roman,       // Notation Hooktheory (ex: "ii", "bIII", "V7", "vii°")
         chord        // Objet Chord complet (getFullName(), getNoteNames(), degrees...)
       };
-    });
+    }).filter(Boolean);
   }
 
   // --- Formate dynamiquement un degré en chiffre romain façon Hooktheory ---
@@ -296,7 +304,7 @@ class Scale {
     let baseRoman = romans.at(num) || String(num);
 
     // Détermine si l'accord est de famille mineure/diminuée (minuscule) ou majeure/dominante (MAJUSCULE)
-    const isMinorFamily = Array.of('min', 'dim', 'min7', 'm7b5', 'dim7').includes(chord.type);
+    const isMinorFamily = chord.type.startsWith('min') || Array.of('dim', 'm7b5', 'dim7').includes(chord.type);
     if (isMinorFamily) {
       baseRoman = baseRoman.toLowerCase();
     }
@@ -311,6 +319,10 @@ class Scale {
       sus4: 'sus4',
       maj7: 'Δ7',
       min7: '7',   // ii7 en minuscule = mineur 7
+      min6: '6',
+      minadd9: 'add9',
+      min69: '6/9',
+      min11: '11',
       dom7: '7',   // V7 en majuscule = dominante 7
       m7b5: 'ø7',
       dim7: '°7',
@@ -318,8 +330,8 @@ class Scale {
     };
 
     // Forme compacte : Maj → Δ (mMaj7 → mΔ7, Maj9 → Δ9)
-    const suffix = suffixes[chord.type] ?? chord.symbol.replace(/Maj/g, 'Δ');
-    return `${accidental}${baseRoman}${suffix}`;
+    const suffix = suffixes[chord.type] ?? chord.symbol.replace(/no5$/, '').replace(/Maj/g, 'Δ');
+    return `${accidental}${baseRoman}${suffix}${chord.omittedFifth ? 'no5' : ''}`;
   }
   /**
    * Calcule le degré romain, le degré chromatique (0..11) et le nom fonctionnel usuel
@@ -342,7 +354,8 @@ class Scale {
     // 1. Vérifie d'abord si l'accord est purement diatonique
     const allDiatonic = this.harmonize(false).concat(this.harmonize(true));
     const exactMatch = allDiatonic.find(
-      item => item.chord.root.pc === chord.root.pc && item.chord.type === chord.type
+      item => item.chord.root.pc === chord.root.pc && item.chord.type === chord.type &&
+        item.chord.omittedFifth === chord.omittedFifth
     );
 
     if (exactMatch) {

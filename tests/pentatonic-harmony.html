@@ -3,11 +3,15 @@
 <head><meta charset="utf-8"><title>Test harmonisation pentatonique</title></head>
 <body>
 <pre id="result">Test en cours...</pre>
+<script src="../config/AppConfig.js"></script>
 <script src="../core/TheoryData.js"></script>
 <script src="../core/Note.js"></script>
 <script src="../core/Interval.js"></script>
 <script src="../core/Scale.js"></script>
 <script src="../core/Chord.js"></script>
+<script src="../core/MusicEngine.js"></script>
+<script src="../ui/ProgressionComponent.js"></script>
+<script src="../ui/PianoComponent.js"></script>
 <script>
   try {
     const expect = (condition, message) => { if (!condition) throw new Error(message); };
@@ -21,12 +25,15 @@
     };
 
     expectChord(byRoot(triads, 0), 'maj', 'C E G');
+    expectChord(byRoot(triads, 2), 'sus2', 'D E A');
+    expectChord(byRoot(triads, 4), 'min7', 'E G D');
+    expect(byRoot(triads, 4).chord.omittedFifth &&
+      byRoot(triads, 4).chord.getFullName({ latin: false }) === 'Em7no5' &&
+      byRoot(triads, 4).roman === 'iii7no5', 'Accord sans quinte clairement identifié');
+    expectChord(byRoot(triads, 7), 'sus2', 'G A D');
     expectChord(byRoot(triads, 9), 'min', 'A C E');
     expect(byRoot(triads, 0).roman === 'I' && byRoot(triads, 9).roman === 'vi',
       'Chiffres romains des triades');
-    expect(byRoot(triads, 4).chord.notes.map(n => n.pc).join(',') === '4,9,2',
-      'Empilement conservé sans triade complète');
-
     const minor = Scale.fromName('A', 'pentatonic', 5).harmonize();
     expectChord(byRoot(minor, 9), 'min', 'A C E');
     expectChord(byRoot(minor, 0), 'maj', 'C E G');
@@ -36,8 +43,46 @@
     expectChord(byRoot(flat, 7), 'min', 'G Bb D');
 
     const sevenths = major.harmonize(true);
-    expect(byRoot(sevenths, 0).chord.notes.map(n => n.pc).join(',') === '0,4,9,2',
-      'Harmonisation en septièmes inchangée');
+    expectChord(byRoot(sevenths, 0), 'add9', 'C E G D');
+    expectChord(byRoot(sevenths, 9), 'min7', 'A C E G');
+    expectChord(byRoot(sevenths, 2), 'sus2', 'D E A');
+    expectChord(byRoot(sevenths, 4), 'min11', 'E G D A');
+    expect(byRoot(sevenths, 4).chord.omittedFifth &&
+      byRoot(sevenths, 4).chord.getFullName({ latin: false }) === 'Em11no5' &&
+      byRoot(sevenths, 4).roman === 'iii11no5',
+      'Le mineur 11 sans quinte est limité à la proposition pentatonique');
+    for (let mode = 1; mode <= 5; mode++) {
+      const scale = Scale.fromName('C', 'pentatonic', mode);
+      for (const item of scale.harmonize().concat(scale.harmonize(true))) {
+        expect(item.chord.root.pc === scale.notes[item.degreeNumber - 1].pc &&
+          item.chord.inversion === 0 && item.chord.notes.every(note => scale.contains(note)),
+          `Fondamentale et notes de la gamme respectées pour le mode ${mode}`);
+      }
+    }
+
+    const omitted = byRoot(triads, 4).chord;
+    expect(Chord.detect(omitted.notes, major).every(chord => !chord.omittedFifth),
+      'La reconnaissance générale ne propose pas les accords sans quinte');
+    const ambiguous = Chord.withoutFifth('C', 'maj6');
+    expect(Chord.detect(ambiguous.notes, major)[0].getFullName({ latin: false }) === 'Am',
+      'La reconnaissance enharmonique existante reste inchangée');
+    const progression = Object.create(ProgressionComponent.prototype);
+    const restored = progression._deserializeChord(progression._serializeChord(omitted));
+    expect(restored.getFullName({ latin: false }) === 'Em7no5' &&
+      restored.notes.map(note => note.pc).join(',') === '4,7,2',
+      'La sauvegarde conserve la fondamentale et la quinte omise');
+    const restored11 = progression._deserializeChord(progression._serializeChord(byRoot(sevenths, 4).chord));
+    expect(restored11.getFullName({ latin: false }) === 'Em11no5' &&
+      restored11.notes.map(note => note.pc).join(',') === '4,7,2,9',
+      'La sauvegarde conserve le mineur 11 sans quinte');
+    const guitar = Object.create(PianoComponent.prototype);
+    Object.assign(guitar, {
+      guitarOpenMidi: [64, 59, 55, 50, 45, 40], guitarZoneStart: 0,
+      guitarZoneSize: 13, guitarActiveLo: 0, guitarActiveHi: 12
+    });
+    const voiced = guitar._voiceGuitar(omitted.notes.map(note => note.pc), true);
+    expect(voiced.length > 0 && voiced[0] % 12 === omitted.root.pc,
+      'Le voicing pentatonique conserve la fondamentale à la basse');
     const diatonic = Scale.fromName('C', 'major', 1).harmonize();
     expect(diatonic.map(item => item.chord.type).join(',') === 'maj,min,min,maj,maj,min,dim',
       'Harmonisation de la gamme majeure inchangée');

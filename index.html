@@ -54,24 +54,18 @@
             <div id="bg-color" class="bg-swatches" role="radiogroup" aria-label="Couleur de fond"></div>
           </div>
           <label class="midi-drums"><input id="jazz-recognition" type="checkbox"> Reconnaissance jazz : tolère une note en trop (Maj+J)</label>
-          <label class="midi-drums">Pastilles
-            <select id="dot-mode">
-              <option value="dot">Pastilles</option>
-              <option value="degree">Pastilles avec degrés</option>
-              <option value="none">Aucune pastille</option>
-            </select> (Maj+D)</label>
           <details class="midi-panel" open>
           <summary>Sortie MIDI</summary>
           <div class="midi-panel-body">
-          <div>
+          <div class="midi-device">
             <label for="midi-output">Appareil</label>
             <select id="midi-output"></select>
           </div>
           <div class="midi-mixer">
             <label class="midi-volume-control midi-master-volume">
               <span>Général</span>
-              <input id="midi-master-volume" type="range" min="0" max="127" value="127" aria-label="Volume général">
-              <output for="midi-master-volume">100 %</output>
+              <input id="midi-master-volume" type="range" min="0" max="127" value="102" aria-label="Volume général">
+              <output for="midi-master-volume">80 %</output>
             </label>
             <fieldset>
             <legend>Canaux de sortie</legend>
@@ -89,6 +83,37 @@
           </div>
           <small>Glisser verticalement ou utiliser les flèches. Volume général : canaux actifs et batterie (MIDI CC 7).</small>
           <p id="midi-output-status" role="status"></p>
+          </div>
+          </details>
+          <details class="midi-panel" open>
+          <summary>Entrée MIDI</summary>
+          <div class="midi-panel-body">
+          <div class="midi-device">
+            <label for="midi-input">Appareil</label>
+            <select id="midi-input"></select>
+          </div>
+          <fieldset class="midi-input-fieldset">
+            <legend>Canaux d'entrée</legend>
+            <div class="midi-input-channels">
+              <label><input type="checkbox" value="0"> 1</label>
+              <label><input type="checkbox" value="1"> 2</label>
+              <label><input type="checkbox" value="2"> 3</label>
+              <label><input type="checkbox" value="3"> 4</label>
+              <label><input type="checkbox" value="4"> 5</label>
+              <label><input type="checkbox" value="5"> 6</label>
+              <label><input type="checkbox" value="6"> 7</label>
+              <label><input type="checkbox" value="7"> 8</label>
+              <label><input type="checkbox" value="8"> 9</label>
+              <label><input type="checkbox" value="9"> 10</label>
+              <label><input type="checkbox" value="10"> 11</label>
+              <label><input type="checkbox" value="11"> 12</label>
+              <label><input type="checkbox" value="12"> 13</label>
+              <label><input type="checkbox" value="13"> 14</label>
+              <label><input type="checkbox" value="14"> 15</label>
+              <label><input type="checkbox" value="15"> 16</label>
+            </div>
+          </fieldset>
+          <p id="midi-input-status" role="status"></p>
           </div>
           </details>
         </div>

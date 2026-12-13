@@ -136,6 +136,9 @@ function _closeOnOutsideClick(dialog) {
 function _setupMidiSettings() {
   const dialog = document.getElementById('midi-settings');
   _closeOnOutsideClick(dialog);
+  const inputSelect = document.getElementById('midi-input');
+  const inputStatus = document.getElementById('midi-input-status');
+  const inputChannels = dialog.querySelectorAll('.midi-input-channels input[type="checkbox"]');
   const select = document.getElementById('midi-output');
   const status = document.getElementById('midi-output-status');
   const channels = dialog.querySelectorAll('.midi-channels input[type="checkbox"]');
@@ -168,13 +171,9 @@ function _setupMidiSettings() {
     swatches.forEach((btn, i) => btn.setAttribute('aria-checked', String(AppBgChoices[i].value === AppCanvasBg)));
   }
   refreshSwatches();
-  const dotMode = document.getElementById('dot-mode');
-  dotMode.value = engine.dotMode;
-  dotMode.addEventListener('change', () => engine.setDotMode(dotMode.value));
   engine.subscribe((_, eventType) => {
     if (eventType === 'settingsChanged') {
       jazz.checked = engine.jazzRecognition;
-      dotMode.value = engine.dotMode;
     }
   });
   const masterVolume = document.getElementById('midi-master-volume');
@@ -187,6 +186,18 @@ function _setupMidiSettings() {
     input.title = 'Glisser verticalement ou utiliser les flèches';
   };
   const update = () => {
+    const inputs = piano.midiInputs();
+    inputSelect.replaceChildren();
+    inputSelect.add(new Option('Toutes les entrées', 'all'));
+    inputSelect.add(new Option('Aucune entrée', 'none'));
+    for (const input of inputs) inputSelect.add(new Option(input.name || input.id, `port:${input.id}`));
+    if (piano.midiInputSelection.startsWith('port:') &&
+        !inputs.some(input => `port:${input.id}` === piano.midiInputSelection)) {
+      inputSelect.add(new Option('Entrée déconnectée', piano.midiInputSelection));
+    }
+    inputSelect.value = piano.midiInputSelection;
+    for (const input of inputChannels) input.checked = piano.midiInputChannels.has(Number(input.value));
+    inputStatus.textContent = piano.midiStatus;
     const outputs = piano.midiOutput.outputs();
     select.replaceChildren();
     if (!outputs.length) {
@@ -202,9 +213,13 @@ function _setupMidiSettings() {
     for (const input of channelVolumes) {
       updateVolume(input, piano.midiOutput.channelVolumes[Number(input.dataset.channel)]);
     }
-    status.textContent = piano.midiOutput.error || (!outputs.length ? piano.midiStatus : '');
+    status.textContent = piano.midiOutput.error || (!outputs.length ? 'Aucune sortie MIDI disponible.' : '');
     if (typeof piano.onRhythmOutputChange === 'function') piano.onRhythmOutputChange();
   };
+  inputSelect.addEventListener('change', () => piano.setMidiInputSelection(inputSelect.value));
+  for (const input of inputChannels) {
+    input.addEventListener('change', () => piano.setMidiInputChannel(Number(input.value), input.checked));
+  }
   select.addEventListener('change', () => piano.midiOutput.selectOutput(select.value));
   for (const input of channels) {
     input.addEventListener('change', () => piano.midiOutput.setChannel(Number(input.value), input.checked));
@@ -991,7 +1006,7 @@ function mousePressed(event) {
       if (!selected) engine.clearNotes();
       let voiced = selected
         ? Array.from(engine.activeNotes.keys()).filter(note => typeof note === 'number').sort((a, b) => a - b)
-        : piano.voiceChord(gridAction.chord);
+        : piano.voiceChord(gridAction.chord, { rootPosition: engine.currentScale.type === 'pentatonic' });
       if (!voiced.length) {
         let prevMidi = -1;
         voiced = gridAction.chord.notes.map(note => {
@@ -1003,7 +1018,7 @@ function mousePressed(event) {
       }
       if (!selected) {
         for (const midi of voiced) engine.noteOn(midi);
-        if (piano.mode === 'guitar') engine.selectGridChord(gridAction.chord);
+        if (piano.mode === 'guitar' || engine.currentScale.type === 'pentatonic') engine.selectGridChord(gridAction.chord);
       }
       if (!piano.maximized) {
         progression.startExternalDrag(gridAction.chord, gridAction.card, gridAction.zoom, mouseX, mouseY, voiced);

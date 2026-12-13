@@ -156,6 +156,35 @@
     engine.clearNotes();
     expect(engine.currentChord === null && engine._gridChord === null, 'Effacer les notes abandonne la sélection');
 
+    engine.setScale('C', 'pentatonic');
+    const pentaChord = engine.getDiatonicChords(true).find(item => item.chord.root.pc === 4).chord;
+    const pentaCard = { x: bounds.x + 500, y: bounds.y + 40, w: 60, h: 60, chord: pentaChord };
+    piano.mode = 'piano';
+    piano.voiceChord = (selected, options) => {
+      expect(options.rootPosition, 'La pentatonique demande la fondamentale à la basse');
+      return [64, 67, 74, 81];
+    };
+    degreesGrid.degreeCards = [pentaCard];
+    degreesGrid.zoomedCard = null;
+    click(pentaCard);
+    expect(engine.currentChord?.getFullName({ latin: false }) === 'Em11no5' &&
+      engine.currentChord.omittedFifth && engine.currentChord.inversion === 0,
+      'Le clic conserve l’accord pentatonique sans quinte au lieu de changer sa reconnaissance');
+    expect(engine.detectedChords[0]?.getFullName({ latin: false }) === 'A7sus4',
+      'La reconnaissance générale conserve son analyse habituelle');
+    engine.clearNotes();
+    [64, 67, 74, 81].forEach(note => engine.noteOn(note));
+    expect(engine.currentChord?.getFullName({ latin: false }) === 'A7sus4',
+      'Le jeu manuel conserve la reconnaissance habituelle');
+    progression.addChordObject(pentaChord, 0, false, [64, 67, 74, 81]);
+    window.RIGHT = 'right';
+    progression._headerLayout = () => ({ playW: 0, bpmW: 0, capW: 0, clrW: 0, gap: 0 });
+    progression._iconButtonRects = () => ({ load: { x: 0, w: 0 }, save: { x: 0, w: 0 } });
+    progression._expandBtnRect = () => ({ x: 0, w: 0 });
+    progression.handleMousePressed(440, 250, 0);
+    expect(engine.currentChord?.getFullName({ latin: false }) === 'Em11no5',
+      'Le clic sur le séquenceur conserve aussi l’accord pentatonique choisi');
+
     document.getElementById('result').textContent = 'Tous les tests de sélection de la grille ont réussi.';
   } catch (error) {
     document.getElementById('result').textContent = `ÉCHEC : ${error.stack || error}`;

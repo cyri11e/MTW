@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>Test paramètres MIDI</title></head>
+<body>
+<pre id="result">Test en cours...</pre>
+<dialog id="midi-settings">
+  <input id="jazz-recognition" type="checkbox">
+  <div id="bg-color"></div>
+  <select id="midi-input"></select>
+  <div class="midi-input-channels">
+    <input type="checkbox" value="0">
+    <input type="checkbox" value="15">
+  </div>
+  <p id="midi-input-status"></p>
+  <select id="midi-output"></select>
+  <label class="midi-volume-control"><input id="midi-master-volume" type="range"><output></output></label>
+  <div class="midi-channels"><input type="checkbox" value="0"></div>
+  <p id="midi-output-status"></p>
+</dialog>
+<script src="../config/AppConfig.js"></script>
+<script src="../core/TheoryData.js"></script>
+<script src="../core/Note.js"></script>
+<script src="../core/Interval.js"></script>
+<script src="../core/Scale.js"></script>
+<script src="../core/Chord.js"></script>
+<script src="../core/MusicEngine.js"></script>
+<script src="../core/MidiOutput.js"></script>
+<script src="../ui/PianoComponent.js"></script>
+<script src="../sketch.js"></script>
+<script>
+  try {
+    const expect = (condition, message) => { if (!condition) throw new Error(message); };
+    const first = { id: 'a', name: 'Clavier A', state: 'connected' };
+    const second = { id: 'b', name: 'Clavier B', state: 'connected' };
+    engine = new MusicEngine();
+    piano = Object.assign(Object.create(PianoComponent.prototype), {
+      engine, midiOutput: new MidiOutput(engine), midiStatus: 'MIDI : 2 entrées',
+      midiAccess: { inputs: new Map([[first.id, first], [second.id, second]]) },
+      midiInputSelection: 'all', midiInputChannels: new Set(Array.from({ length: 16 }, (_, i) => i)),
+      sustainPedals: new WeakMap(), _midiHeldNotes: new Map(), _midiOwnedNotes: new Set(),
+      velocities: new Map(), _setPianoZoneHover() {}
+    });
+    _setupMidiSettings();
+    const input = document.getElementById('midi-input');
+    const channel = document.querySelector('.midi-input-channels input[value="15"]');
+    expect(input.value === 'all' && channel.checked, 'Entrées et canaux activés par défaut');
+    expect([...input.options].some(option => option.value === 'port:b'), 'Entrée MIDI disponible dans la liste');
+    input.value = 'port:b';
+    input.dispatchEvent(new Event('change'));
+    expect(piano.midiInputSelection === 'port:b' && piano.midiStatus.includes('Clavier B'),
+      'Le sélecteur choisit une entrée');
+    channel.click();
+    expect(!piano.midiInputChannels.has(15) && piano.midiOutput.channels.has(0),
+      'Le filtre d’entrée ne modifie pas les canaux de sortie');
+    second.state = 'disconnected';
+    piano.midiAccess.inputs.delete('b');
+    piano._pruneMidiInputState(second);
+    piano._updateMidiInputStatus();
+    piano.onMidiOutputChange();
+    expect(input.value === 'port:b' && document.getElementById('midi-input-status').textContent.includes('déconnectée'),
+      'Une entrée absente reste sélectionnée et signalée');
+    document.getElementById('result').textContent = 'Tous les tests des paramètres MIDI ont réussi.';
+  } catch (error) {
+    document.getElementById('result').textContent = `ÉCHEC : ${error.stack}`;
+  }
+</script>
+</body>
+</html>

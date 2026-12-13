@@ -4,8 +4,16 @@
 <body>
 <pre id="result">Test en cours...</pre>
 <dialog id="midi-settings">
+  <input id="jazz-recognition" type="checkbox">
+  <div id="bg-color"></div>
+  <select id="midi-input"></select>
+  <div class="midi-input-channels">
+    <input type="checkbox" value="0">
+    <input type="checkbox" value="1">
+  </div>
+  <p id="midi-input-status"></p>
   <select id="midi-output"></select>
-  <label class="midi-volume-control"><input id="midi-master-volume" type="range" min="0" max="127" value="127"><output></output></label>
+  <label class="midi-volume-control"><input id="midi-master-volume" type="range" min="0" max="127" value="102"><output></output></label>
   <div class="midi-channels">
     <input type="checkbox" value="0">
     <input type="checkbox" value="1">
@@ -58,15 +66,15 @@
     const second = { id: 'second', name: 'Autre', state: 'connected',
       send: data => ((data[0] & 0xf0) === 0xb0 ? secondControls : secondMessages).push([...data]) };
     const access = { outputs: new Map([[first.id, first], [second.id, second]]) };
-    const engine = new MusicEngine();
+    engine = new MusicEngine();
     const output = new MidiOutput(engine);
-    expect(output.masterVolume === 127 && output.channelVolumes.every(volume => volume === 102),
-      'Volume général à 100 % et huit canaux à 80 % par défaut');
+    expect(output.masterVolume === 102 && output.channelVolumes.every(volume => volume === 102),
+      'Volume général et huit canaux à 80 % par défaut');
     output.updateAccess(access);
     engine.noteOn(60);
     expect(output.muted && messages.length === 0, 'Sortie muette par défaut');
     expect(output.setMuted(false), 'Activation avec sortie et canal disponibles');
-    same(controls, [[0xb0, 7, 102]], 'Le volume initial à 80 % est transmis au canal');
+    same(controls, [[0xb0, 7, 82]], 'Les volumes général et du canal sont combinés');
     same(messages, [[0x90, 60, 100]], 'Activation d’une note interne maintenue');
     output.setChannel(2, true);
     same(messages.at(-1), [0x92, 60, 100], 'Ajout d’un canal pendant une note');
@@ -196,7 +204,12 @@
     same(messages, [[0x80, 60, 0]], 'Une tenue raccourcie libère uniquement sa note MIDI');
     engine.clearNotes();
 
-    piano = { midiOutput: output, midiStatus: 'Test', _setPianoZoneHover() {} };
+    piano = Object.assign(Object.create(PianoComponent.prototype), {
+      engine, midiOutput: output, midiStatus: 'Test', midiAccess: { inputs: new Map() },
+      midiInputSelection: 'all', midiInputChannels: new Set(Array.from({ length: 16 }, (_, i) => i)),
+      sustainPedals: new WeakMap(), _midiHeldNotes: new Map(), _midiOwnedNotes: new Set(),
+      velocities: new Map(), _setPianoZoneHover() {}
+    });
     _setupMidiSettings();
     _setupRhythmSettings();
     output.onChange = () => piano.onMidiOutputChange();

@@ -31,6 +31,20 @@ class PianoComponent {
     this.onRhythmSettings = null;
     this.onSustainPedal = null;
     this.sustainPedals = new WeakMap();
+    this.midiAccess = null;
+    this.midiInputSelection = 'all';
+    this.midiInputChannels = new Set(Array.from({ length: 16 }, (_, i) => i));
+    this._midiHeldNotes = new Map();
+    this._midiOwnedNotes = new Set();
+    engine.subscribe((_, type, details) => {
+      if (type !== 'notesChanged') return;
+      if (details?.action === 'clear') {
+        this._midiHeldNotes.clear();
+        this._midiOwnedNotes.clear();
+      } else if (details?.action === 'off') {
+        this._midiOwnedNotes.delete(details.midi);
+      }
+    });
 
     this.mode = 'piano';
     this.maximized = false;
@@ -169,12 +183,12 @@ class PianoComponent {
   }
 
   // Voicing d'un accord adapté à la zone visible : renvoie la liste des notes MIDI à jouer
-  voiceChord(chord) {
+  voiceChord(chord, { rootPosition = false } = {}) {
     const pcs = chord.notes.map(n => n.pc);
-    return this.mode === 'guitar' ? this._voiceGuitar(pcs) : this._voicePiano(pcs);
+    return this.mode === 'guitar' ? this._voiceGuitar(pcs, rootPosition) : this._voicePiano(pcs, rootPosition);
   }
 
-  _voiceGuitar(pcs) {
+  _voiceGuitar(pcs, rootPosition = false) {
     const set = new Set(pcs);
     const lo = Math.max(this.guitarZoneStart, this.guitarActiveLo);
     const hi = Math.min(this.guitarZoneStart + this.guitarZoneSize - 1, this.guitarActiveHi);
@@ -184,11 +198,14 @@ class PianoComponent {
         if (set.has((open + fret) % 12)) out.add(open + fret);
       }
     }
-    return [...out].sort((a, b) => a - b);
+    const notes = [...out].sort((a, b) => a - b);
+    if (!rootPosition) return notes;
+    const bass = notes.find(note => note % 12 === pcs[0]);
+    return bass === undefined ? [] : notes.filter(note => note >= bass);
   }
 
   // Main gauche : octave sur la fondamentale ; main droite : accord dont le renversement épouse la zone
-  _voicePiano(pcs) {
+  _voicePiano(pcs, rootPosition = false) {
     const all = [...this.whiteKeys, ...this.blackKeys].map(k => k.midi);
     let lo = Math.min(...all), hi = Math.max(...all);
     if (this.pianoActiveLo !== null) {
@@ -228,7 +245,7 @@ class PianoComponent {
       const right = rightHand(b + 1);
       if (right && right[0] > b) return [b, ...right];
     }
-    return rightHand(lo) || [];
+    return rootPosition ? [] : rightHand(lo) || [];
   }
 
   // En lecture de séquence, seules les notes jouées sont annotées
@@ -453,6 +470,91 @@ class PianoComponent {
     }
   }
 
+  midiInputs() {
+    return this.midiAccess
+      ? Array.from(this.midiAccess.inputs.values()).filter(port => port.state !== 'disconnected')
+      : [];
+  }
+
+  _acceptMidiInput(input, channel) {
+    const selection = this.midiInputSelection ?? 'all';
+    return input.state !== 'disconnected' && selection !== 'none' &&
+      (selection === 'all' || selection === `port:${input.id}`) &&
+      (!this.midiInputChannels || this.midiInputChannels.has(channel));
+  }
+
+  setMidiInputSelection(selection) {
+    if (selection !== 'all' && selection !== 'none' &&
+        !this.midiInputs().some(port => `port:${port.id}` === selection)) {
+      throw new Error('Entrée MIDI indisponible.');
+    }
+    this.midiInputSelection = selection;
+    this._pruneMidiInputState();
+    this._updateMidiInputStatus();
+    if (typeof this.onMidiOutputChange === 'function') this.onMidiOutputChange();
+    if (typeof redraw === 'function') redraw();
+  }
+
+  setMidiInputChannel(channel, enabled) {
+    if (!Number.isInteger(channel) || channel < 0 || channel > 15) {
+      throw new Error('Canal MIDI d’entrée invalide.');
+    }
+    if (enabled) this.midiInputChannels.add(channel);
+    else this.midiInputChannels.delete(channel);
+    this._pruneMidiInputState();
+    if (typeof this.onMidiOutputChange === 'function') this.onMidiOutputChange();
+    if (typeof redraw === 'function') redraw();
+  }
+
+  _releaseMidiNote(input, channel, midi) {
+    const channels = this._midiHeldNotes?.get(input);
+    const notes = channels?.get(channel);
+    if (!notes?.delete(midi)) return;
+    if (!notes.size) channels.delete(channel);
+    if (!channels.size) this._midiHeldNotes.delete(input);
+    const heldElsewhere = [...this._midiHeldNotes.values()]
+      .some(otherChannels => [...otherChannels.values()].some(otherNotes => otherNotes.has(midi)));
+    if (!heldElsewhere) {
+      if (this._midiOwnedNotes?.delete(midi)) {
+        this.velocities.delete(midi);
+        this.engine.noteOff(midi);
+      }
+    }
+  }
+
+  _pruneMidiInputState(disconnected = null) {
+    for (const [input, channels] of this._midiHeldNotes ?? []) {
+      for (const [channel, notes] of channels) {
+        if (input === disconnected || !this._acceptMidiInput(input, channel)) {
+          for (const midi of [...notes]) this._releaseMidiNote(input, channel, midi);
+        }
+      }
+    }
+    const inputs = new Set([...this.midiInputs(), ...(disconnected ? [disconnected] : [])]);
+    for (const input of inputs) {
+      const channels = this.sustainPedals.get(input);
+      if (!channels) continue;
+      for (const channel of channels) {
+        if (input === disconnected || !this._acceptMidiInput(input, channel)) channels.delete(channel);
+      }
+      if (!channels.size) this.sustainPedals.delete(input);
+    }
+  }
+
+  _updateMidiInputStatus() {
+    const inputs = this.midiInputs();
+    const selection = this.midiInputSelection ?? 'all';
+    if (selection === 'none') this.midiStatus = 'MIDI : Entrée désactivée';
+    else if (selection !== 'all') {
+      const selected = inputs.find(input => `port:${input.id}` === selection);
+      this.midiStatus = selected ? `MIDI : ${selected.name || selected.id}` : 'MIDI : Entrée déconnectée';
+    } else {
+      this.midiStatus = inputs.length > 0
+        ? `MIDI : ${inputs.length === 1 ? inputs[0].name || inputs[0].id : `${inputs.length} entrées`}`
+        : 'MIDI : Aucun clavier détecté';
+    }
+  }
+
   _initWebMIDI() {
     if (typeof navigator === 'undefined' || !navigator.requestMIDIAccess) {
       this.midiStatus = 'MIDI : Non supporté';
@@ -461,19 +563,18 @@ class PianoComponent {
 
     navigator.requestMIDIAccess()
       .then((access) => {
+        this.midiAccess = access;
         this.midiOutput.updateAccess(access);
-        const inputs = Array.from(access.inputs.values());
-        this.midiStatus = inputs.length > 0 ? `MIDI : ${inputs[0].name}` : 'MIDI : Aucun clavier détecté';
-        inputs.forEach(input => { input.onmidimessage = (msg) => this._handleMIDIMessage(msg, input); });
+        this._updateMidiInputStatus();
+        this.midiInputs().forEach(input => { input.onmidimessage = (msg) => this._handleMIDIMessage(msg, input); });
 
         access.onstatechange = (event) => {
           this.midiOutput.updateAccess(access);
           if (event.port.type === 'input' && event.port.state === 'disconnected') {
-            this.sustainPedals.delete(event.port);
+            this._pruneMidiInputState(event.port);
           }
-          const updatedInputs = Array.from(access.inputs.values());
-          this.midiStatus = updatedInputs.length > 0 ? `MIDI : ${updatedInputs[0].name}` : 'MIDI : Déconnecté';
-          updatedInputs.forEach(input => { input.onmidimessage = (msg) => this._handleMIDIMessage(msg, input); });
+          this._updateMidiInputStatus();
+          this.midiInputs().forEach(input => { input.onmidimessage = (msg) => this._handleMIDIMessage(msg, input); });
           if (typeof this.onMidiOutputChange === 'function') this.onMidiOutputChange();
           if (typeof redraw === 'function') redraw();
         };
@@ -490,21 +591,29 @@ class PianoComponent {
   _handleMIDIMessage(message, input) {
     const [status, midi, velocity] = message.data;
     const command = status & 0xf0;
+    const channel = status & 0x0f;
+    if (!this._acceptMidiInput(input, channel)) return;
 
     if (command === 144 && velocity > 0) {
+      this._midiHeldNotes ??= new Map();
+      this._midiOwnedNotes ??= new Set();
+      let channels = this._midiHeldNotes.get(input);
+      if (!channels) this._midiHeldNotes.set(input, channels = new Map());
+      let notes = channels.get(channel);
+      if (!notes) channels.set(channel, notes = new Set());
+      notes.add(midi);
+      if (!this.engine.activeNotes.has(midi)) this._midiOwnedNotes.add(midi);
       this.velocities.set(midi, velocity);
-      this.engine.noteOn(midi, { source: 'midi' });
+      this.engine.noteOn(midi, { source: 'midi', velocity });
       if (this.mode === 'piano') this._followMidiNotes(midi);
     } else if (command === 128 || (command === 144 && velocity === 0)) {
-      this.velocities.delete(midi);
-      this.engine.noteOff(midi);
+      this._releaseMidiNote(input, channel, midi);
     } else if (command === 176 && midi === 64) {
       let channels = this.sustainPedals.get(input);
       if (!channels) {
         channels = new Set();
         this.sustainPedals.set(input, channels);
       }
-      const channel = status & 0x0f;
       const wasPressed = channels.has(channel);
       const isPressed = velocity >= 64;
       if (isPressed) channels.add(channel);

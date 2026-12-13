@@ -20,6 +20,7 @@ class Chord {
     this.label = identified.label || 'Accord personnalisé';
     this.symbol = identified.symbol ?? '';
     this.inversion = options.inversion || 0;
+    this.omittedFifth = Boolean(options.omittedFifth);
   }
 
   static fromName(root, type = 'maj') {
@@ -32,6 +33,25 @@ class Chord {
       type: cleanType,
       label: chordDef.label,
       symbol: chordDef.symbol
+    });
+  }
+
+  static withoutFifth(root, type) {
+    const chord = type === 'min11'
+      ? new Chord(root, ['1', 'b3', '5', 'b7', '11'].map(degree => Interval.fromDegree(degree)), {
+        type: 'min11', label: 'Mineur 11', symbol: 'm11'
+      })
+      : Chord.fromName(root, type);
+    const intervals = chord.intervals.filter(interval => interval.toDegree() !== '5');
+    if (intervals.length !== chord.intervals.length - 1 || intervals.length < 3) {
+      throw new Error("Impossible d'omettre la quinte de cet accord.");
+    }
+    return new Chord(chord.root, intervals, {
+      rootLetter: chord.rootLetter,
+      type: chord.type,
+      label: `${chord.label} sans quinte`,
+      symbol: `${chord.symbol}no5`,
+      omittedFifth: true
     });
   }
 
