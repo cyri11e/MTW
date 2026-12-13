@@ -33,9 +33,12 @@ class PianoComponent {
     this.sustainPedals = new WeakMap();
 
     this.mode = 'piano';
+    this.maximized = false;
+    this.onMaximizeChange = null;
     this.lockViewMode = false;
     this.guitarOpenMidi = GTOpenMidi;
     this.guitarFrets = GTFrets;
+    this.guitarBaseZoneSize = GTZoneSize;
     this.guitarZoneSize = GTZoneSize;
     this.guitarZoneStart = 0;
     this.guitarActiveLo = 0;
@@ -284,6 +287,7 @@ class PianoComponent {
     );
     this._pendingFret = null;
     this._lastActiveSig = '';
+    if (this.maximized) this._buildKeys();
   }
 
   _maxZoneStart() {
@@ -339,6 +343,14 @@ class PianoComponent {
   }
 
   _displayKeyCount() {
+    const normal = this._normalKeyCount();
+    if (!this.maximized) return normal;
+    const maxScale = (ry(PNY + PNH) - ry(PNMaxY)) / ry(PNH);
+    const visible = Math.ceil(normal / maxScale / 12) * 12;
+    return Math.min(normal, Math.max(visible, (this.midiMinimumOctaves || 0) * 12));
+  }
+
+  _normalKeyCount() {
     return Math.min(PNMaxKeys, this._displayOctaves() * 12);
   }
 
@@ -373,6 +385,17 @@ class PianoComponent {
   _buildKeys() {
     this.whiteKeys = [];
     this.blackKeys = [];
+    const baseZoneSize = this.guitarBaseZoneSize ?? GTZoneSize;
+    this.guitarZoneSize = baseZoneSize;
+    if (this.maximized && this.mode === 'guitar') {
+      const fixedHeight = ry(GTSliderH) + ry(GTStripH) + ry(GTGap);
+      const normalBody = ry(PNH) - fixedHeight;
+      const availableBody = ry(PNY + PNH) - ry(PNMaxY) - fixedHeight;
+      this.guitarZoneSize = Math.ceil(baseZoneSize / (availableBody / normalBody));
+      this.height = normalBody * baseZoneSize / this.guitarZoneSize + fixedHeight;
+      this.y = ry(PNY + PNH) - this.height;
+    }
+    this.guitarZoneStart = Math.max(0, Math.min(this._maxZoneStart(), this.guitarZoneStart ?? 0));
     const totalSemitones = this._displayKeyCount();
     this._setPianoStart(this.startMidi);
     const isBlack = [false, true, false, true, false, false, true, false, true, false, true, false];
@@ -380,6 +403,17 @@ class PianoComponent {
     let whiteCount = 0;
     for (let i = 0; i < totalSemitones; i++) {
       if (!isBlack[(this.startMidi + i) % 12]) whiteCount++;
+    }
+
+    if (this.maximized && this.mode === 'piano') {
+      const normalCount = this._normalKeyCount();
+      const normalStart = Math.min(this.startMidi, PNPianoMidiMax + 1 - normalCount);
+      let normalWhiteCount = 0;
+      for (let i = 0; i < normalCount; i++) {
+        if (!isBlack[(normalStart + i) % 12]) normalWhiteCount++;
+      }
+      this.height = ry(PNH) * normalWhiteCount / whiteCount;
+      this.y = ry(PNY + PNH) - this.height;
     }
 
     const whiteW = this.width / whiteCount;
@@ -484,18 +518,20 @@ class PianoComponent {
     let clearW = rx(PNClearBtnW);
     let octW = rx(PNOctBoxW);
     let swW = octW;
+    let zoomW = ry(PNHoldBtnH);
     if (appIsCompact()) {
       holdW = Math.max(holdW, PNCompactHoldW);
       midiW = Math.max(midiW, PNCompactMidiW);
       clearW = Math.max(clearW, PNCompactClearW);
       octW = Math.max(octW, PNCompactOctW);
       swW = Math.max(swW, PNCompactSwitchW);
-      const factor = Math.min(1, (this.width - gap * 6) / (holdW + 3 * midiW + clearW + octW + swW));
+      const factor = Math.min(1, (this.width - gap * 7) / (holdW + 3 * midiW + clearW + octW + swW + zoomW));
       holdW *= factor;
       midiW *= factor;
       clearW *= factor;
       octW *= factor;
       swW *= factor;
+      zoomW *= factor;
     }
     const holdX = this.x + this.width - holdW;
     const soundX = holdX - gap - midiW;
@@ -504,7 +540,8 @@ class PianoComponent {
     const clearX = rhythmX - gap - clearW;
     const octX = clearX - gap - octW;
     const swX = octX - gap - swW;
-    return { holdW, holdX, midiW, soundX, settingsX, rhythmX, clearW, clearX, octW, octX, swW, swX };
+    const zoomX = swX - gap - zoomW;
+    return { holdW, holdX, midiW, soundX, settingsX, rhythmX, clearW, clearX, octW, octX, swW, swX, zoomW, zoomX };
   }
 
   // Commutateurs dans la colonne de gauche : A (fonction des notes de l'accord) et œil en haut ; D et N en bas
@@ -630,7 +667,14 @@ class PianoComponent {
     this._rightHeld = false;
     const btnH = ry(PNHoldBtnH);
     const btnY = this.y - btnH - ry(0.8);
-    const { holdW, holdX, midiW, soundX, settingsX, rhythmX, clearW, clearX, octW, octX, swW, swX } = this._controlLayout();
+    const { holdW, holdX, midiW, soundX, settingsX, rhythmX, clearW, clearX, octW, octX, swW, swX, zoomW, zoomX } = this._controlLayout();
+
+    if (mx >= zoomX && mx <= zoomX + zoomW && my >= btnY && my <= btnY + btnH) {
+      this.maximized = !this.maximized;
+      if (this.onMaximizeChange) this.onMaximizeChange();
+      if (typeof redraw === 'function') redraw();
+      return true;
+    }
 
     if (mx >= soundX && mx <= soundX + midiW && my >= btnY && my <= btnY + btnH) {
       if (!this.midiOutput.setMuted(!this.midiOutput.muted) && this.onMidiSettings) this.onMidiSettings();
@@ -656,6 +700,7 @@ class PianoComponent {
       } else {
         this.mode = this.mode === 'piano' ? 'guitar' : 'piano';
         this._lastActiveSig = '';
+        if (this.maximized) this._buildKeys();
       }
       if (typeof redraw === 'function') redraw();
       return true;
@@ -873,6 +918,13 @@ class PianoComponent {
     return isRoot ? PNRootDotInk : inScale ? PNScaleDotInk : AppAccentOrange;
   }
 
+  _instrumentScale() {
+    if (!this.maximized) return 1;
+    return this.mode === 'guitar'
+      ? (this.guitarBaseZoneSize ?? GTZoneSize) / this.guitarZoneSize
+      : this.height / ry(PNH);
+  }
+
   // Pastille de degré (piano) : disque plein avec le degré en blanc
   _drawDegreeDot(cx, cy, dia, pc, isRoot, inScale) {
     noStroke();
@@ -881,7 +933,7 @@ class PianoComponent {
     fill(GTPressedInk);
     textStyle(BOLD);
     textAlign(CENTER, CENTER);
-    textSize(rf(PNDegreeFont));
+    textSize(rf(PNDegreeFont) * this._instrumentScale());
     const label = formatMusicNotation(this._degreeLabel(pc));
     textSize(Math.min(textSize(), textSize() * dia * 0.7 / textWidth(label)));
     text(label, cx, cy);
@@ -925,12 +977,12 @@ class PianoComponent {
     textAlign(CENTER, CENTER);
     textStyle(BOLD);
     if (noteLabel) {
-      textSize(rf(GTNoteFont));
+      textSize(rf(GTNoteFont) * this._instrumentScale());
       textSize(Math.min(textSize(), textSize() * half * 0.9 / textWidth(noteLabel)));
       fill(pressed ? GTPressedInk : GTNoteInk);
       text(noteLabel, x + w / 4, y + h / 2);
     }
-    textSize(rf(GTNoteFont));
+    textSize(rf(GTNoteFont) * this._instrumentScale());
     textSize(Math.min(textSize(), textSize() * half * 0.9 / textWidth(deg)));
     fill(pressed ? GTPressedInk : ink);
     text(deg, noteLabel ? x + w * 0.75 : x + w / 2, y + h / 2);
@@ -965,6 +1017,7 @@ class PianoComponent {
 
     const dia = Math.min(g.rowH * GTNoteDiaRowPct, g.cellW * GTNoteDiaColPct);
     const lift = dia * GTDotLiftPct;
+    const fontScale = this._instrumentScale();
     const anyPlayed = this.engine.activeNotes.size > 0;
     for (let r = 0; r < n; r++) {
       for (let c = 0; c < this.guitarZoneSize; c++) {
@@ -990,7 +1043,7 @@ class PianoComponent {
           if (this.engine.showNotes || this.engine.degreeMode) {
             fill(GTNoteDimInk);
             textStyle(NORMAL);
-            textSize(rf(GTNoteFont));
+            textSize(rf(GTNoteFont) * fontScale);
             textAlign(CENTER, CENTER);
             const degree = this.engine.degreeMode ? formatMusicNotation(this._degreeLabel(pc)) : '';
             const dimLabel = [this.engine.showNotes ? label : '', degree].filter(Boolean).join(' | ');
@@ -1035,8 +1088,9 @@ class PianoComponent {
           fill(inScale ? GTNoteInk : GTNoteDimInk);
           textStyle(inScale ? BOLD : NORMAL);
         }
-        textSize(rf(GTNoteFont));
+        textSize(rf(GTNoteFont) * fontScale);
         textAlign(CENTER, CENTER);
+        if (this.maximized) fitTextToWidth(label, g.cellW * 0.9);
         if (this.engine.showNotes) text(label, tx, ty);
       }
     }
@@ -1046,7 +1100,7 @@ class PianoComponent {
     if (chordTones.size) {
       const chordRootPC = this.engine.currentChord.root.pc;
       const w = this.engine.degreeMode && this.engine.showNotes ? Math.min(dia * PNCapsuleWidthRatio, g.cellW * 0.98) : dia;
-      const size = rf(GTNoteFont) * 1.1;
+      const size = rf(GTNoteFont) * fontScale * 1.1;
       for (let r = 0; r < n; r++) {
         for (let c = 0; c < this.guitarZoneSize; c++) {
           const midi = this.guitarOpenMidi[r] + this.guitarZoneStart + c;
@@ -1122,7 +1176,7 @@ class PianoComponent {
   draw() {
     push();
 
-    const { holdW: btnW, holdX: btnX, midiW, soundX, settingsX, rhythmX, clearW, clearX, octW, octX, swW, swX } = this._controlLayout();
+    const { holdW: btnW, holdX: btnX, midiW, soundX, settingsX, rhythmX, clearW, clearX, octW, octX, swW, swX, zoomW, zoomX } = this._controlLayout();
     const btnH = ry(PNHoldBtnH);
     const btnY = this.y - btnH - ry(0.8);
     const radius = ry(0.7);
@@ -1142,10 +1196,37 @@ class PianoComponent {
     textSize(rf(PNTonalityFont));
     textStyle(BOLD);
     textAlign(LEFT, CENTER);
-    const tonalityW = Math.max(0, swX - ry(0.8) - this.x);
+    const tonalityW = Math.max(0, zoomX - ry(0.8) - this.x);
     if (tonalityW > 0) {
       textSize(Math.min(textSize(), textSize() * tonalityW / textWidth(tonality)));
       text(tonality, this.x, btnY + btnH / 2);
+    }
+
+    if (this.maximized) {
+      const hint = '← → : tonalité  ·  ↑ ↓ : mode (selon les verrouillages)';
+      fill(AppTextSecondary);
+      textSize(rf(PNStatusFont));
+      textStyle(NORMAL);
+      textAlign(LEFT, CENTER);
+      fitTextToWidth(hint, this.width);
+      text(hint, this.x, btnY - ry(1.5));
+    }
+
+    fill(this.maximized ? AppAccentBlue : DGTileMinorBg);
+    stroke(this.maximized ? DGTileRootBorder : DGTileBorder);
+    strokeWeight(1);
+    rect(zoomX, btnY, zoomW, btnH, radius);
+    noFill();
+    stroke(AppTextPrimary);
+    strokeWeight(1.5);
+    const ic = Math.min(zoomW, btnH) * 0.32;
+    const icx = zoomX + zoomW / 2;
+    const icy = btnY + btnH / 2;
+    if (this.maximized) {
+      rect(icx - ic * 0.8, icy - ic * 0.4, ic * 1.6, ic * 0.8);
+    } else {
+      rect(icx - ic * 0.5, icy - ic * 0.2, ic, ic);
+      rect(icx - ic * 0.2, icy - ic * 0.5, ic, ic);
     }
 
     fill(this._holdActive() ? AppAccentOrange : DGTileMinorBg);
@@ -1241,7 +1322,11 @@ class PianoComponent {
     text('+', octX + octW * 0.85, btnY + btnH / 2);
     fill(AppAccentCyan);
     textSize(rf(PNOctLabelFont));
-    const octLabel = this._displayKeyCount() === PNMaxKeys ? `${PNMaxKeys} notes` : `${this._displayOctaves()} Oct`;
+    const visibleKeys = this._displayKeyCount();
+    const normalKeys = this._normalKeyCount();
+    const octLabel = this.maximized && visibleKeys !== normalKeys
+      ? `${visibleKeys} / ${normalKeys} notes`
+      : normalKeys === PNMaxKeys ? `${PNMaxKeys} notes` : `${this._displayOctaves()} Oct`;
     if (appIsCompact()) textSize(Math.min(textSize(), textSize() * octW * 0.6 / textWidth(octLabel)));
     text(octLabel, octX + octW / 2, btnY + btnH / 2);
     }
@@ -1273,6 +1358,7 @@ class PianoComponent {
     // 2. Touches Blanches
     this._syncAnim();
     const keyDepth = ry(FXKeyDepth);
+    const labelScale = this._instrumentScale();
     const chordTones = this.engine.chordToneLabels;
     const whiteChordLabels = [];
     const chordRootPC = this.engine.currentChord?.root.pc;
@@ -1320,25 +1406,29 @@ class PianoComponent {
       // Pastille tonique ou degré
       const showDegree = this.engine.degreeMode && !(this._sequenceOnly() && !isPressed) && (inScale || isPressed);
       if (showDegree) {
-        const dia = Math.min(rf(PNDegreeDot), k.w * 0.8);
+        const dia = Math.min(rf(PNDegreeDot) * labelScale, k.w * 0.8);
         // Même base (bas du cercle) que la petite pastille, le disque grandit vers le haut
-        this._drawDegreeDot(k.x + k.w / 2, k.y + k.h - ry(4.8) - d * 0.5 + rf(1.0) / 2 - dia / 2,
+        this._drawDegreeDot(k.x + k.w / 2, k.y + k.h - ry(4.8) * labelScale - d * 0.5 + rf(1.0) * labelScale / 2 - dia / 2,
           dia, k.pc, isRoot, inScale);
       } else if (this.engine.dotMode === 'dot' && inScale && !(this._sequenceOnly() && !isPressed)) {
         noStroke();
         fill(isRoot ? PNRootDotInk : PNScaleDotInk);
-        circle(k.x + k.w / 2, k.y + k.h - ry(4.8) - d * 0.5, rf(1.0));
+        circle(k.x + k.w / 2, k.y + k.h - ry(4.8) * labelScale - d * 0.5, rf(1.0) * labelScale);
       }
 
       // Étiquette de la note
       noStroke();
       fill(isPressed ? AppTextPrimary : '#0f172a');
-      textSize(rf(PNWhiteLabelFont));
+      textSize(rf(PNWhiteLabelFont) * labelScale);
       textStyle(BOLD);
       textAlign(CENTER, CENTER);
-      if (this.engine.showNotes && (!this._sequenceOnly() || isPressed)) text(formatMusicNotation(this.engine.spellNote(k.midi, { includeOctave: k.pc === 0 && this.engine.activeNotes.size === 0 })), k.x + k.w / 2, k.y + k.h - ry(2.4) - d * 0.5);
+      if (this.engine.showNotes && (!this._sequenceOnly() || isPressed)) {
+        const label = formatMusicNotation(this.engine.spellNote(k.midi, { includeOctave: k.pc === 0 && this.engine.activeNotes.size === 0 }));
+        if (this.maximized) fitTextToWidth(label, k.w - 2);
+        text(label, k.x + k.w / 2, k.y + k.h - ry(2.4) * labelScale - d * 0.5);
+      }
       const whiteTone = chordTones.get(k.pc);
-      if (whiteTone && isPressed) whiteChordLabels.push({ text: whiteTone, x: k.x + k.w / 2, y: k.y + ry(1.2), size: rf(PNWhiteLabelFont) * 1.2, isRoot: k.pc === chordRootPC });
+      if (whiteTone && isPressed) whiteChordLabels.push({ text: whiteTone, x: k.x + k.w / 2, y: k.y + ry(1.2) * labelScale, size: rf(PNWhiteLabelFont) * labelScale * 1.2, isRoot: k.pc === chordRootPC });
       this._shadeIfInactive(k, radius);
     }
 
@@ -1377,25 +1467,25 @@ class PianoComponent {
       rect(k.x + k.w * 0.15, k.y + kh * (0.04 + 0.28 * a.p), k.w * 0.7, kh * (0.5 - 0.02 * a.p), radius * 0.4);
       const showDegree = this.engine.degreeMode && !(this._sequenceOnly() && !isPressed) && (inScale || isPressed);
       if (showDegree) {
-        const dia = Math.min(rf(PNDegreeDot), k.w * 0.85);
-        this._drawDegreeDot(k.x + k.w / 2, k.y + k.h - ry(4.4) - d * 0.5 + rf(0.85) / 2 - dia / 2,
+        const dia = Math.min(rf(PNDegreeDot) * labelScale, k.w * 0.85);
+        this._drawDegreeDot(k.x + k.w / 2, k.y + k.h - ry(4.4) * labelScale - d * 0.5 + rf(0.85) * labelScale / 2 - dia / 2,
           dia, k.pc, isRoot, inScale);
       } else if (this.engine.dotMode === 'dot' && inScale && !(this._sequenceOnly() && !isPressed)) {
         noStroke();
         fill(isRoot ? PNRootDotInk : AppAccentCyan);
-        circle(k.x + k.w / 2, k.y + k.h - ry(4.4) - d * 0.5, rf(0.85));
+        circle(k.x + k.w / 2, k.y + k.h - ry(4.4) * labelScale - d * 0.5, rf(0.85) * labelScale);
       }
 
       noStroke();
       fill(isPressed ? AppTextPrimary : AppTextSecondary);
-      textSize(rf(PNBlackLabelFont));
+      textSize(rf(PNBlackLabelFont) * labelScale);
       textStyle(BOLD);
       textAlign(CENTER, CENTER);
       const label = formatMusicNotation(this.engine.spellNote(k.midi));
-      if (k.partial) fitTextToWidth(label, k.w - 2);
-      if (this.engine.showNotes && (!this._sequenceOnly() || isPressed)) text(label, k.x + k.w / 2, k.y + k.h - ry(isPressed ? FXBlackLabelPressedY : FXBlackLabelRestY) - d * 0.5);
+      if (k.partial || this.maximized) fitTextToWidth(label, k.w - 2);
+      if (this.engine.showNotes && (!this._sequenceOnly() || isPressed)) text(label, k.x + k.w / 2, k.y + k.h - ry(isPressed ? FXBlackLabelPressedY : FXBlackLabelRestY) * labelScale - d * 0.5);
       const blackTone = chordTones.get(k.pc);
-      if (blackTone && isPressed) this._drawChordLabel(blackTone, k.x + k.w / 2, k.y + ry(1.2), rf(PNBlackLabelFont) * 1.2, CENTER, k.pc === chordRootPC);
+      if (blackTone && isPressed) this._drawChordLabel(blackTone, k.x + k.w / 2, k.y + ry(1.2) * labelScale, rf(PNBlackLabelFont) * labelScale * 1.2, CENTER, k.pc === chordRootPC);
       this._shadeIfInactive(k, radius * 0.8);
     }
 

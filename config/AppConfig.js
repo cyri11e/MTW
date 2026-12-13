@@ -326,6 +326,7 @@ const PNX                = 2.2;           // Position X (% width) — pleine lar
 const PNY                = 67.5;          // Position Y (% height)
 const PNW                = 95.6;          // Largeur totale (% width)
 const PNH                = 30.0;          // Hauteur totale (% height)
+const PNMaxY             = 30.0;          // Haut de l'instrument agrandi (% height)
 
 const PNStartMidi        = 36;            // Note MIDI de départ (36 = C2)
 const PNOctaves          = 4;             // Nombre d'octaves par défaut (4 octaves sur pleine largeur)

@@ -81,7 +81,7 @@ canvas {
   position: absolute;
   top: 50%;
   left: 50%;
-  width: min(340px, 75vw);
+  width: min(680px, 75vw);
   transform: translate(-50%, -50%);
 }
 .splash-logo {

@@ -113,7 +113,12 @@
     window.mouseButton = { left: false, right: true, center: false };
     const routedButtons = [];
     degreesGrid = { handleMousePressed: () => false };
-    progression = { handleMousePressed: (_x, _y, button) => { routedButtons.push(button); return false; } };
+    progression = {
+      containsPoint: () => false,
+      clearSelection: () => {},
+      handleMousePressed: (_x, _y, button) => { routedButtons.push(button); return false; }
+    };
+    piano = { maximized: false };
     modalWheel = { focus: false, handleMousePressed: (_x, _y, button) => { routedButtons.push(button); return true; } };
     mousePressed({ button: 2 });
     expect(routedButtons.length === 2 && routedButtons.every(button => button === 2),

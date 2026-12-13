@@ -59,6 +59,11 @@ function _buildResponsiveComponents() {
   }
 
   piano.onSustainPedal = () => progression.captureFromSustain();
+  piano.onMaximizeChange = () => {
+    _applyInstrumentLayout();
+    _invalidateStaticLayer();
+    _invalidatePianoLayer();
+  };
   piano.isSequencePlaying = () => progression.isPlaying;
   progression.onDrumStep = (notes, index, velocity) => {
     for (const note of notes) piano.midiOutput.playDrum(note, velocity);
@@ -761,12 +766,21 @@ function windowResized() {
   modalWheel.setFocus(savedFocus);
   modalWheel.familySelections = savedFamilySelections;
   piano.octaves = savedOctaves;
-  piano._buildKeys();
+  _applyInstrumentLayout();
   modalWheel.lockRotation = savedLocks.r;
   modalWheel.lockRoot = savedLocks.k;
   modalWheel.lockMode = savedLocks.m;
 
   redraw();
+}
+
+function _applyInstrumentLayout() {
+  piano.x = rx(PNX);
+  piano.y = ry(PNY);
+  piano.width = rx(PNW);
+  piano.height = ry(PNH);
+  piano._setPianoZoneHover(false);
+  piano._buildKeys();
 }
 
 // Colonne de droite (grille / séquenceur / infos) : se réduit quand la roue est agrandie
@@ -793,7 +807,7 @@ function _applyRightColumn() {
   }
   monitor.x = x;
   monitor.width = w;
-  degreesGrid.compact = modalWheel.focus;
+  degreesGrid.compact = modalWheel.focus && !piano.maximized;
   degreesGrid.columnX = x;
   degreesGrid.columnW = w;
   // En mode max, les infos occupent la place libérée par la roue (haut à gauche)
@@ -845,7 +859,7 @@ function _drawBackgroundBrand() {
 
 function _drawStaticLayer() {
   const cnv = drawingContext.canvas;
-  const key = `${cnv.width}x${cnv.height}|${progression.maximized}|${mouseX}|${mouseY}|${mouseIsPressed}`;
+  const key = `${cnv.width}x${cnv.height}|${progression.maximized}|${piano.maximized}|${mouseX}|${mouseY}|${mouseIsPressed}`;
   const reusable = progression.isPlaying && staticLayer.valid && staticLayer.key === key
     && staticLayer.canvas && staticLayer.canvas.width === cnv.width && staticLayer.canvas.height === cnv.height
     && performance.now() - staticLayer.time < PGStaticLayerMaxAgeMs;
@@ -861,7 +875,7 @@ function _drawStaticLayer() {
   background(AppCanvasBg);
   _drawBackgroundBrand();
   _timed('grille', () => degreesGrid.draw());
-  if (!progression.maximized) _timed('roue', () => modalWheel.draw());
+  if (!progression.maximized && !piano.maximized) _timed('roue', () => modalWheel.draw());
   if (!progression.isPlaying) { staticLayer.valid = false; return; }
   staticLayer.canvas ??= document.createElement('canvas');
   staticLayer.canvas.width = cnv.width;
@@ -882,7 +896,7 @@ function _drawPianoLayer() {
   const density = pixelDensity();
   const top = Math.max(0, Math.floor((piano.y - ry(PNHoldBtnH) - ry(0.8) - 4) * density));
   const key = `${cnv.width}x${cnv.height}|${top}|${mouseX}|${mouseY}|${mouseIsPressed}`;
-  const cacheable = progression.isPlaying && !progression.maximized;
+  const cacheable = progression.isPlaying && !progression.maximized && !piano.maximized;
   const reusable = cacheable && pianoLayer.valid && pianoLayer.key === key
     && performance.now() - pianoLayer.time < PGStaticLayerMaxAgeMs;
   if (reusable) {
@@ -940,11 +954,11 @@ function draw() {
   perfHud.last = frameStart;
   _applyRightColumn();
   _drawStaticLayer();
-  _timed('progression', () => progression.draw());
+  if (!piano.maximized) _timed('progression', () => progression.draw());
   _drawPianoLayer();
-  if (!progression.maximized || monitor.area) _timed('moniteur', () => monitor.draw());
+  if (!piano.maximized && (!progression.maximized || monitor.area)) _timed('moniteur', () => monitor.draw());
   degreesGrid.drawZoomedCard();
-  progression.drawDragPreview(degreesGrid);
+  if (!piano.maximized) progression.drawDragPreview(degreesGrid);
   if (progression.countInBeat > 0) {
     push();
     noStroke();
@@ -965,7 +979,7 @@ function mousePressed(event) {
   if (event.target?.id === 'app-help') return;
   if (_settingsOpen()) return;
   if (piano && event.pointerType === 'touch') piano._setPianoZoneHover(false);
-  degreesGrid.compact = modalWheel.focus;
+  degreesGrid.compact = modalWheel.focus && !piano.maximized;
   const outsideSequencer = !progression.containsPoint(mouseX, mouseY);
   const deselectOnEmptyClick = degreesGrid.zoomedCard && !degreesGrid.containsPoint(mouseX, mouseY)
     && !piano._holdActive();
@@ -991,13 +1005,25 @@ function mousePressed(event) {
         for (const midi of voiced) engine.noteOn(midi);
         if (piano.mode === 'guitar') engine.selectGridChord(gridAction.chord);
       }
-      progression.startExternalDrag(gridAction.chord, gridAction.card, gridAction.zoom, mouseX, mouseY, voiced);
-      progression.draggedPayload.deselectOnClick = selected;
+      if (!piano.maximized) {
+        progression.startExternalDrag(gridAction.chord, gridAction.card, gridAction.zoom, mouseX, mouseY, voiced);
+        progression.draggedPayload.deselectOnClick = selected;
+      } else if (selected) {
+        piano.velocities.clear();
+        engine.clearNotes();
+      }
       redraw();
     }
     return;
   }
 
+  if (piano.maximized) {
+    if (!piano.handleMousePressed(mouseX, mouseY, event.button) && deselectOnEmptyClick) {
+      piano.velocities.clear();
+      engine.clearNotes();
+    }
+    return;
+  }
   if (progression.handleMousePressed(mouseX, mouseY, event.button)) return;
   const previousFocus = modalWheel.focus;
   if (!progression.maximized && modalWheel.handleMousePressed(mouseX, mouseY, event.button)) {
@@ -1021,23 +1047,24 @@ function mouseMoved(event) {
 
 function mouseWheel(event) {
   if (_settingsOpen()) return;
+  if (piano.maximized) return;
   if (progression.handleMouseWheel(mouseX, mouseY, event.delta)) return false;
 }
 
 function mouseDragged() {
   if (_settingsOpen()) return;
   if (piano) piano._setPianoZoneHover(false);
-  if (progression.draggedPayload) { progression.handleMouseDragged(mouseX, mouseY); redraw(); return; }
+  if (!piano.maximized && progression.draggedPayload) { progression.handleMouseDragged(mouseX, mouseY); redraw(); return; }
   piano.handleMouseDragged(mouseX, mouseY);
 }
 
 function mouseReleased(event) {
   if (event.target?.id === 'app-help') return;
   if (_settingsOpen()) return;
-  const drag = progression.draggedPayload;
+  const drag = piano.maximized ? null : progression.draggedPayload;
   const deselectGrid = drag?.source === 'grid' && drag.deselectOnClick && !drag.moved
     && Math.hypot(mouseX - drag.startX, mouseY - drag.startY) < PGDragThreshold;
-  const onProgression = progression.handleMouseReleased(mouseX, mouseY);
+  const onProgression = !piano.maximized && progression.handleMouseReleased(mouseX, mouseY);
   if (deselectGrid && !onProgression) {
     piano.velocities.clear();
     engine.clearNotes();

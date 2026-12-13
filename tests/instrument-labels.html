@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>Test labels instrument agrandi</title></head>
+<body>
+<pre id="result">Test en cours...</pre>
+<script src="../config/AppConfig.js"></script>
+<script src="../core/TheoryData.js"></script>
+<script src="../core/Note.js"></script>
+<script src="../core/Interval.js"></script>
+<script src="../core/Scale.js"></script>
+<script src="../core/Chord.js"></script>
+<script src="../core/MusicEngine.js"></script>
+<script src="../ui/PianoComponent.js"></script>
+<script>
+  window.width = 1200;
+  window.height = 800;
+  window.CENTER = 'center';
+  window.LEFT = 'left';
+  window.TOP = 'top';
+  window.NORMAL = 'normal';
+  window.BOLD = 'bold';
+  let fontSize = 12;
+  let labels = [];
+  window.textSize = size => { if (size !== undefined) fontSize = size; return fontSize; };
+  window.textWidth = value => String(value).length * fontSize * 0.5;
+  window.text = (value, x, y) => labels.push({ value: String(value), x, y, size: fontSize });
+  window.push = window.pop = window.fill = window.stroke = window.strokeWeight =
+    window.noStroke = window.noFill = window.rect = window.circle = window.line =
+    window.textStyle = window.textAlign = window.triangle = window.ellipse = () => {};
+  drawPadlock = () => {};
+
+  try {
+    const expect = (condition, message) => { if (!condition) throw new Error(message); };
+    const engine = new MusicEngine();
+    engine.dotMode = 'degree';
+    const piano = Object.create(PianoComponent.prototype);
+    Object.assign(piano, {
+      engine, mode: 'piano', maximized: false, x: rx(PNX), y: ry(PNY),
+      width: rx(PNW), height: ry(PNH), startMidi: 36, octaves: 4, midiMinimumOctaves: 0,
+      guitarOpenMidi: GTOpenMidi, guitarFrets: GTFrets, guitarBaseZoneSize: GTZoneSize,
+      guitarZoneSize: GTZoneSize, guitarZoneStart: 0, guitarActiveLo: 0, guitarActiveHi: GTFrets,
+      pianoActiveLo: null, pianoActiveHi: null, _pendingMidi: null, _pendingFret: null,
+      midiOutput: {}, midiStatus: '', baseKeyboardOctave: 4, velocities: new Map()
+    });
+    piano._syncAnim = () => {};
+    piano._autoFollowNotes = () => {};
+    piano._drawViewSwitches = () => {};
+    engine.noteOn(37);
+    const drawPiano = () => {
+      labels = [];
+      piano.draw();
+      const key = piano.whiteKeys.find(k => k.midi === 38);
+      const blackKey = piano.blackKeys.find(k => k.midi === 37);
+      const atKey = labels.filter(item => Math.abs(item.x - (key.x + key.w / 2)) < 0.001);
+      const atBlackKey = labels.filter(item => Math.abs(item.x - (blackKey.x + blackKey.w / 2)) < 0.001);
+      return {
+        note: atKey.find(item => item.value === 'D'),
+        degree: atKey.find(item => item.value === '2'),
+        blackNote: atBlackKey.find(item => item.value === formatMusicNotation(engine.spellNote(37))),
+        blackDegree: atBlackKey.find(item => item.value === '♭2')
+      };
+    };
+    piano._buildKeys();
+    const normal = drawPiano();
+    expect(normal.note && normal.degree && normal.blackNote && normal.blackDegree,
+      'Noms et degrés affichés sur touches blanches et noires');
+    piano.maximized = true;
+    piano._buildKeys();
+    const zoom = drawPiano();
+    const pianoScale = piano.height / ry(PNH);
+    expect(Math.abs(zoom.note.size / normal.note.size - pianoScale) < 0.001,
+      'Nom de note agrandi avec la touche');
+    expect(Math.abs(zoom.degree.size / normal.degree.size - pianoScale) < 0.001,
+      'Degré agrandi avec la touche');
+    expect(Math.abs(zoom.blackNote.size / normal.blackNote.size - pianoScale) < 0.001 &&
+      Math.abs(zoom.blackDegree.size / normal.blackDegree.size - pianoScale) < 0.001,
+      'Nom et degré de la touche noire agrandis');
+    expect(zoom.degree.y < zoom.note.y, 'Degré et nom restent distincts');
+
+    piano.mode = 'guitar';
+    piano.maximized = false;
+    piano.y = ry(PNY);
+    piano.height = ry(PNH);
+    piano._buildKeys();
+    engine.clearNotes();
+    engine.noteOn(64);
+    const drawGuitar = () => {
+      labels = [];
+      piano._drawGuitar(2, new Set(engine.currentScale.notes.map(n => n.pc)), engine.currentScale.root.pc);
+      const g = piano._guitarGeom();
+      const inCell = (item, row) => item.x >= g.nx && item.x < g.nx + g.cellW &&
+        item.y >= g.ny + row * g.rowH && item.y < g.ny + (row + 1) * g.rowH;
+      return {
+        note: labels.find(item => item.value === 'E' && inCell(item, 0)),
+        degree: labels.find(item => item.value === '3' && inCell(item, 0)),
+        dim: labels.find(item => item.value === 'D | 2' && inCell(item, 3))
+      };
+    };
+    const guitarNormal = drawGuitar();
+    expect(guitarNormal.note && guitarNormal.degree && guitarNormal.dim,
+      'Notes jouées et non jouées et leurs degrés affichés sur la guitare');
+    piano.maximized = true;
+    piano._buildKeys();
+    const guitarZoom = drawGuitar();
+    const guitarScale = GTZoneSize / piano.guitarZoneSize;
+    for (const field of ['note', 'degree', 'dim']) {
+      expect(Math.abs(guitarZoom[field].size / guitarNormal[field].size - guitarScale) < 0.001,
+        `${field} agrandi avec les cases du manche`);
+    }
+    document.getElementById('result').textContent = 'Tous les tests des labels agrandis ont réussi.';
+  } catch (error) {
+    document.getElementById('result').textContent = `ÉCHEC : ${error.stack}`;
+  }
+</script>
+</body>
+</html>

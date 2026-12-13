@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>Test zoom instrument</title></head>
+<body>
+<pre id="result">Test en cours...</pre>
+<script src="../config/AppConfig.js"></script>
+<script src="../core/TheoryData.js"></script>
+<script src="../core/Note.js"></script>
+<script src="../core/Interval.js"></script>
+<script src="../core/Scale.js"></script>
+<script src="../core/Chord.js"></script>
+<script src="../core/MusicEngine.js"></script>
+<script src="../ui/PianoComponent.js"></script>
+<script src="../sketch.js"></script>
+<script>
+  try {
+    const expect = (condition, message) => { if (!condition) throw new Error(message); };
+    window.width = 1200;
+    window.height = 800;
+    window.windowWidth = 1200;
+    window.windowHeight = 800;
+    window.redraw = () => {};
+    window.resizeCanvas = (w, h) => { window.width = w; window.height = h; };
+    window.background = () => {};
+    window.pixelDensity = () => 1;
+    window.drawingContext = { canvas: { width: 1200, height: 800 } };
+    window.mouseX = 0;
+    window.mouseY = 0;
+    window.mouseIsPressed = false;
+    window.ModalWheelComponent = class {
+      constructor() {
+        this.x = 200; this.radius = 100; this.focus = false;
+        this.lockRotation = false; this.lockRoot = false; this.lockMode = false;
+        this.familySelections = ['major', 'pentatonic'];
+      }
+      static normalRadius() { return 100; }
+      setFocus(value) { this.focus = value; }
+      draw() { calls.wheel++; }
+      handleMousePressed() { calls.wheelClick++; return true; }
+    };
+
+    const calls = { wheel: 0, wheelClick: 0, sequence: 0, sequenceClick: 0, instrument: 0, grid: 0 };
+    engine = new MusicEngine();
+    piano = Object.create(PianoComponent.prototype);
+    Object.assign(piano, {
+      engine, mode: 'piano', maximized: false, startMidi: 36, octaves: 4, midiMinimumOctaves: 0,
+      guitarOpenMidi: GTOpenMidi, guitarFrets: GTFrets, guitarZoneSize: GTZoneSize,
+      guitarZoneStart: 0, guitarActiveLo: 0, guitarActiveHi: GTFrets,
+      pianoActiveLo: null, pianoActiveHi: null, _pianoZoneHovered: false,
+      velocities: new Map(), midiOutput: {}, keyboardNotes: new Map()
+    });
+    progression = {
+      maximized: true, isPlaying: false, countInBeat: 0,
+      containsPoint: () => true,
+      handleMousePressed() { calls.sequenceClick++; return true; },
+      handleMouseReleased() { calls.sequenceClick++; return false; },
+      draw() { calls.sequence++; }, drawDragPreview() {},
+      clearSelection() {}
+    };
+    degreesGrid = {
+      zoomedCard: null,
+      _bounds() { return { x: this.compact ? this.columnX : rx(DGX), w: this.compact ? this.columnW : rx(DGW) }; },
+      draw() { calls.grid++; }, drawZoomedCard() {},
+      containsPoint() { return true; },
+      handleMousePressed() { return null; }
+    };
+    monitor = { draw() {} };
+    _drawBackgroundBrand = () => {};
+    _buildResponsiveComponents();
+    modalWheel.setFocus(true);
+    modalWheel.lockRoot = true;
+    modalWheel.lockMode = true;
+    piano._buildKeys();
+    const initialHeight = piano.height;
+    const initialKeyWidth = piano.whiteKeys[0].w;
+    for (const w of [320, 480, 700, 1200]) {
+      window.width = w;
+      piano.x = rx(PNX);
+      piano.width = rx(PNW);
+      const controls = piano._controlLayout();
+      expect(controls.zoomX >= piano.x - 0.001 && controls.zoomX + controls.zoomW <= controls.swX,
+        `Bouton de zoom accessible sans chevauchement à ${w} px`);
+    }
+    window.width = 1200;
+    piano.x = rx(PNX);
+    piano.width = rx(PNW);
+    const clickZoom = () => {
+      const { zoomX, zoomW } = piano._controlLayout();
+      const y = piano.y - ry(PNHoldBtnH) / 2 - ry(0.8);
+      return piano.handleMousePressed(zoomX + zoomW / 2, y);
+    };
+    expect(clickZoom() && piano.maximized && piano.height > initialHeight, 'Agrandissement du piano');
+    expect(Math.abs(piano.whiteKeys[0].w / initialKeyWidth - piano.height / initialHeight) < 0.0001,
+      'Le piano est agrandi dans les mêmes proportions en largeur et en hauteur');
+    expect(piano._displayKeyCount() < piano._normalKeyCount() && piano.octaves === 4,
+      'Moins de touches visibles sans modifier le réglage des octaves');
+    const arrows = piano._pianoScrollRects();
+    const start = piano.startMidi;
+    piano.handleMousePressed(arrows.right.x + arrows.right.w / 2, arrows.right.y + arrows.right.h / 2);
+    expect(piano.startMidi === start + 12 &&
+      Math.abs(piano.whiteKeys[0].w / initialKeyWidth - piano.height / initialHeight) < 0.0001,
+      'Navigation par octave sans déformer le piano');
+    expect(piano.whiteKeys[0].y === piano.y && piano.whiteKeys[0].h === piano.height,
+      'Touches reconstruites à la nouvelle taille');
+    expect(progression.maximized && modalWheel.focus, 'États du séquenceur et de la roue conservés');
+    _applyRightColumn();
+    expect(!degreesGrid.compact && degreesGrid._bounds().w === rx(DGW), 'Grille pleine largeur');
+    piano.draw = () => { calls.instrument++; };
+    draw();
+    expect(calls.grid === 1 && calls.instrument === 1 && calls.sequence === 0 && calls.wheel === 0,
+      'Grille et instrument seuls sont affichés');
+    mousePressed({ button: 0 });
+    mouseReleased({ button: 0 });
+    expect(calls.sequenceClick === 0 && calls.wheelClick === 0, 'Composants masqués non cliquables');
+    const chord = Chord.fromName('C', 'maj');
+    const card = { chord };
+    degreesGrid.handleMousePressed = () => ({ chord, card, zoom: 1 });
+    mousePressed({ button: 0 });
+    expect(engine.activeNotes.size > 0, 'Accord de la grille jouable en mode agrandi');
+    degreesGrid.zoomedCard = card;
+    mousePressed({ button: 0 });
+    expect(engine.activeNotes.size === 0, 'Second clic sur la grille efface l’accord');
+    degreesGrid.zoomedCard = null;
+    degreesGrid.handleMousePressed = () => null;
+
+    const root = engine.currentScale.root.pc;
+    const mode = engine.currentScale.mode;
+    window.key = 'ArrowRight';
+    keyPressed({});
+    window.key = 'ArrowUp';
+    keyPressed({});
+    expect(engine.currentScale.root.pc === root && engine.currentScale.mode === mode, 'Cadenas respectés');
+    modalWheel.lockRoot = false;
+    modalWheel.lockMode = false;
+    window.key = 'ArrowRight';
+    keyPressed({});
+    window.key = 'ArrowUp';
+    keyPressed({});
+    expect(engine.currentScale.root.pc === (root + 1) % 12 && engine.currentScale.mode !== mode,
+      'Flèches actives en mode agrandi');
+
+    const switchControls = piano._controlLayout();
+    const switchY = piano.y - ry(PNHoldBtnH) / 2 - ry(0.8);
+    piano.handleMousePressed(switchControls.swX + 2, switchY);
+    expect(piano.mode === 'guitar', 'Changement d’instrument pendant le zoom');
+    const normalGuitarBody = ry(PNH) - ry(GTSliderH) - ry(GTStripH) - ry(GTGap);
+    const guitar = piano._guitarGeom();
+    expect(Math.abs((guitar.cellW / (piano.width / GTZoneSize)) - guitar.nh / normalGuitarBody) < 0.0001,
+      'Le manche est agrandi dans les mêmes proportions en largeur et en hauteur');
+    expect(piano.guitarZoneSize < GTZoneSize, 'Moins de cases visibles pendant le zoom');
+    piano._setZoneFromX(guitar.sx + guitar.sw);
+    expect(piano.guitarZoneStart === piano._maxZoneStart(), 'Navigation jusqu’à la dernière case agrandie');
+    expect(piano._guitarCellAt(guitar.nx + guitar.nw - 1, guitar.ny + guitar.rowH / 2).fret === GTFrets,
+      'Dernière case accessible');
+    const guitarHeight = piano._guitarGeom().nh;
+    windowResized();
+    expect(piano.maximized && piano.mode === 'guitar' && piano._guitarGeom().nh === guitarHeight,
+      'Zoom et instrument conservés au redimensionnement');
+    expect(clickZoom() && !piano.maximized && piano.height === initialHeight,
+      'Retour à la taille initiale');
+    expect(piano.guitarZoneSize === GTZoneSize && piano.guitarZoneStart === piano._maxZoneStart(),
+      'Fenêtre normale restaurée et position de navigation valide');
+    expect(piano.mode === 'guitar' && progression.maximized && modalWheel.focus,
+      'Vue et états précédents conservés au retour');
+    _applyRightColumn();
+    expect(degreesGrid.compact, 'Disposition de la roue restaurée');
+
+    piano.mode = 'piano';
+    for (const w of [320, 700, 1200]) {
+      window.width = w;
+      for (const octaves of [2, 3, 4, 7, 8]) {
+        piano.octaves = octaves;
+        piano.midiMinimumOctaves = 0;
+        piano.startMidi = 60;
+        _applyInstrumentLayout();
+        const keyWidth = piano.whiteKeys[0].w;
+        const keyHeight = piano.height;
+        clickZoom();
+        expect(Math.abs(piano.whiteKeys[0].w / keyWidth - piano.height / keyHeight) < 0.0001,
+          `Proportions conservées à ${w} px et ${octaves} octaves`);
+        expect(piano.y >= ry(PNMaxY) - 0.001, 'Le clavier agrandi reste sous la grille');
+        clickZoom();
+      }
+    }
+
+    piano.octaves = 4;
+    piano.midiMinimumOctaves = 0;
+    piano.startMidi = 36;
+    _applyInstrumentLayout();
+    clickZoom();
+    engine.noteOn(36);
+    engine.noteOn(72);
+    piano._followMidiNotes(72);
+    expect(piano.startMidi <= 36 && piano.startMidi + piano._displayKeyCount() > 72,
+      'Le suivi MIDI conserve les notes éloignées visibles pendant le zoom');
+    engine.clearNotes();
+    clickZoom();
+    document.getElementById('result').textContent = 'Tous les tests du zoom instrument ont réussi.';
+  } catch (error) {
+    document.getElementById('result').textContent = `ÉCHEC : ${error.stack}`;
+  }
+</script>
+</body>
+</html>
