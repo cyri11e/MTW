@@ -370,6 +370,7 @@ const GTWoodBg           = '#e9d6b0';     // Manche guitare (érable)
 const GTOpenMidi         = [64, 59, 55, 50, 45, 40]; // Cordes à vide, de haut en bas (E4 B3 G3 D3 A2 E2)
 const GTFrets            = 24;            // Nombre de frettes (0 = corde à vide)
 const GTZoneSize         = 13;            // Nombre de cases visibles (fenêtre glissante)
+const GTMinZoneSize      = 4;             // Minimum de cases visibles
 const GTSingleMarkerFrets = [3, 5, 7, 9, 15, 17, 19, 21]; // Frettes à pastille simple
 const GTDoubleMarkerFrets = [12, 24];     // Frettes à double pastille
 const GTSliderH          = 3.2;           // Hauteur ascenseur de zone (% height)
@@ -377,8 +378,6 @@ const GTStripH           = 3.0;           // Hauteur bandeau des numéros de fre
 const GTGap              = 0.8;           // Espace entre manche, bandeau et ascenseur (% height)
 const GTNoteFont         = 1.8;           // Police nom des notes sur le manche
 const GTFretNumFont      = 1.6;           // Police numéros de frettes
-const GTNoteDiaRowPct    = 0.86;          // Diamètre cercle de note (% hauteur de corde)
-const GTNoteDiaColPct    = 0.72;          // Diamètre cercle de note (% largeur de case)
 const GTRingWeight       = 2.5;           // Épaisseur du liseret gamme / tonique (px)
 const GTFretWeight       = 4;             // Épaisseur des frettes (px)
 const GTNutWeight        = 7;             // Épaisseur du sabot (px)

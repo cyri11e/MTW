@@ -39,6 +39,7 @@ class PianoComponent {
     this.guitarOpenMidi = GTOpenMidi;
     this.guitarFrets = GTFrets;
     this.guitarBaseZoneSize = GTZoneSize;
+    this.guitarZoomZoneSize = null;
     this.guitarZoneSize = GTZoneSize;
     this.guitarZoneStart = 0;
     this.guitarActiveLo = 0;
@@ -288,6 +289,7 @@ class PianoComponent {
     this._pendingFret = null;
     this._lastActiveSig = '';
     if (this.maximized) this._buildKeys();
+    else this.guitarZoneStart = Math.max(0, Math.min(this._maxZoneStart(), this.guitarZoneStart));
   }
 
   _maxZoneStart() {
@@ -391,7 +393,8 @@ class PianoComponent {
       const fixedHeight = ry(GTSliderH) + ry(GTStripH) + ry(GTGap);
       const normalBody = ry(PNH) - fixedHeight;
       const availableBody = ry(PNY + PNH) - ry(PNMaxY) - fixedHeight;
-      this.guitarZoneSize = Math.ceil(baseZoneSize / (availableBody / normalBody));
+      const minimum = Math.max(GTMinZoneSize, Math.ceil(baseZoneSize / (availableBody / normalBody)));
+      this.guitarZoneSize = Math.max(minimum, Math.min(baseZoneSize, this.guitarZoomZoneSize ?? minimum));
       this.height = normalBody * baseZoneSize / this.guitarZoneSize + fixedHeight;
       this.y = ry(PNY + PNH) - this.height;
     }
@@ -735,8 +738,21 @@ class PianoComponent {
       }
     }
 
-    // Mini-sélecteur nombre d'octaves (- Oct +)
-    if (this.mode === 'piano' && mx >= octX && mx <= octX + octW && my >= btnY && my <= btnY + btnH) {
+    // Mini-sélecteur de l'étendue visible
+    if (mx >= octX && mx <= octX + octW && my >= btnY && my <= btnY + btnH) {
+      if (this.mode === 'guitar') {
+        const change = mx < octX + octW / 2 ? -1 : 1;
+        if (this.maximized) {
+          this.guitarZoomZoneSize = this.guitarZoneSize + change;
+        } else {
+          this.guitarBaseZoneSize = Math.max(GTMinZoneSize,
+            Math.min(this.guitarFrets + 1, (this.guitarBaseZoneSize ?? GTZoneSize) + change));
+        }
+        this._buildKeys();
+        if (this.maximized) this.guitarZoomZoneSize = this.guitarZoneSize;
+        if (typeof redraw === 'function') redraw();
+        return true;
+      }
       const displayed = this._displayOctaves();
       const compactLimit = Math.max(PNMinOctaves, Math.floor(this.width / (7 * PNCompactWhiteMinW)));
       if (mx < octX + octW / 2) {
@@ -925,6 +941,17 @@ class PianoComponent {
       : this.height / ry(PNH);
   }
 
+  _guitarNoteDiameter(g) {
+    const spacing = Math.min(g.rowH, g.cellW);
+    return Math.max(0, Math.min(spacing - GTRingWeight,
+      (spacing - GTRingWeight / 2) / (1 + GTDotLiftPct)));
+  }
+
+  _guitarCapsuleWidth(dia, lift, cellW) {
+    return Math.max(0, Math.min(dia * PNCapsuleWidthRatio,
+      cellW - GTRingWeight, cellW - lift - GTRingWeight / 2));
+  }
+
   // Pastille de degré (piano) : disque plein avec le degré en blanc
   _drawDegreeDot(cx, cy, dia, pc, isRoot, inScale) {
     noStroke();
@@ -943,7 +970,7 @@ class PianoComponent {
   // Jouée : remplie de la couleur du degré, texte et séparateur blancs.
   _drawDegreeCapsule(cx, cy, dia, lift, cellW, midi, noteLabel, { pressed, isRoot, inScale }) {
     const h = dia;
-    const w = noteLabel ? Math.min(dia * PNCapsuleWidthRatio, cellW * 0.98) : dia;
+    const w = noteLabel ? this._guitarCapsuleWidth(dia, lift, cellW) : dia;
     const ink = this._degreeInk(isRoot, inScale);
     const deg = formatMusicNotation(this._degreeLabel(midi % 12));
     let x = cx - w / 2;
@@ -1015,7 +1042,7 @@ class PianoComponent {
       line(g.nx, yy, g.nx + g.nw, yy);
     }
 
-    const dia = Math.min(g.rowH * GTNoteDiaRowPct, g.cellW * GTNoteDiaColPct);
+    const dia = this._guitarNoteDiameter(g);
     const lift = dia * GTDotLiftPct;
     const fontScale = this._instrumentScale();
     const anyPlayed = this.engine.activeNotes.size > 0;
@@ -1036,7 +1063,7 @@ class PianoComponent {
         if (anyPlayed && !pressed && inScale) {
           // Notes de la gamme non jouées : pastille remplie par le fond du manche, texte discret
           const w = this.engine.dotMode === 'degree' && this.engine.showNotes
-            ? Math.min(dia * PNCapsuleWidthRatio, g.cellW * 0.98) : dia;
+            ? this._guitarCapsuleWidth(dia, lift, g.cellW) : dia;
           noStroke();
           fill(GTWoodBg);
           rect(cx - w / 2, cy - dia / 2, w, dia, dia / 2);
@@ -1099,7 +1126,7 @@ class PianoComponent {
     const chordTones = this.engine.chordToneLabels;
     if (chordTones.size) {
       const chordRootPC = this.engine.currentChord.root.pc;
-      const w = this.engine.degreeMode && this.engine.showNotes ? Math.min(dia * PNCapsuleWidthRatio, g.cellW * 0.98) : dia;
+      const w = this.engine.degreeMode && this.engine.showNotes ? this._guitarCapsuleWidth(dia, lift, g.cellW) : dia;
       const size = rf(GTNoteFont) * fontScale * 1.1;
       for (let r = 0; r < n; r++) {
         for (let c = 0; c < this.guitarZoneSize; c++) {
@@ -1308,7 +1335,6 @@ class PianoComponent {
     drawPadlock(swX + swW - lockW / 2, btnY + btnH / 2, this.lockViewMode,
       Math.min(1, lockW / 12, btnH / 14));
 
-    if (this.mode === 'piano') {
     fill(DGTileMinorBg);
     stroke(DGTileBorder);
     strokeWeight(1);
@@ -1324,12 +1350,13 @@ class PianoComponent {
     textSize(rf(PNOctLabelFont));
     const visibleKeys = this._displayKeyCount();
     const normalKeys = this._normalKeyCount();
-    const octLabel = this.maximized && visibleKeys !== normalKeys
-      ? `${visibleKeys} / ${normalKeys} notes`
-      : normalKeys === PNMaxKeys ? `${PNMaxKeys} notes` : `${this._displayOctaves()} Oct`;
-    if (appIsCompact()) textSize(Math.min(textSize(), textSize() * octW * 0.6 / textWidth(octLabel)));
+    const octLabel = this.mode === 'guitar'
+      ? `${this.guitarZoneSize} cases`
+      : this.maximized && visibleKeys !== normalKeys
+        ? `${visibleKeys} / ${normalKeys} notes`
+        : normalKeys === PNMaxKeys ? `${PNMaxKeys} notes` : `${this._displayOctaves()} Oct`;
+    if (this.mode === 'guitar' || appIsCompact()) textSize(Math.min(textSize(), textSize() * octW * 0.6 / textWidth(octLabel)));
     text(octLabel, octX + octW / 2, btnY + btnH / 2);
-    }
 
     const scalePCs = new Set(this.engine.currentScale.notes.map(n => n.pc));
     const rootPC = this.engine.currentScale.root.pc;

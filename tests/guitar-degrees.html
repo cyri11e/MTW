@@ -75,6 +75,21 @@
     draw();
     expect(capsules.some(item => item.midi === 62 && !item.pressed),
       'Gélules au repos conservées en absence de note jouée');
+    for (const [rowH, cellW] of [[30, 80], [65, 160], [30, 12], [65, 40]]) {
+      const dia = piano._guitarNoteDiameter({ rowH, cellW });
+      const lift = dia * GTDotLiftPct;
+      const capsule = piano._guitarCapsuleWidth(dia, lift, cellW);
+      const spacing = Math.min(rowH, cellW);
+      expect(dia + GTRingWeight <= spacing + 0.001 &&
+        dia + lift + GTRingWeight / 2 <= spacing + 0.001,
+        'Pastilles jouées et au repos sans chevauchement');
+      expect(capsule + GTRingWeight <= cellW + 0.001 &&
+        capsule + lift + GTRingWeight / 2 <= cellW + 0.001,
+        'Gélules voisines sans chevauchement');
+      expect(Math.min(spacing - dia - GTRingWeight,
+        spacing - dia - lift - GTRingWeight / 2) < 0.001,
+        'Pastilles aussi grandes que possible');
+    }
     document.getElementById('result').textContent = 'Tous les tests des degrés guitare ont réussi.';
   } catch (error) {
     document.getElementById('result').textContent = `ÉCHEC : ${error.stack}`;

@@ -148,6 +148,25 @@
     expect(Math.abs((guitar.cellW / (piano.width / GTZoneSize)) - guitar.nh / normalGuitarBody) < 0.0001,
       'Le manche est agrandi dans les mêmes proportions en largeur et en hauteur');
     expect(piano.guitarZoneSize < GTZoneSize, 'Moins de cases visibles pendant le zoom');
+    const changeCases = direction => {
+      const { octX, octW } = piano._controlLayout();
+      const y = piano.y - ry(PNHoldBtnH) / 2 - ry(0.8);
+      return piano.handleMousePressed(octX + octW * (direction < 0 ? 0.25 : 0.75), y);
+    };
+    const zoomCases = piano.guitarZoneSize;
+    expect(changeCases(1) && piano.guitarZoneSize === zoomCases + 1,
+      'Le bouton plus affiche une case supplémentaire');
+    const lessZoom = piano._guitarGeom();
+    expect(Math.abs(lessZoom.cellW / (piano.width / GTZoneSize) - lessZoom.nh / normalGuitarBody) < 0.0001,
+      'Chaque réglage conserve les proportions du manche');
+    clickZoom();
+    expect(piano.guitarZoneSize === GTZoneSize, 'Étendue normale conservée en quittant le zoom');
+    clickZoom();
+    expect(piano.guitarZoneSize === zoomCases + 1, 'Réglage du zoom conservé au retour');
+    expect(changeCases(-1) && piano.guitarZoneSize === zoomCases, 'Le bouton moins agrandit les cases');
+    changeCases(-1);
+    expect(piano.guitarZoneSize === zoomCases && piano.y >= ry(PNMaxY),
+      'Le zoom maximal respecte la place disponible');
     piano._setZoneFromX(guitar.sx + guitar.sw);
     expect(piano.guitarZoneStart === piano._maxZoneStart(), 'Navigation jusqu’à la dernière case agrandie');
     expect(piano._guitarCellAt(guitar.nx + guitar.nw - 1, guitar.ny + guitar.rowH / 2).fret === GTFrets,
@@ -160,6 +179,19 @@
       'Retour à la taille initiale');
     expect(piano.guitarZoneSize === GTZoneSize && piano.guitarZoneStart === piano._maxZoneStart(),
       'Fenêtre normale restaurée et position de navigation valide');
+    expect(changeCases(-1) && piano.guitarZoneSize === GTZoneSize - 1 &&
+      piano.guitarBaseZoneSize === GTZoneSize - 1, 'Réglage des cases en vue normale');
+    expect(changeCases(1) && piano.guitarZoneSize === GTZoneSize,
+      'Retour au nombre initial de cases en vue normale');
+    for (let i = 0; i < GTFrets; i++) changeCases(-1);
+    expect(piano.guitarZoneSize === GTMinZoneSize, 'Minimum de quatre cases');
+    for (let i = 0; i < GTFrets + 5; i++) changeCases(1);
+    expect(piano.guitarZoneSize === GTFrets + 1 && piano.guitarZoneStart === 0,
+      'Maximum limité au manche entier et fenêtre repositionnée');
+    piano.applyFretboardState({ mode: 'guitar', zoneStart: 20, lo: 0, hi: GTFrets });
+    expect(piano.guitarZoneStart === 0, 'Position restaurée compatible avec la fenêtre visible');
+    piano.guitarBaseZoneSize = GTZoneSize;
+    piano._buildKeys();
     expect(piano.mode === 'guitar' && progression.maximized && modalWheel.focus,
       'Vue et états précédents conservés au retour');
     _applyRightColumn();
