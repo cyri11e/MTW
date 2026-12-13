@@ -259,7 +259,15 @@ class Scale {
 
       // Identification de l'accord formé (en forçant la fondamentale sur rootNote)
       const detected = Chord.detect(stackNotes, this);
-      const chord = detected.find(c => c.root.pc === rootNote.pc) || new Chord(rootNote, stackNotes.map(n => Interval.between(rootNote, n)), { rootLetter: rootNote.forcedNote });
+      let chord = detected.find(c => c.root.pc === rootNote.pc) || new Chord(rootNote, stackNotes.map(n => Interval.between(rootNote, n)), { rootLetter: rootNote.forcedNote });
+
+      // Dans une pentatonique, une note sur deux ne correspond pas toujours à des tierces.
+      if (this.type === 'pentatonic' && !includeSevenths) {
+        const triad = ['maj', 'min', 'dim', 'aug']
+          .map(type => Chord.fromName(rootNote, type))
+          .find(candidate => candidate.notes.every(note => this.contains(note)));
+        if (triad) chord = triad;
+      }
 
       // Force l'orthographe exacte de la gamme sur l'accord harmonisé
       chord.rootLetter = rootNote.forcedNote;

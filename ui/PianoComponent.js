@@ -987,12 +987,15 @@ class PianoComponent {
           noStroke();
           fill(GTWoodBg);
           rect(cx - w / 2, cy - dia / 2, w, dia, dia / 2);
-          if (this.engine.showNotes) {
+          if (this.engine.showNotes || this.engine.degreeMode) {
             fill(GTNoteDimInk);
             textStyle(NORMAL);
             textSize(rf(GTNoteFont));
             textAlign(CENTER, CENTER);
-            text(label, cx, cy);
+            const degree = this.engine.degreeMode ? formatMusicNotation(this._degreeLabel(pc)) : '';
+            const dimLabel = [this.engine.showNotes ? label : '', degree].filter(Boolean).join(' | ');
+            if (degree) textSize(Math.min(textSize(), textSize() * w * 0.9 / textWidth(dimLabel)));
+            text(dimLabel, cx, cy);
           }
           continue;
         }

@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>Test harmonisation pentatonique</title></head>
+<body>
+<pre id="result">Test en cours...</pre>
+<script src="../core/TheoryData.js"></script>
+<script src="../core/Note.js"></script>
+<script src="../core/Interval.js"></script>
+<script src="../core/Scale.js"></script>
+<script src="../core/Chord.js"></script>
+<script>
+  try {
+    const expect = (condition, message) => { if (!condition) throw new Error(message); };
+    const major = Scale.fromName('C', 'pentatonic', 1);
+    const triads = major.harmonize();
+    const byRoot = (items, pc) => items.find(item => item.chord.root.pc === pc);
+    const expectChord = (item, type, notes) => {
+      expect(item.chord.type === type, `Type attendu : ${type}, obtenu : ${item.chord.type}`);
+      expect(item.chord.getNoteNames({ latin: false }).join(' ') === notes,
+        `Notes attendues : ${notes}, obtenues : ${item.chord.getNoteNames({ latin: false }).join(' ')}`);
+    };
+
+    expectChord(byRoot(triads, 0), 'maj', 'C E G');
+    expectChord(byRoot(triads, 9), 'min', 'A C E');
+    expect(byRoot(triads, 0).roman === 'I' && byRoot(triads, 9).roman === 'vi',
+      'Chiffres romains des triades');
+    expect(byRoot(triads, 4).chord.notes.map(n => n.pc).join(',') === '4,9,2',
+      'Empilement conservé sans triade complète');
+
+    const minor = Scale.fromName('A', 'pentatonic', 5).harmonize();
+    expectChord(byRoot(minor, 9), 'min', 'A C E');
+    expectChord(byRoot(minor, 0), 'maj', 'C E G');
+
+    const flat = Scale.fromName('Bb', 'pentatonic', 1).harmonize();
+    expectChord(byRoot(flat, 10), 'maj', 'Bb D F');
+    expectChord(byRoot(flat, 7), 'min', 'G Bb D');
+
+    const sevenths = major.harmonize(true);
+    expect(byRoot(sevenths, 0).chord.notes.map(n => n.pc).join(',') === '0,4,9,2',
+      'Harmonisation en septièmes inchangée');
+    const diatonic = Scale.fromName('C', 'major', 1).harmonize();
+    expect(diatonic.map(item => item.chord.type).join(',') === 'maj,min,min,maj,maj,min,dim',
+      'Harmonisation de la gamme majeure inchangée');
+
+    document.getElementById('result').textContent = 'Tous les tests de l’harmonisation pentatonique ont réussi.';
+  } catch (error) {
+    document.getElementById('result').textContent = `ÉCHEC : ${error.stack}`;
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>Test degrés guitare</title></head>
+<body>
+<pre id="result">Test en cours...</pre>
+<script src="../config/AppConfig.js"></script>
+<script src="../ui/PianoComponent.js"></script>
+<script>
+  const width = 1200, height = 800;
+  const CENTER = 'center', NORMAL = 'normal', BOLD = 'bold';
+  let fontSize = 12, drawnText = [];
+  function textSize(size) { if (size !== undefined) fontSize = size; return fontSize; }
+  function textWidth(value) { return String(value).length * 7; }
+  function text(value, x, y) { drawnText.push({ value: String(value), x, y }); }
+  function fill() {}
+  function stroke() {}
+  function strokeWeight() {}
+  function noStroke() {}
+  function rect() {}
+  function circle() {}
+  function line() {}
+  function textStyle() {}
+  function textAlign() {}
+
+  try {
+    const expect = (condition, message) => { if (!condition) throw new Error(message); };
+    const piano = Object.create(PianoComponent.prototype);
+    piano.guitarOpenMidi = [60];
+    piano.guitarZoneSize = 3;
+    piano.guitarZoneStart = 0;
+    piano.guitarFrets = 2;
+    piano.guitarActiveLo = 0;
+    piano.guitarActiveHi = 2;
+    piano._pendingFret = null;
+    piano._autoFollowNotes = () => {};
+    piano._syncAnim = () => {};
+    piano._guitarGeom = () => ({
+      nx: 0, ny: 0, nw: 300, nh: 60, cellW: 100, rowH: 60,
+      fy: 70, fh: 20, sx: 0, sy: 100, sw: 300, sh: 10, trackCellW: 100
+    });
+    piano.engine = {
+      activeNotes: new Map([[60, {}]]),
+      currentScale: { root: { pc: 0 }, notes: [{ pc: 0 }, { pc: 2 }], degrees: ['1', '2'] },
+      dotMode: 'degree',
+      get degreeMode() { return this.dotMode === 'degree'; },
+      showNotes: true,
+      chordToneLabels: new Map(),
+      spellNote(midi) { return ['C', 'C#', 'D'][midi - 60]; }
+    };
+    const capsules = [];
+    const drawCapsule = piano._drawDegreeCapsule;
+    piano._drawDegreeCapsule = function (...args) {
+      capsules.push({ midi: args[5], pressed: args[7].pressed });
+      return drawCapsule.apply(this, args);
+    };
+    const draw = () => {
+      drawnText = [];
+      capsules.length = 0;
+      piano._drawGuitar(2, new Set([0, 2]), 0);
+      return drawnText.filter(item => item.x === 250 && item.y === 30).map(item => item.value);
+    };
+    expect(draw().includes('D | 2'), 'Note et degré visibles pour une note non jouée');
+    expect(capsules.some(item => item.midi === 60 && item.pressed), 'Note jouée toujours affichée en gélule');
+    expect(drawnText.some(item => item.value === 'C♯' && item.x === 150), 'Note hors gamme inchangée');
+    piano.engine.showNotes = false;
+    expect(draw().includes('2'), 'Degré visible lorsque les noms sont masqués');
+    piano.engine.showNotes = true;
+    piano.engine.dotMode = 'dot';
+    expect(draw().join(',') === 'D', 'Affichage normal inchangé sans les degrés');
+    piano.engine.dotMode = 'degree';
+    piano.isSequencePlaying = () => true;
+    expect(draw().length === 0, 'Notes non jouées masquées pendant la lecture de séquence');
+    piano.isSequencePlaying = () => false;
+    piano.engine.activeNotes.clear();
+    draw();
+    expect(capsules.some(item => item.midi === 62 && !item.pressed),
+      'Gélules au repos conservées en absence de note jouée');
+    document.getElementById('result').textContent = 'Tous les tests des degrés guitare ont réussi.';
+  } catch (error) {
+    document.getElementById('result').textContent = `ÉCHEC : ${error.stack}`;
+  }
+</script>
+</body>
+</html>
