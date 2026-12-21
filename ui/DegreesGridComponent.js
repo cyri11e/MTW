@@ -8,6 +8,84 @@ class DegreesGridComponent {
     this.compact = false;
     this.columnX = rx(PGX);
     this.columnW = rx(PGW);
+    this.inversionSelections = new Map();
+    this.getChordVoicings = null;
+  }
+
+  _inversionKey(chord) {
+    return `${chord.root.pc}:${chord.rootLetter}:${chord.degrees.join(',')}:${chord.symbol}`;
+  }
+
+  _setCardInversion(card, choice) {
+    const chord = card.chord;
+    card.chord = new Chord(chord.root, chord.intervals, {
+      rootLetter: chord.rootLetter, type: chord.type, label: chord.label,
+      symbol: chord.symbol, omittedFifth: chord.omittedFifth, inversion: choice.inversion
+    });
+    card.voicing = choice.notes;
+    card.position = choice.position;
+  }
+
+  _prepareCard(card) {
+    if (typeof this.getChordVoicings !== 'function') return card;
+    card.inversionKey = this._inversionKey(card.chord);
+    card.inversions = this.getChordVoicings(card.chord);
+    const desired = this.inversionSelections.get(card.inversionKey);
+    const sameInversion = desired && card.inversions.filter(item => item.inversion === desired.inversion);
+    const choice = (sameInversion?.length
+      ? sameInversion.reduce((best, item) =>
+        Math.abs((item.position ?? 0) - (desired.position ?? 0)) <
+        Math.abs((best.position ?? 0) - (desired.position ?? 0)) ? item : best)
+      : null) || card.inversions.find(item => item.preferred) ||
+      card.inversions.find(item => item.inversion === 0) || card.inversions[0];
+    if (choice) this._setCardInversion(card, choice);
+    else card.voicing = [];
+    const playing = this.engine.currentChord;
+    if ((card.isPlaying || card.borrowed) && playing && this._inversionKey(playing) === card.inversionKey) {
+      const notes = [...this.engine.activeNotes.keys()].filter(Number.isInteger).sort((a, b) => a - b);
+      if (notes.length) {
+        const intervals = [...new Set(playing.intervals.map(interval =>
+          ((interval.semitones % 12) + 12) % 12))].sort((a, b) => a - b);
+        const inversion = intervals.indexOf((notes[0] - playing.root.pc + 12) % 12);
+        if (inversion >= 0) {
+          const matching = card.inversions.find(item =>
+            item.inversion === inversion && item.notes.join(',') === notes.join(','));
+          this._setCardInversion(card, { inversion, notes, position: matching?.position });
+        }
+      }
+    }
+    return card;
+  }
+
+  _inversionAt(card, mx, my, zoom = 1) {
+    if (!card.inversions || card.inversions.length < 2) return 0;
+    const cx = card.x + card.w / 2, cy = card.y + card.h / 2;
+    const x = cx + (mx - cx) / zoom, y = cy + (my - cy) / zoom;
+    const size = Math.min(card.w * 0.4, card.h * 0.15, 14);
+    if (Math.abs(x - cx) > size) return 0;
+    if (y >= card.y && y <= card.y + size * 2) return 1;
+    if (y <= card.y + card.h && y >= card.y + card.h - size * 2) return -1;
+    return 0;
+  }
+
+  _cardAction(card, mx, my, zoom) {
+    const direction = this._inversionAt(card, mx, my, zoom);
+    if (direction) {
+      const current = card.inversions.findIndex(item => item.inversion === card.chord.inversion &&
+        item.position === card.position);
+      let index = current < 0 ? (direction > 0 ? 0 : card.inversions.length - 1)
+        : (current + direction + card.inversions.length) % card.inversions.length;
+      if (current >= 0 && card.inversions.some(item => item.inversion !== card.chord.inversion)) {
+        while (card.inversions[index].inversion === card.chord.inversion) {
+          index = (index + direction + card.inversions.length) % card.inversions.length;
+        }
+      }
+      const next = card.inversions[index];
+      this.inversionSelections.set(card.inversionKey, { inversion: next.inversion, position: next.position });
+      this._setCardInversion(card, next);
+      return { handled: true, chord: card.chord, card, zoom, inversionChanged: true };
+    }
+    return { handled: true, chord: card.chord, card, zoom };
   }
 
   _fontScale() {
@@ -55,7 +133,7 @@ class DegreesGridComponent {
       mx >= zoomedBounds.x && mx <= zoomedBounds.x + zoomedBounds.w &&
       my >= zoomedBounds.y && my <= zoomedBounds.y + zoomedBounds.h;
     if (!inGrid && !inZoomedCard) return null;
-    if (inZoomedCard) return { handled: true, chord: this.zoomedCard.chord, card: this.zoomedCard, zoom };
+    if (inZoomedCard) return this._cardAction(this.zoomedCard, mx, my, zoom);
 
     const btnH = ry(DGHeaderH);
     const { harmW, ordW, flagW, harmX, ordX, flagX } = this._headerLayout(x, w);
@@ -83,7 +161,7 @@ class DegreesGridComponent {
     // 3. Clic sur une tuile de degré -> retourne l'accord cliqué
     for (let card of this.degreeCards) {
       if (mx >= card.x && mx <= card.x + card.w && my >= card.y && my <= card.y + card.h) {
-        return { handled: true, chord: card.chord, card, zoom: 1 };
+        return this._cardAction(card, mx, my, 1);
       }
     }
 
@@ -204,10 +282,10 @@ class DegreesGridComponent {
 
       // CAS 1 : Accord ÉTRANGER / EMPRUNT en ORANGE
       if (isTargetSlot && !activeAnalysis.isDiatonic) {
-        const card = {
+        const card = this._prepareCard({
           x: overlayX, y: cardY, w: fullWidth, h: cardH, chord: activeChord,
           roman: activeAnalysis.roman, borrowed: true
-        };
+        });
         this.degreeCards.push(card);
         this.zoomedCard = card;
         if (cardW === fullWidth) this._drawChordCard(card, radius);
@@ -219,10 +297,10 @@ class DegreesGridComponent {
         const isPlaying = isTargetSlot && activeAnalysis.isDiatonic;
         const isMinor = diatonicItem.chord.type.startsWith('min') || Array.of('dim', 'm7b5', 'dim7').includes(diatonicItem.chord.type);
 
-        const card = {
+        const card = this._prepareCard({
           x: isPlaying ? overlayX : cardX, y: cardY, w: isPlaying ? fullWidth : cardW, h: cardH, chord: diatonicItem.chord,
           roman: diatonicItem.roman, isPlaying, isMinor, isRoot: slot === 0
-        };
+        });
         this.degreeCards.push(card);
         if (!isPlaying || cardW === fullWidth) this._drawChordCard(card, radius);
         if (isPlaying) this.zoomedCard = card;
@@ -244,7 +322,7 @@ class DegreesGridComponent {
 
   _drawChordCard(card, radius) {
     const { x, y, w, h, chord } = card;
-    const chordName = chord.getFullName({ latin: this.engine.latin });
+    const chordName = chord.getSlashName({ latin: this.engine.latin });
     const roman = formatMusicNotation(card.roman);
 
     if (card.borrowed) {
@@ -268,8 +346,9 @@ class DegreesGridComponent {
       fill(DGChordInk);
       textSize(rf(DGChordFont * this._fontScale()));
       textStyle(NORMAL);
-      if (appIsCompact() || this.engine.currentScale.type === 'pentatonic') fitTextToWidth(formatMusicNotation(chordName), w - 4);
+      fitTextToWidth(formatMusicNotation(chordName), w - 4);
       text(formatMusicNotation(chordName), x + w / 2, y + h * 0.78);
+      this._drawInversionArrows(card);
       return;
     }
 
@@ -288,8 +367,20 @@ class DegreesGridComponent {
     fill(card.isPlaying ? AppTextPrimary : DGChordInk);
     textSize(rf(DGChordFont * this._fontScale()));
     textStyle(NORMAL);
-    if (appIsCompact()) fitTextToWidth(formatMusicNotation(chordName), w - 4);
+    fitTextToWidth(formatMusicNotation(chordName), w - 4);
     text(formatMusicNotation(chordName), x + w / 2, y + h * 0.70);
+    this._drawInversionArrows(card);
+  }
+
+  _drawInversionArrows(card) {
+    if (!card.inversions || card.inversions.length < 2) return;
+    const { x, y, w, h } = card;
+    const size = Math.min(w * 0.2, h * 0.075, 7);
+    const cx = x + w / 2;
+    noStroke();
+    fill(AppTextPrimary);
+    triangle(cx, y + size * 0.45, cx - size, y + size * 1.45, cx + size, y + size * 1.45);
+    triangle(cx, y + h - size * 0.45, cx - size, y + h - size * 1.45, cx + size, y + h - size * 1.45);
   }
 
   drawZoomedCard() {

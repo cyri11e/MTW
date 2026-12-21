@@ -196,6 +196,67 @@ class PianoComponent {
     return this.mode === 'guitar' ? this._voiceGuitar(pcs, rootPosition) : this._voicePiano(pcs, rootPosition);
   }
 
+  gridChordVoicings(chord) {
+    const intervals = [...new Set(chord.intervals.map(interval =>
+      ((interval.semitones % 12) + 12) % 12))].sort((a, b) => a - b);
+    const pcs = intervals.map(interval => (chord.root.pc + interval) % 12);
+    if (this.mode === 'piano') return this._gridPianoVoicings(pcs);
+    const notes = this._voiceGuitar(pcs);
+    return notes.length ? [{ inversion: 0, notes }] : [];
+  }
+
+  _gridPianoVoicings(pcs) {
+    const displayed = [...this.whiteKeys, ...this.blackKeys].map(key => key.midi);
+    const lo = this.pianoActiveLo === null ? PNPianoMidiMin : this.pianoActiveLo;
+    const hi = this.pianoActiveHi === null ? PNPianoMidiMax : this.pianoActiveHi;
+    const visibleLo = Math.max(lo, Math.min(...displayed));
+    const visibleHi = Math.min(hi, Math.max(...displayed));
+    const rangeLo = visibleLo <= visibleHi ? visibleLo : lo;
+    const rangeHi = visibleLo <= visibleHi ? visibleHi : hi;
+    const target = rangeLo + (rangeHi - rangeLo) * 0.6;
+    const build = (lower, upper) => {
+      const options = [];
+      for (let bass = lower; bass <= upper; bass++) {
+        const inversion = pcs.indexOf(bass % 12);
+        if (inversion < 0) continue;
+        const right = [bass];
+        for (let i = 1; i < pcs.length; i++) {
+          let next = right[i - 1] + 1;
+          while (next % 12 !== pcs[(inversion + i) % pcs.length]) next++;
+          right.push(next);
+        }
+        if (right[right.length - 1] > upper) continue;
+        const left = [];
+        let lowBass = lower;
+        while (lowBass % 12 !== bass % 12) lowBass++;
+        if (lowBass < bass) left.push(lowBass);
+        if (lowBass + 12 < bass) left.push(lowBass + 12);
+        options.push({ inversion, position: bass, notes: [...left, ...right],
+          distance: Math.abs(right.reduce((sum, note) => sum + note, 0) / right.length - target) });
+      }
+      return options;
+    };
+    const all = build(lo, hi);
+    let options = this.pianoActiveLo === null ? build(rangeLo, rangeHi) : all;
+    if (this.pianoActiveLo === null) {
+      for (let inversion = 0; inversion < pcs.length; inversion++) {
+        if (options.some(option => option.inversion === inversion)) continue;
+        const fallback = all.filter(option => option.inversion === inversion)
+          .sort((a, b) => a.distance - b.distance)[0];
+        if (fallback) options.push(fallback);
+      }
+    }
+    options.sort((a, b) => a.position - b.position);
+    const roots = options.filter(option => option.inversion === 0);
+    const advancingRoots = roots.filter(root => options.some(option =>
+      option.position > root.position && option.inversion === 1));
+    const preferredOptions = advancingRoots.length ? advancingRoots : roots.length ? roots : options;
+    const preferred = preferredOptions.reduce((best, option) =>
+      !best || option.distance < best.distance ? option : best, null);
+    if (preferred) preferred.preferred = true;
+    return options;
+  }
+
   _voiceGuitar(pcs, rootPosition = false) {
     const set = new Set(pcs);
     const lo = Math.max(this.guitarZoneStart, this.guitarActiveLo);

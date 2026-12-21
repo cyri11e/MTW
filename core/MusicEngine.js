@@ -172,7 +172,8 @@ class MusicEngine {
       type: chord.type,
       label: chord.label,
       symbol: chord.symbol,
-      omittedFifth: chord.omittedFifth
+      omittedFifth: chord.omittedFifth,
+      inversion: chord.inversion
     });
     this.notify('harmonyChanged');
   }

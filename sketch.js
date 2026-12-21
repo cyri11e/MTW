@@ -65,6 +65,7 @@ function _buildResponsiveComponents() {
     _invalidatePianoLayer();
   };
   piano.isSequencePlaying = () => progression.isPlaying;
+  degreesGrid.getChordVoicings = chord => piano.gridChordVoicings(chord);
   progression.onDrumStep = (notes, index, velocity) => {
     for (const note of notes) piano.midiOutput.playDrum(note, velocity);
   };
@@ -1000,13 +1001,29 @@ function mousePressed(event) {
     && !piano._holdActive();
   const gridAction = degreesGrid.handleMousePressed(mouseX, mouseY);
   if (gridAction) {
+    if (gridAction.inversionChanged) {
+      if (gridAction.card === degreesGrid.zoomedCard) {
+        engine.clearNotes();
+        for (const midi of gridAction.card.voicing) engine.noteOn(midi);
+        engine.selectGridChord(gridAction.chord);
+      }
+      _invalidateStaticLayer();
+      redraw();
+      return;
+    }
     progression.clearSelection();
     if (gridAction.chord) {
       const selected = gridAction.card === degreesGrid.zoomedCard;
+      if (!selected && gridAction.card.voicing && !gridAction.card.voicing.length) {
+        window.alert(piano.mode === 'guitar'
+          ? "Aucune note de l'accord n'est disponible dans la zone active visible."
+          : "Aucun renversement complet n'est possible dans la zone active.");
+        return;
+      }
       if (!selected) engine.clearNotes();
       let voiced = selected
         ? Array.from(engine.activeNotes.keys()).filter(note => typeof note === 'number').sort((a, b) => a - b)
-        : piano.voiceChord(gridAction.chord, { rootPosition: engine.currentScale.type === 'pentatonic' });
+        : gridAction.card.voicing ?? piano.voiceChord(gridAction.chord, { rootPosition: engine.currentScale.type === 'pentatonic' });
       if (!voiced.length) {
         let prevMidi = -1;
         voiced = gridAction.chord.notes.map(note => {
@@ -1018,7 +1035,7 @@ function mousePressed(event) {
       }
       if (!selected) {
         for (const midi of voiced) engine.noteOn(midi);
-        if (piano.mode === 'guitar' || engine.currentScale.type === 'pentatonic') engine.selectGridChord(gridAction.chord);
+        if (gridAction.card.voicing || piano.mode === 'guitar' || engine.currentScale.type === 'pentatonic') engine.selectGridChord(gridAction.chord);
       }
       if (!piano.maximized) {
         progression.startExternalDrag(gridAction.chord, gridAction.card, gridAction.zoom, mouseX, mouseY, voiced);

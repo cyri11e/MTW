@@ -75,6 +75,10 @@
     expect(restored11.getFullName({ latin: false }) === 'Em11no5' &&
       restored11.notes.map(note => note.pc).join(',') === '4,7,2,9',
       'La sauvegarde conserve le mineur 11 sans quinte');
+    restored11.inversion = 1;
+    const restoredInversion = progression._deserializeChord(progression._serializeChord(restored11));
+    expect(restoredInversion.inversion === 1 && restoredInversion.getSlashName({ latin: false }) === 'Em11no5/G',
+      'Le renversement d’un accord sans quinte est conservé à la sauvegarde');
     const guitar = Object.create(PianoComponent.prototype);
     Object.assign(guitar, {
       guitarOpenMidi: [64, 59, 55, 50, 45, 40], guitarZoneStart: 0,

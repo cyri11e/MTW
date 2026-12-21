@@ -2203,9 +2203,12 @@ class ProgressionComponent {
     const intervals = data.degrees.map(d => Interval.fromDegree(d));
     if (data.omittedFifthType !== undefined) {
       const chord = Chord.withoutFifth(data.root, data.omittedFifthType);
-      if (data.inversion || chord.degrees.join(',') !== data.degrees.join(',')) {
+      const inversion = data.inversion ?? 0;
+      if (!Number.isInteger(inversion) || inversion < 0 || inversion >= chord.notes.length ||
+          chord.degrees.join(',') !== data.degrees.join(',')) {
         throw new Error('accord sans quinte invalide');
       }
+      chord.inversion = inversion;
       return chord;
     }
     return new Chord(data.root, intervals, { inversion: data.inversion || 0 });

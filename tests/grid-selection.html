@@ -185,6 +185,169 @@
     expect(engine.currentChord?.getFullName({ latin: false }) === 'Em11no5',
       'Le clic sur le séquenceur conserve aussi l’accord pentatonique choisi');
 
+    engine.clearNotes();
+    engine.setScale('C', 'major');
+    const instrument = Object.create(PianoComponent.prototype);
+    Object.assign(instrument, {
+      mode: 'piano', pianoActiveLo: null, pianoActiveHi: null,
+      whiteKeys: Array.from({ length: 13 }, (_, i) => ({ midi: 60 + i })),
+      blackKeys: [], velocities: new Map(), holdMode: false, shiftHeld: false
+    });
+    const major = Chord.fromName('C', 'maj');
+    const allInversions = instrument.gridChordVoicings(major);
+    expect(allInversions.map(item => item.inversion).join(',') === '0,1,2' &&
+      allInversions.every(item => item.notes[0] % 12 === [0, 4, 7][item.inversion]),
+      'Sans zone active, tous les renversements sont disponibles avec la bonne basse');
+    instrument.pianoActiveLo = 64;
+    instrument.pianoActiveHi = 72;
+    expect(instrument.gridChordVoicings(major).map(item => item.inversion).join(',') === '1',
+      'Zone piano : seuls les renversements complets possibles sont proposés');
+    degreesGrid.getChordVoicings = selected => instrument.gridChordVoicings(selected);
+    const constrainedCard = degreesGrid._prepareCard({ chord: major });
+    expect(constrainedCard.chord.getSlashName({ latin: false }) === 'C/E',
+      'Le seul renversement réalisable est affiché si la fondamentale est impossible');
+    instrument.pianoActiveLo = 60;
+    expect(instrument.gridChordVoicings(major).map(item => item.inversion).join(',') === '0,1',
+      'Une basse disponible ne suffit pas si les autres notes sont hors zone');
+    instrument.pianoActiveLo = null;
+    instrument.pianoActiveHi = null;
+
+    instrument.mode = 'guitar';
+    Object.assign(instrument, {
+      guitarOpenMidi: [60, 64, 67], guitarFrets: 4, guitarZoneStart: 0,
+      guitarZoneSize: 5, guitarActiveLo: 0, guitarActiveHi: 4, guitarDisabledStrings: 0
+    });
+    expect(instrument.gridChordVoicings(major)[0].notes.join(',') === '60,64,67',
+      'Zone guitare : toutes les notes disponibles sont affichées');
+    instrument.guitarDisabledStrings = 1;
+    expect(instrument.gridChordVoicings(major)[0].notes.join(',') === '64,67',
+      'Les notes restantes restent affichées même si une corde est désactivée');
+
+    Object.assign(instrument, {
+      guitarOpenMidi: GTOpenMidi, guitarFrets: GTFrets, guitarZoneStart: 0,
+      guitarZoneSize: GTZoneSize, guitarActiveLo: 0, guitarActiveHi: GTFrets, guitarDisabledStrings: 0
+    });
+    const allGuitarNotes = selected => {
+      const pcs = new Set(selected.notes.map(note => note.pc));
+      const notes = new Set();
+      instrument.guitarOpenMidi.forEach((open, row) => {
+        if (!instrument._isStringActive(row)) return;
+        for (let fret = instrument.guitarZoneStart;
+          fret < instrument.guitarZoneStart + instrument.guitarZoneSize; fret++) {
+          if (fret >= instrument.guitarActiveLo && fret <= instrument.guitarActiveHi &&
+              pcs.has((open + fret) % 12)) notes.add(open + fret);
+        }
+      });
+      return [...notes].sort((a, b) => a - b);
+    };
+    const seventh = Chord.fromName('C', 'maj7');
+    for (const selected of [major, seventh]) {
+      const options = instrument.gridChordVoicings(selected);
+      expect(options.length === 1 && options[0].notes.length > selected.notes.length &&
+        options[0].notes.join(',') === allGuitarNotes(selected).join(','),
+        'Triade et tétrade : toutes les occurrences du manche visible, sans renversement piano');
+    }
+    instrument.guitarActiveLo = 3;
+    instrument.guitarActiveHi = 6;
+    instrument.guitarDisabledStrings = 1;
+    expect(instrument.gridChordVoicings(seventh)[0].notes.join(',') === allGuitarNotes(seventh).join(','),
+      'La zone active et les cordes désactivées limitent les notes de guitare');
+    instrument.guitarActiveLo = 0;
+    instrument.guitarActiveHi = GTFrets;
+    instrument.guitarDisabledStrings = 0;
+    piano = instrument;
+    const guitarCard = degreesGrid._prepareCard({
+      x: bounds.x + 100, y: bounds.y + 40, w: 60, h: 60, chord: seventh
+    });
+    degreesGrid.degreeCards = [guitarCard];
+    degreesGrid.zoomedCard = null;
+    engine.clearNotes();
+    click(guitarCard);
+    expect([...engine.activeNotes.keys()].sort((a, b) => a - b).join(',') === allGuitarNotes(seventh).join(',') &&
+      guitarCard.inversions.length === 1,
+      'La sélection de la 12 Grid joue toutes les notes visibles de la tétrade');
+    engine.clearNotes();
+
+    instrument.mode = 'piano';
+    piano = instrument;
+    degreesGrid.getChordVoicings = selected => piano.gridChordVoicings(selected);
+    const inversionCard = degreesGrid._prepareCard({
+      x: bounds.x + 100, y: bounds.y + 40, w: 60, h: 60, chord: major
+    });
+    degreesGrid.degreeCards = [inversionCard];
+    degreesGrid.zoomedCard = null;
+    expect(inversionCard.chord.getSlashName({ latin: false }) === 'C',
+      'Position fondamentale affichée par défaut');
+    point(inversionCard.x + 30, inversionCard.y + 5);
+    mousePressed(event);
+    expect(engine.activeNotes.size === 0 && inversionCard.chord.getSlashName({ latin: false }) === 'C/E',
+      'Triangle supérieur : choix du renversement sans jouer la tuile');
+    click(inversionCard);
+    expect(engine.currentChord?.getSlashName({ latin: false }) === 'C/E' &&
+      Math.min(...engine.activeNotes.keys()) % 12 === 4,
+      'La sélection joue et conserve le renversement choisi');
+    degreesGrid.zoomedCard = inversionCard;
+    point(inversionCard.x + 30, inversionCard.y + 30 - 25 * DGZoomFactor);
+    mousePressed(event);
+    expect(engine.currentChord?.getSlashName({ latin: false }) === 'C/G' &&
+      Math.min(...engine.activeNotes.keys()) % 12 === 7,
+      'Triangle de la tuile agrandie : nouveau renversement joué immédiatement');
+    expect(!progression.draggedPayload, 'Le clic sur un triangle ne démarre pas de glissement');
+    instrument.pianoActiveLo = 60;
+    instrument.pianoActiveHi = 72;
+    const soundingCard = degreesGrid._prepareCard({
+      x: bounds.x + 100, y: bounds.y + 40, w: 60, h: 60, chord: major, isPlaying: true
+    });
+    expect(soundingCard.chord.getSlashName({ latin: false }) === 'C/G' &&
+      soundingCard.inversions.map(item => item.inversion).join(',') === '0,1',
+      'La tuile conserve la basse entendue même si la zone vient de changer');
+    degreesGrid._cardAction(soundingCard, soundingCard.x + 30, soundingCard.y + 5, 1);
+    expect(soundingCard.chord.inversion === 0, 'Le triangle rejoint le premier renversement disponible');
+
+    engine.clearNotes();
+    instrument.whiteKeys = Array.from({ length: 49 }, (_, i) => ({ midi: 36 + i }));
+    instrument.pianoActiveLo = 36;
+    instrument.pianoActiveHi = 84;
+    degreesGrid.inversionSelections.clear();
+    const wideCard = degreesGrid._prepareCard({
+      x: bounds.x + 100, y: bounds.y + 40, w: 60, h: 60, chord: major
+    });
+    expect(wideCard.voicing.join(',') === '36,48,60,64,67',
+      'Zone large : basse à gauche et accord main droite près du milieu');
+    degreesGrid.degreeCards = [wideCard];
+    degreesGrid.zoomedCard = null;
+    click(wideCard);
+    degreesGrid.zoomedCard = wideCard;
+    const zoomArrow = top => {
+      point(wideCard.x + 30, wideCard.y + 30 + (top ? -25 : 25) * DGZoomFactor);
+      mousePressed(event);
+    };
+    for (const [label, expected] of [
+      ['C/E', '64,67,72'], ['C/G', '67,72,76'], ['C', '72,76,79']
+    ]) {
+      zoomArrow(true);
+      const notes = [...engine.activeNotes.keys()].sort((a, b) => a - b);
+      expect(engine.currentChord?.getSlashName({ latin: false }) === label &&
+        notes.slice(-3).join(',') === expected && notes.every(note => note >= 36 && note <= 84),
+        `Triangle supérieur : progression de la main droite vers l’aigu (${label})`);
+    }
+    zoomArrow(false);
+    expect([...engine.activeNotes.keys()].sort((a, b) => a - b).slice(-3).join(',') === '67,72,76',
+      'Triangle inférieur : retour vers le grave');
+
+    engine.clearNotes();
+    instrument.pianoActiveLo = null;
+    instrument.pianoActiveHi = null;
+    instrument.whiteKeys = Array.from({ length: 24 }, (_, i) => ({ midi: 36 + i }));
+    degreesGrid.inversionSelections.clear();
+    const narrowCard = degreesGrid._prepareCard({
+      x: bounds.x + 100, y: bounds.y + 40, w: 60, h: 60, chord: major
+    });
+    const fundamentalPosition = narrowCard.position;
+    degreesGrid._cardAction(narrowCard, narrowCard.x + 30, narrowCard.y + 5, 1);
+    expect(narrowCard.chord.inversion === 1 && narrowCard.position > fundamentalPosition,
+      'Même sur un clavier étroit, le triangle supérieur passe de la fondamentale au premier renversement plus aigu');
+
     document.getElementById('result').textContent = 'Tous les tests de sélection de la grille ont réussi.';
   } catch (error) {
     document.getElementById('result').textContent = `ÉCHEC : ${error.stack || error}`;
