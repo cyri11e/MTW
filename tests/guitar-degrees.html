@@ -8,16 +8,16 @@
 <script>
   const width = 1200, height = 800;
   const CENTER = 'center', NORMAL = 'normal', BOLD = 'bold';
-  let fontSize = 12, drawnText = [];
+  let fontSize = 12, drawnText = [], drawnRects = [], drawnCircles = [], fillInk, strokeInk, lineWeight;
   function textSize(size) { if (size !== undefined) fontSize = size; return fontSize; }
   function textWidth(value) { return String(value).length * 7; }
   function text(value, x, y) { drawnText.push({ value: String(value), x, y }); }
-  function fill() {}
-  function stroke() {}
-  function strokeWeight() {}
-  function noStroke() {}
-  function rect() {}
-  function circle() {}
+  function fill(value) { fillInk = value; }
+  function stroke(value) { strokeInk = value; }
+  function strokeWeight(value) { lineWeight = value; }
+  function noStroke() { strokeInk = null; }
+  function rect(x, y, w, h) { drawnRects.push({ x, y, w, h, fillInk, strokeInk, lineWeight }); }
+  function circle(x, y, dia) { drawnCircles.push({ x, y, dia, fillInk, strokeInk, lineWeight }); }
   function line() {}
   function textStyle() {}
   function textAlign() {}
@@ -55,11 +55,17 @@
     };
     const draw = () => {
       drawnText = [];
+      drawnRects = [];
+      drawnCircles = [];
       capsules.length = 0;
       piano._drawGuitar(2, new Set([0, 2]), 0);
       return drawnText.filter(item => item.x === 250 && item.y === 30).map(item => item.value);
     };
     expect(draw().includes('D | 2'), 'Note et degré visibles pour une note non jouée');
+    let ring = drawnRects.find(item => Math.abs(item.x + item.w / 2 - 250) < 0.001 &&
+      Math.abs(item.y + item.h / 2 - 30) < 0.001);
+    expect(ring && ring.fillInk === GTWoodBg && ring.strokeInk === PNScaleDotInk &&
+      ring.lineWeight === GTScaleHintRingWeight, 'Note de gamme non jouée entourée de bleu sur fond manche');
     expect(capsules.some(item => item.midi === 60 && item.pressed), 'Note jouée toujours affichée en gélule');
     expect(drawnText.some(item => item.value === 'C♯' && item.x === 150), 'Note hors gamme inchangée');
     piano.engine.showNotes = false;
@@ -67,6 +73,26 @@
     piano.engine.showNotes = true;
     piano.engine.dotMode = 'dot';
     expect(draw().join(',') === 'D', 'Affichage normal inchangé sans les degrés');
+    expect(drawnCircles.some(item => item.x === 50 && item.y === 30 &&
+      item.strokeInk === GTPressedInk && item.lineWeight === GTRingWeight),
+      'Note jouée entourée de blanc sans les degrés');
+    ring = drawnRects.find(item => Math.abs(item.x + item.w / 2 - 250) < 0.001 &&
+      Math.abs(item.y + item.h / 2 - 30) < 0.001);
+    expect(ring && ring.fillInk === GTWoodBg && ring.strokeInk === PNScaleDotInk &&
+      Math.abs(ring.w - ring.h) < 0.001, 'Liseré bleu circulaire sans degrés');
+    piano.engine.activeNotes = new Map([[62, {}]]);
+    draw();
+    ring = drawnRects.find(item => Math.abs(item.x + item.w / 2 - 50) < 0.001 &&
+      Math.abs(item.y + item.h / 2 - 30) < 0.001);
+    expect(ring && ring.fillInk === GTWoodBg && ring.strokeInk === PNRootDotInk,
+      'Tonique non jouée entourée de rouge sur fond manche');
+    piano.engine.dotMode = 'none';
+    draw();
+    ring = drawnRects.find(item => Math.abs(item.x + item.w / 2 - 50) < 0.001 &&
+      Math.abs(item.y + item.h / 2 - 30) < 0.001);
+    expect(ring && ring.fillInk === GTWoodBg && ring.strokeInk === null,
+      'Aucun liseré en mode sans pastilles');
+    piano.engine.activeNotes = new Map([[60, {}]]);
     piano.engine.dotMode = 'degree';
     piano.isSequencePlaying = () => true;
     expect(draw().length === 0, 'Notes non jouées masquées pendant la lecture de séquence');

@@ -1170,12 +1170,18 @@ class PianoComponent {
         if (this._sequenceOnly() && !pressed) continue;
         if (this._isHiddenByEye(pc, midi, scalePCs)) continue;
         if (anyPlayed && !pressed && inScale) {
-          // Notes de la gamme non jouées : pastille remplie par le fond du manche, texte discret
+          // Notes non jouées : fond du manche et liseré de gamme ou de tonique
           const w = this.engine.dotMode === 'degree' && this.engine.showNotes
             ? this._guitarCapsuleWidth(dia, lift, g.cellW) : dia;
-          noStroke();
           fill(GTWoodBg);
+          if (this.engine.dotMode === 'none') {
+            noStroke();
+          } else {
+            stroke(isRoot ? PNRootDotInk : PNScaleDotInk);
+            strokeWeight(GTScaleHintRingWeight);
+          }
           rect(cx - w / 2, cy - dia / 2, w, dia, dia / 2);
+          noStroke();
           if (this.engine.showNotes || this.engine.degreeMode) {
             fill(GTNoteDimInk);
             textStyle(NORMAL);
@@ -1200,9 +1206,11 @@ class PianoComponent {
         if (pressed) {
           const a = this._animOf(midi);
           const base = isRoot ? PNRootDotInk : AppAccentBlue;
-          noStroke();
           fill(a.flash > 0.01 ? lerpColor(color(base), color(FXFlashInk), a.flash * 0.8) : base);
+          stroke(GTPressedInk);
+          strokeWeight(GTRingWeight);
           circle(cx, cy, dia);
+          noStroke();
           fill(GTPressedInk);
           textStyle(BOLD);
         } else if (inScale && this.engine.dotMode !== 'none') {
