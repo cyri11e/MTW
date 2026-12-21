@@ -377,6 +377,7 @@ const GTDoubleMarkerFrets = [12, 24];     // Frettes à double pastille
 const GTSliderH          = 3.2;           // Hauteur ascenseur de zone (% height)
 const GTStripH           = 3.0;           // Hauteur bandeau des numéros de frettes (% height)
 const GTGap              = 0.8;           // Espace entre manche, bandeau et ascenseur (% height)
+const GTStringLabelWidth = 3.2;           // Largeur des noms de cordes (% height)
 const GTNoteFont         = 1.8;           // Police nom des notes sur le manche
 const GTFretNumFont      = 1.6;           // Police numéros de frettes
 const GTRingWeight       = 2.5;           // Épaisseur du liseret gamme / tonique (px)

@@ -202,6 +202,30 @@
     piano.applyFretboardState({ mode: 'guitar', zoneStart: 12, lo: 23, hi: 24 });
     expect(piano.guitarActiveLo === 21 && piano.guitarActiveHi === 24,
       'Une ancienne zone guitare trop étroite est élargie à la restauration');
+
+    piano.guitarZoneStart = 0;
+    piano.guitarActiveLo = 0;
+    piano.guitarActiveHi = 0;
+    const stringLabel = row => [g.lx + g.lw / 2, g.ny + (row + 0.5) * g.rowH];
+    expect(piano._voiceGuitar([4]).includes(64), 'Corde aiguë présente dans les accords');
+    expect(piano.handleMousePressed(...stringLabel(0)) && !piano._isStringActive(0),
+      'Le nom désactive la corde correspondante');
+    expect(piano._guitarCellAt(g.nx + g.cellW / 2, g.ny + g.rowH / 2) === null &&
+      piano._guitarCellAt(g.nx + g.cellW / 2, g.ny + g.rowH * 1.5) !== null,
+      'Seule la corde désactivée devient non jouable');
+    expect(!piano._voiceGuitar([4]).includes(64), 'Corde désactivée exclue des accords');
+    const savedStrings = piano.getFretboardState();
+    piano.guitarZoneStart = 5;
+    expect(piano.handleMousePressed(...stringLabel(5)) && !piano._isStringActive(5),
+      'Noms des cordes toujours cliquables après déplacement du manche');
+    piano.applyFretboardState(savedStrings);
+    expect(!piano._isStringActive(0) && piano._isStringActive(5),
+      'État des cordes restauré avec la position du manche');
+    piano.handleMousePressed(...stringLabel(0));
+    expect(piano._isStringActive(0), 'Second clic réactive la corde');
+    piano.handleMousePressed(...stringLabel(0));
+    piano.applyFretboardState({ mode: 'guitar', zoneStart: 0, lo: 0, hi: 24 });
+    expect(piano._isStringActive(0), 'Ancienne séquence sans état des cordes : toutes actives');
     piano.mode = 'piano';
     document.getElementById('result').textContent = 'Tous les tests des contrôles piano ont réussi.';
   } catch (error) {

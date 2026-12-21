@@ -35,7 +35,7 @@
     piano._autoFollowNotes = () => {};
     piano._syncAnim = () => {};
     piano._guitarGeom = () => ({
-      nx: 0, ny: 0, nw: 300, nh: 60, cellW: 100, rowH: 60,
+      lx: -30, lw: 30, nx: 0, ny: 0, nw: 300, nh: 60, cellW: 100, rowH: 60,
       fy: 70, fh: 20, sx: 0, sy: 100, sw: 300, sh: 10, trackCellW: 100
     });
     piano.engine = {
@@ -96,11 +96,19 @@
     piano.engine.dotMode = 'degree';
     piano.isSequencePlaying = () => true;
     expect(draw().length === 0, 'Notes non jouées masquées pendant la lecture de séquence');
+    expect(drawnText.some(item => item.value === 'C' && item.x === -15),
+      'Nom de corde visible pendant la lecture de séquence');
     piano.isSequencePlaying = () => false;
     piano.engine.activeNotes.clear();
     draw();
     expect(capsules.some(item => item.midi === 62 && !item.pressed),
       'Gélules au repos conservées en absence de note jouée');
+    piano.guitarDisabledStrings = 1;
+    draw();
+    expect(drawnRects.some(item => item.x === 0 && item.y === 0 && item.w === 100 && item.h === 60),
+      'Corde désactivée assombrie');
+    expect(drawnText.some(item => item.value === 'C' && item.x === -15),
+      'Nom de corde désactivée toujours visible');
     for (const [rowH, cellW] of [[30, 80], [65, 160], [30, 12], [65, 40]]) {
       const dia = piano._guitarNoteDiameter({ rowH, cellW });
       const lift = dia * GTDotLiftPct;

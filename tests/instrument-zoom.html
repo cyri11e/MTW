@@ -145,7 +145,7 @@
     expect(piano.mode === 'guitar', 'Changement d’instrument pendant le zoom');
     const normalGuitarBody = ry(PNH) - ry(GTSliderH) - ry(GTStripH) - ry(GTGap);
     const guitar = piano._guitarGeom();
-    expect(Math.abs((guitar.cellW / (piano.width / GTZoneSize)) - guitar.nh / normalGuitarBody) < 0.0001,
+    expect(Math.abs((guitar.cellW / (guitar.nw / GTZoneSize)) - guitar.nh / normalGuitarBody) < 0.0001,
       'Le manche est agrandi dans les mêmes proportions en largeur et en hauteur');
     expect(piano.guitarZoneSize < GTZoneSize, 'Moins de cases visibles pendant le zoom');
     const changeCases = direction => {
@@ -157,7 +157,7 @@
     expect(changeCases(1) && piano.guitarZoneSize === zoomCases + 1,
       'Le bouton plus affiche une case supplémentaire');
     const lessZoom = piano._guitarGeom();
-    expect(Math.abs(lessZoom.cellW / (piano.width / GTZoneSize) - lessZoom.nh / normalGuitarBody) < 0.0001,
+    expect(Math.abs(lessZoom.cellW / (lessZoom.nw / GTZoneSize) - lessZoom.nh / normalGuitarBody) < 0.0001,
       'Chaque réglage conserve les proportions du manche');
     clickZoom();
     expect(piano.guitarZoneSize === GTZoneSize, 'Étendue normale conservée en quittant le zoom');
