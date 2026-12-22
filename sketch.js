@@ -53,6 +53,7 @@ function _buildResponsiveComponents() {
       octaves: PNOctaves
     });
   } else {
+    piano._finishScrollTransition();
     piano.x = instrumentLayout.x;
     piano.y = ry(PNY);
     piano.width = instrumentLayout.width;
@@ -794,6 +795,7 @@ function windowResized() {
 }
 
 function _applyInstrumentLayout() {
+  piano._finishScrollTransition();
   const instrumentLayout = PianoComponent.defaultHorizontalLayout();
   piano.x = instrumentLayout.x;
   piano.y = ry(PNY);
@@ -912,6 +914,7 @@ function _invalidatePianoLayer() {
 
 // Le piano (touches, boutons, statut) occupe une bande horizontale sous la progression
 function _drawPianoLayer() {
+  if (progression.isPlaying) piano._finishScrollTransition(false);
   const cnv = drawingContext.canvas;
   const density = pixelDensity();
   const top = Math.max(0, Math.floor((piano.y - ry(PNHoldBtnH) - ry(0.8) - 4) * density));
@@ -928,6 +931,7 @@ function _drawPianoLayer() {
     return;
   }
   _timed('piano', () => piano.draw());
+  piano._paintScrollTransition();
   const flashing = piano._anim && [...piano._anim.values()].some(anim => anim.flash > 0);
   if (!cacheable || flashing) { pianoLayer.valid = false; return; }
   pianoLayer.canvas ??= document.createElement('canvas');

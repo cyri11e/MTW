@@ -104,6 +104,116 @@ class PianoComponent {
     if (typeof redraw === 'function') redraw();
   }
 
+  _captureScrollImage(rect, destination = null) {
+    if (typeof drawingContext === 'undefined' || !drawingContext.canvas ||
+        typeof drawingContext.canvas.getContext !== 'function' || typeof document === 'undefined') return null;
+    const source = drawingContext.canvas;
+    const sx = source.width / width, sy = source.height / height;
+    const x = Math.round(rect.x * sx), y = Math.round(rect.y * sy);
+    const w = Math.round((rect.x + rect.w) * sx) - x;
+    const h = Math.round((rect.y + rect.h) * sy) - y;
+    if (w <= 0 || h <= 0) return null;
+    const image = destination || document.createElement('canvas');
+    image.width = w;
+    image.height = h;
+    image.getContext('2d').drawImage(source, x, y, w, h, 0, 0, w, h);
+    return image;
+  }
+
+  _beginScrollTransition(kind, target) {
+    this._finishScrollTransition();
+    if (typeof requestAnimationFrame !== 'function' || this._sequenceOnly()) return;
+    const from = kind === 'guitar' ? this.guitarZoneStart : this.startMidi;
+    if (target === from) return;
+    const g = kind === 'guitar' ? this._guitarGeom() : null;
+    const rect = g ? { x: g.nx, y: g.ny, w: g.nw, h: g.nh + g.fh }
+      : { x: this.x, y: this.y, w: this.width, h: this.height };
+    const cell = g ? g.cellW : this.whiteKeys[0]?.w;
+    if (!cell || rect.w <= 0 || rect.h <= 0) return;
+    let cells = Math.abs(target - from);
+    if (!g) {
+      const black = [false, true, false, true, false, false, true, false, true, false, true, false];
+      cells = 0;
+      for (let midi = Math.min(from, target); midi < Math.max(from, target); midi++) {
+        if (!black[midi % 12]) cells++;
+      }
+    }
+    const distance = Math.min(rect.w, cells * cell);
+    if (!distance) return;
+    const oldImage = this._captureScrollImage(rect);
+    if (!oldImage) return;
+    this._scrollTransition = {
+      kind, rect, oldImage, newImage: null, direction: Math.sign(target - from),
+      distance, step: cell / 2, progress: 0, frame: null,
+      oldStart: from, oldWhiteKeys: this.whiteKeys, oldBlackKeys: this.blackKeys
+    };
+  }
+
+  _blitScrollTransition(transition, final = false) {
+    if (!transition.newImage) return;
+    const ctx = drawingContext;
+    const { rect, oldImage, newImage, direction, distance, progress } = transition;
+    const sx = ctx.canvas.width / width, sy = ctx.canvas.height / height;
+    const x = Math.round(rect.x * sx), y = Math.round(rect.y * sy);
+    const w = newImage.width, h = newImage.height;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.beginPath();
+    ctx.rect(x, y, w, h);
+    ctx.clip();
+    if (!final) ctx.drawImage(oldImage, x - direction * progress * sx, y);
+    ctx.drawImage(newImage, x + (final ? 0 : direction * (distance - progress) * sx), y);
+    ctx.restore();
+  }
+
+  _paintScrollTransition() {
+    const transition = this._scrollTransition;
+    if (!transition) return;
+    transition.newImage = this._captureScrollImage(transition.rect, transition.newImage);
+    if (!transition.newImage) {
+      this._finishScrollTransition();
+      return;
+    }
+    this._blitScrollTransition(transition);
+    if (transition.frame !== null) return;
+    const advance = () => {
+      if (this._scrollTransition !== transition) return;
+      transition.frame = null;
+      transition.progress = Math.min(transition.distance, transition.progress + transition.step);
+      this._blitScrollTransition(transition, transition.progress === transition.distance);
+      if (transition.progress === transition.distance) this._scrollTransition = null;
+      else transition.frame = requestAnimationFrame(advance);
+    };
+    transition.frame = requestAnimationFrame(advance);
+  }
+
+  _finishScrollTransition(paint = true) {
+    const transition = this._scrollTransition;
+    if (!transition) return;
+    if (transition.frame !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(transition.frame);
+    }
+    if (paint) this._blitScrollTransition(transition, true);
+    this._scrollTransition = null;
+  }
+
+  _scrollHit(mx, my, kind) {
+    const transition = this._scrollTransition;
+    if (!transition || transition.kind !== kind) return null;
+    const { rect, direction, distance, progress } = transition;
+    if (mx < rect.x || mx >= rect.x + rect.w || my < rect.y || my >= rect.y + rect.h) return null;
+    const offset = direction * (distance - progress);
+    const useNew = transition.newImage && mx >= rect.x + offset && mx < rect.x + rect.w + offset;
+    return { x: mx - (useNew ? offset : -direction * progress), old: !useNew };
+  }
+
+  _setGuitarZoneStart(start) {
+    const target = Math.max(0, Math.min(this._maxZoneStart(), start));
+    if (target === this.guitarZoneStart) return;
+    this._beginScrollTransition('guitar', target);
+    this.guitarZoneStart = target;
+  }
+
   _guitarGeom() {
     const sliderH = ry(GTSliderH);
     const stripH = ry(GTStripH);
@@ -140,10 +250,15 @@ class PianoComponent {
     if (this.mode === 'guitar') {
       const g = this._guitarGeom();
       if (mx < g.nx || mx >= g.nx + g.nw || my < g.ny || my >= g.ny + g.nh) return false;
-      this._pickFretBound(this.guitarZoneStart + Math.floor((mx - g.nx) / g.cellW));
+      const hit = this._scrollHit(mx, my, 'guitar');
+      const start = hit?.old ? this._scrollTransition.oldStart : this.guitarZoneStart;
+      const fret = start + Math.floor(((hit?.x ?? mx) - g.nx) / g.cellW);
+      this._finishScrollTransition();
+      this._pickFretBound(fret);
     } else {
       const key = this._getKeyAt(mx, my);
       if (!key) return false;
+      this._finishScrollTransition();
       this._pickPianoBound(key.midi);
     }
     if (typeof redraw === 'function') redraw();
@@ -271,14 +386,13 @@ class PianoComponent {
           : [...zones].reverse().find(item => (item.lo + item.hi) / 2 < center) || zones[zones.length - 1];
       }
     }
+    let start = this.guitarZoneStart;
+    if (zone.lo < start) start = zone.lo;
+    if (zone.hi >= start + this.guitarZoneSize) start = zone.hi - this.guitarZoneSize + 1;
+    this._setGuitarZoneStart(start);
     this.guitarActiveLo = zone.lo;
     this.guitarActiveHi = zone.hi;
     this._pendingFret = null;
-    if (zone.lo < this.guitarZoneStart) this.guitarZoneStart = zone.lo;
-    if (zone.hi >= this.guitarZoneStart + this.guitarZoneSize) {
-      this.guitarZoneStart = zone.hi - this.guitarZoneSize + 1;
-    }
-    this.guitarZoneStart = Math.max(0, Math.min(this._maxZoneStart(), this.guitarZoneStart));
     return zone;
   }
 
@@ -405,9 +519,13 @@ class PianoComponent {
   }
 
   // Clic sur un numéro de frette : 1er clic = début, 2e clic = fin de la zone active
-  _handleFretStripClick(mx) {
+  _handleFretStripClick(mx, my) {
     const g = this._guitarGeom();
-    this._pickFretBound(this.guitarZoneStart + Math.floor((mx - g.nx) / g.cellW));
+    const hit = this._scrollHit(mx, my, 'guitar');
+    const start = hit?.old ? this._scrollTransition.oldStart : this.guitarZoneStart;
+    const fret = start + Math.floor(((hit?.x ?? mx) - g.nx) / g.cellW);
+    this._finishScrollTransition();
+    this._pickFretBound(fret);
   }
 
   _pickFretBound(fret) {
@@ -438,6 +556,7 @@ class PianoComponent {
 
   applyFretboardState(state) {
     if (!state) return;
+    this._finishScrollTransition();
     if (!this.lockViewMode) this.mode = state.mode;
     this.guitarZoneStart = state.zoneStart;
     [this.guitarActiveLo, this.guitarActiveHi] = this._minimumRange(
@@ -457,15 +576,16 @@ class PianoComponent {
   _setZoneFromX(mx) {
     const g = this._guitarGeom();
     const start = Math.round((mx - g.sx) / g.trackCellW - this.guitarZoneSize / 2);
-    this.guitarZoneStart = Math.max(0, Math.min(this._maxZoneStart(), start));
+    this._setGuitarZoneStart(start);
   }
 
   _guitarCellAt(mx, my) {
     const g = this._guitarGeom();
     if (mx < g.nx || mx >= g.nx + g.nw || my < g.ny || my >= g.ny + g.nh) return null;
-    const col = Math.floor((mx - g.nx) / g.cellW);
+    const hit = this._scrollHit(mx, my, 'guitar');
+    const col = Math.floor(((hit?.x ?? mx) - g.nx) / g.cellW);
     const row = Math.floor((my - g.ny) / g.rowH);
-    const fret = this.guitarZoneStart + col;
+    const fret = (hit?.old ? this._scrollTransition.oldStart : this.guitarZoneStart) + col;
     if (!this._isFretActive(fret) || !this._isStringActive(row)) return null;
     return { midi: this.guitarOpenMidi[row] + fret, row, fret };
   }
@@ -525,6 +645,7 @@ class PianoComponent {
       .filter(note => Number.isInteger(note) && note >= PNPianoMidiMin && note <= PNPianoMidiMax);
     if (!notes.length) return;
 
+    const previousCount = this._displayKeyCount();
     const low = Math.min(...notes);
     const high = Math.max(...notes);
     const span = high - low + 1;
@@ -538,6 +659,8 @@ class PianoComponent {
     let start = this.startMidi;
     if (low < start) start = low;
     if (high >= start + count) start = high - count + 1;
+    if (count === previousCount) this._beginScrollTransition('piano', start);
+    else this._finishScrollTransition();
     this._setPianoStart(start);
     this._buildKeys();
     if (typeof redraw === 'function') redraw();
@@ -925,6 +1048,7 @@ class PianoComponent {
     const { holdW, holdX, midiW, soundX, settingsX, rhythmX, clearW, clearX, octW, octX, swW, swX, zoomW, zoomX } = this._controlLayout();
 
     if (mx >= zoomX && mx <= zoomX + zoomW && my >= btnY && my <= btnY + btnH) {
+      this._finishScrollTransition();
       this.maximized = !this.maximized;
       if (this.onMaximizeChange) this.onMaximizeChange();
       if (typeof redraw === 'function') redraw();
@@ -953,6 +1077,7 @@ class PianoComponent {
       if (mx >= swX + swW - this._switchLockWidth(swW)) {
         this.lockViewMode = !this.lockViewMode;
       } else {
+        this._finishScrollTransition();
         this.mode = this.mode === 'piano' ? 'guitar' : 'piano';
         this._lastActiveSig = '';
         if (this.maximized) this._buildKeys();
@@ -972,7 +1097,7 @@ class PianoComponent {
         return true;
       }
       if (mx >= g.nx && mx < g.nx + g.nw && my >= g.fy && my < g.fy + g.fh) {
-        this._handleFretStripClick(mx);
+        this._handleFretStripClick(mx, my);
         if (typeof redraw === 'function') redraw();
         return true;
       }
@@ -988,7 +1113,10 @@ class PianoComponent {
       const arrows = this._pianoScrollRects();
       for (const [direction, rect] of [[-1, arrows.left], [1, arrows.right]]) {
         if (mx >= rect.x && mx < rect.x + rect.w && my >= rect.y && my <= rect.y + rect.h) {
-          this._setPianoStart(this.startMidi + direction * 12);
+          const target = Math.max(PNPianoMidiMin,
+            Math.min(PNPianoMidiMax + 1 - this._displayKeyCount(), this.startMidi + direction * 12));
+          this._beginScrollTransition('piano', target);
+          this._setPianoStart(target);
           this._buildKeys();
           if (typeof redraw === 'function') redraw();
           return true;
@@ -998,6 +1126,7 @@ class PianoComponent {
 
     // Mini-sélecteur de l'étendue visible
     if (mx >= octX && mx <= octX + octW && my >= btnY && my <= btnY + btnH) {
+      this._finishScrollTransition();
       if (this.mode === 'guitar') {
         const change = mx < octX + octW / 2 ? -1 : 1;
         if (this.maximized) {
@@ -1041,6 +1170,7 @@ class PianoComponent {
 
     const hitKey = this._getKeyAt(mx, my);
     if (!hitKey) return false;
+    this._finishScrollTransition();
 
     if (button === 0 && this._isPianoZoneAt(mx, my)) {
       this._selectingPianoZone = true;
@@ -1104,11 +1234,15 @@ class PianoComponent {
 
   _getKeyAt(mx, my) {
     if (this.mode === 'guitar') return this._guitarCellAt(mx, my);
-    for (let k of this.blackKeys) {
-      if (mx >= k.x && mx <= k.x + k.w && my >= k.y && my <= k.y + k.h) return k;
+    const hit = this._scrollHit(mx, my, 'piano');
+    const x = hit?.x ?? mx;
+    const blackKeys = hit?.old ? this._scrollTransition.oldBlackKeys : this.blackKeys;
+    const whiteKeys = hit?.old ? this._scrollTransition.oldWhiteKeys : this.whiteKeys;
+    for (let k of blackKeys) {
+      if (x >= k.x && x <= k.x + k.w && my >= k.y && my <= k.y + k.h) return k;
     }
-    for (let k of this.whiteKeys) {
-      if (mx >= k.x && mx <= k.x + k.w && my >= k.y && my <= k.y + k.h) return k;
+    for (let k of whiteKeys) {
+      if (x >= k.x && x <= k.x + k.w && my >= k.y && my <= k.y + k.h) return k;
     }
     return null;
   }
