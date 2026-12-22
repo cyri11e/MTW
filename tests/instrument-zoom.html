@@ -73,17 +73,40 @@
     piano._buildKeys();
     const initialHeight = piano.height;
     const initialKeyWidth = piano.whiteKeys[0].w;
-    for (const w of [320, 480, 700, 1200]) {
+    for (const w of [320, 480, 700, 1200, 1920]) {
       window.width = w;
-      piano.x = rx(PNX);
-      piano.width = rx(PNW);
+      Object.assign(piano, PianoComponent.defaultHorizontalLayout());
       const controls = piano._controlLayout();
       expect(controls.zoomX >= piano.x - 0.001 && controls.zoomX + controls.zoomW <= controls.swX,
         `Bouton de zoom accessible sans chevauchement à ${w} px`);
+      const switches = piano._viewSwitchRects();
+      const originalSize = Math.max(0, Math.min(rx(PNX) - 8, ry(PNViewSwitchSize)));
+      const expectedSize = Math.max(PNViewSwitchMin * 2, originalSize * 2);
+      expect(switches && switches.chord.w === expectedSize &&
+        switches.chord.x >= 0 && switches.chord.x + switches.chord.w <= piano.x,
+        `Boutons de vue deux fois plus grands et dans la colonne à ${w} px`);
+      const ordered = [switches.chord, switches.eye, switches.degrees, switches.notes];
+      expect(ordered.every((rect, index) => !index ||
+        rect.y >= ordered[index - 1].y + ordered[index - 1].h),
+        `Boutons de vue sans chevauchement à ${w} px`);
     }
     window.width = 1200;
-    piano.x = rx(PNX);
-    piano.width = rx(PNW);
+    Object.assign(piano, PianoComponent.defaultHorizontalLayout());
+    const switches = piano._viewSwitchRects();
+    const clickView = id => piano.handleMousePressed(
+      switches[id].x + switches[id].w / 2, switches[id].y + switches[id].h / 2);
+    expect(clickView('chord') && engine.chordLabels === 'mixed', 'Bouton des fonctions cliquable');
+    expect(clickView('eye') && engine.hideOutOfScale, 'Bouton de visibilité cliquable');
+    expect(clickView('degrees') && engine.dotMode === 'degree', 'Bouton des degrés cliquable');
+    expect(clickView('notes') && !engine.showNotes, 'Bouton des noms cliquable');
+    engine.setChordLabels('off');
+    engine.setHideOutOfScale(false);
+    engine.setDotMode('dot');
+    engine.setShowNotes(true);
+    piano.mode = 'guitar';
+    expect(clickView('notes') && !engine.showNotes, 'Boutons accessibles aussi en mode guitare');
+    engine.setShowNotes(true);
+    piano.mode = 'piano';
     const clickZoom = () => {
       const { zoomX, zoomW } = piano._controlLayout();
       const y = piano.y - ry(PNHoldBtnH) / 2 - ry(0.8);

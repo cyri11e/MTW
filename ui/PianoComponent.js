@@ -1,8 +1,16 @@
 class PianoComponent {
+  static defaultHorizontalLayout() {
+    const originalX = rx(PNX);
+    const originalSize = Math.max(0, Math.min(originalX - 8, ry(PNViewSwitchSize)));
+    const switchSize = Math.max(PNViewSwitchMin * 2, originalSize * 2);
+    const x = Math.max(originalX, switchSize + 8);
+    return { x, width: originalX + rx(PNW) - x };
+  }
+
   constructor(engine, {
-    x = rx(PNX),
+    x = PianoComponent.defaultHorizontalLayout().x,
     y = ry(PNY),
-    width = rx(PNW),
+    width = PianoComponent.defaultHorizontalLayout().width,
     height = ry(PNH),
     startMidi = PNStartMidi,
     octaves = PNOctaves
@@ -731,10 +739,11 @@ class PianoComponent {
   // Commutateurs dans la colonne de gauche : A (fonction des notes de l'accord) et œil en haut ; D et N en bas
   _viewSwitchRects() {
     const col = this._pianoScrollRects().left;
-    const size = Math.min(col.w - 8, ry(PNViewSwitchSize));
+    const size = Math.min(col.w - 8, 2 * ry(PNViewSwitchSize),
+      (this.height - 10) / 4, this.height / 4.2);
     if (size < PNViewSwitchMin) return null;
     const x = col.x + (col.w - size) / 2;
-    const gap = Math.max(2, size * 0.2);
+    const gap = Math.max(2, size * 0.04);
     const top = this.y + gap;
     const bottom = this.y + this.height - gap - size;
     const rect = y => ({ x, y, w: size, h: size });

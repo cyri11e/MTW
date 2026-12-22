@@ -42,19 +42,20 @@ function _buildResponsiveComponents() {
     progression.height = ry(PGH);
   }
 
+  const instrumentLayout = PianoComponent.defaultHorizontalLayout();
   if (!piano) {
     piano = new PianoComponent(engine, {
-      x: rx(PNX),
+      x: instrumentLayout.x,
       y: ry(PNY),
-      width: rx(PNW),
+      width: instrumentLayout.width,
       height: ry(PNH),
       startMidi: PNStartMidi,
       octaves: PNOctaves
     });
   } else {
-    piano.x = rx(PNX);
+    piano.x = instrumentLayout.x;
     piano.y = ry(PNY);
-    piano.width = rx(PNW);
+    piano.width = instrumentLayout.width;
     piano.height = ry(PNH);
   }
 
@@ -791,9 +792,10 @@ function windowResized() {
 }
 
 function _applyInstrumentLayout() {
-  piano.x = rx(PNX);
+  const instrumentLayout = PianoComponent.defaultHorizontalLayout();
+  piano.x = instrumentLayout.x;
   piano.y = ry(PNY);
-  piano.width = rx(PNW);
+  piano.width = instrumentLayout.width;
   piano.height = ry(PNH);
   piano._setPianoZoneHover(false);
   piano._buildKeys();
