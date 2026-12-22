@@ -10,6 +10,8 @@ class DegreesGridComponent {
     this.columnW = rx(PGW);
     this.inversionSelections = new Map();
     this.getChordVoicings = null;
+    this.getChordShapes = null;
+    this.getVoicingContext = null;
   }
 
   _inversionKey(chord) {
@@ -29,8 +31,11 @@ class DegreesGridComponent {
   _prepareCard(card) {
     if (typeof this.getChordVoicings !== 'function') return card;
     card.inversionKey = this._inversionKey(card.chord);
+    card.selectionKey = `${this.getVoicingContext?.() ?? ''}:${card.inversionKey}`;
+    card.shapes = this.getChordShapes?.(card.chord) ?? null;
     card.inversions = this.getChordVoicings(card.chord);
-    const desired = this.inversionSelections.get(card.inversionKey);
+    const desired = card.shapes !== null && !card.isPlaying && !card.borrowed
+      ? null : this.inversionSelections.get(card.selectionKey);
     const sameInversion = desired && card.inversions.filter(item => item.inversion === desired.inversion);
     const choice = (sameInversion?.length
       ? sameInversion.reduce((best, item) =>
@@ -69,19 +74,33 @@ class DegreesGridComponent {
   }
 
   _cardAction(card, mx, my, zoom) {
+    if (card.shapes !== null && card.shapes !== undefined) {
+      const cx = card.x + card.w / 2, cy = card.y + card.h / 2;
+      const x = cx + (mx - cx) / zoom, y = cy + (my - cy) / zoom;
+      const edge = Math.min(card.w * 0.25, 12);
+      if (Math.abs(y - cy) <= Math.min(card.h * 0.15, 12)) {
+        if (x >= card.x && x <= card.x + edge) {
+          return { handled: true, chord: card.chord, card, zoom, shapeDirection: -1 };
+        }
+        if (x <= card.x + card.w && x >= card.x + card.w - edge) {
+          return { handled: true, chord: card.chord, card, zoom, shapeDirection: 1 };
+        }
+      }
+    }
     const direction = this._inversionAt(card, mx, my, zoom);
     if (direction) {
       const current = card.inversions.findIndex(item => item.inversion === card.chord.inversion &&
         item.position === card.position);
       let index = current < 0 ? (direction > 0 ? 0 : card.inversions.length - 1)
         : (current + direction + card.inversions.length) % card.inversions.length;
-      if (current >= 0 && card.inversions.some(item => item.inversion !== card.chord.inversion)) {
+      if (current >= 0 && !card.inversions[current].stepByPosition &&
+          card.inversions.some(item => item.inversion !== card.chord.inversion)) {
         while (card.inversions[index].inversion === card.chord.inversion) {
           index = (index + direction + card.inversions.length) % card.inversions.length;
         }
       }
       const next = card.inversions[index];
-      this.inversionSelections.set(card.inversionKey, { inversion: next.inversion, position: next.position });
+      this.inversionSelections.set(card.selectionKey, { inversion: next.inversion, position: next.position });
       this._setCardInversion(card, next);
       return { handled: true, chord: card.chord, card, zoom, inversionChanged: true };
     }
@@ -349,6 +368,7 @@ class DegreesGridComponent {
       fitTextToWidth(formatMusicNotation(chordName), w - 4);
       text(formatMusicNotation(chordName), x + w / 2, y + h * 0.78);
       this._drawInversionArrows(card);
+      this._drawShapeArrows(card);
       return;
     }
 
@@ -370,6 +390,18 @@ class DegreesGridComponent {
     fitTextToWidth(formatMusicNotation(chordName), w - 4);
     text(formatMusicNotation(chordName), x + w / 2, y + h * 0.70);
     this._drawInversionArrows(card);
+    this._drawShapeArrows(card);
+  }
+
+  _drawShapeArrows(card) {
+    if (card.shapes === null || card.shapes === undefined) return;
+    const { x, y, w, h } = card;
+    const size = Math.min(w * 0.1, h * 0.05, 5);
+    const cy = y + h / 2;
+    noStroke();
+    fill(AppTextPrimary);
+    triangle(x + size * 0.4, cy, x + size * 1.4, cy - size, x + size * 1.4, cy + size);
+    triangle(x + w - size * 0.4, cy, x + w - size * 1.4, cy - size, x + w - size * 1.4, cy + size);
   }
 
   _drawInversionArrows(card) {

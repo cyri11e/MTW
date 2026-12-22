@@ -209,8 +209,77 @@ class PianoComponent {
       ((interval.semitones % 12) + 12) % 12))].sort((a, b) => a - b);
     const pcs = intervals.map(interval => (chord.root.pc + interval) % 12);
     if (this.mode === 'piano') return this._gridPianoVoicings(pcs);
-    const notes = this._voiceGuitar(pcs);
-    return notes.length ? [{ inversion: 0, notes }] : [];
+    const notes = this._guitarNotesInRange(pcs, this.guitarActiveLo, this.guitarActiveHi);
+    const present = new Set(notes.map(note => note % 12));
+    return notes.map((bass, index) => ({
+      inversion: pcs.indexOf(bass % 12), position: bass, notes: notes.slice(index),
+      preferred: index === 0, stepByPosition: true
+    })).filter(option => new Set(option.notes.map(note => note % 12)).size === present.size);
+  }
+
+  _guitarNotesInRange(pcs, lo, hi) {
+    const set = new Set(pcs);
+    const notes = new Set();
+    for (const [row, open] of this.guitarOpenMidi.entries()) {
+      if (!this._isStringActive(row)) continue;
+      for (let fret = lo; fret <= hi; fret++) {
+        if (set.has((open + fret) % 12)) notes.add(open + fret);
+      }
+    }
+    return [...notes].sort((a, b) => a - b);
+  }
+
+  guitarCagedZones(chord) {
+    const pcs = [...new Set(chord.notes.map(note => note.pc))];
+    const shapes = [
+      { name: 'C', row: 4, offset: 3 }, { name: 'A', row: 4, offset: 0 },
+      { name: 'G', row: 5, offset: 3 }, { name: 'E', row: 5, offset: 0 },
+      { name: 'D', row: 3, offset: 0 }
+    ];
+    const zones = [];
+    for (const shape of shapes) {
+      const open = this.guitarOpenMidi[shape.row];
+      for (let rootFret = 0; rootFret <= this.guitarFrets; rootFret++) {
+        if ((open + rootFret) % 12 !== chord.root.pc) continue;
+        const lo = rootFret - shape.offset;
+        const hi = lo + 3;
+        if (lo < 0 || hi > this.guitarFrets) continue;
+        const notes = this._guitarNotesInRange(pcs, lo, hi);
+        if (new Set(notes.map(note => note % 12)).size === pcs.length) {
+          zones.push({ name: shape.name, lo, hi });
+        }
+      }
+    }
+    return zones.sort((a, b) => a.lo - b.lo || a.hi - b.hi);
+  }
+
+  selectGuitarCagedZone(chord, direction) {
+    const zones = this.guitarCagedZones(chord);
+    if (!zones.length) return null;
+    let zone;
+    if (this.guitarActiveLo === 0 && this.guitarActiveHi === this.guitarFrets) {
+      zone = zones[0];
+    } else {
+      const index = zones.findIndex(item =>
+        item.lo === this.guitarActiveLo && item.hi === this.guitarActiveHi);
+      if (index >= 0) {
+        zone = zones[(index + direction + zones.length) % zones.length];
+      } else {
+        const center = (this.guitarActiveLo + this.guitarActiveHi) / 2;
+        zone = direction > 0
+          ? zones.find(item => (item.lo + item.hi) / 2 > center) || zones[0]
+          : [...zones].reverse().find(item => (item.lo + item.hi) / 2 < center) || zones[zones.length - 1];
+      }
+    }
+    this.guitarActiveLo = zone.lo;
+    this.guitarActiveHi = zone.hi;
+    this._pendingFret = null;
+    if (zone.lo < this.guitarZoneStart) this.guitarZoneStart = zone.lo;
+    if (zone.hi >= this.guitarZoneStart + this.guitarZoneSize) {
+      this.guitarZoneStart = zone.hi - this.guitarZoneSize + 1;
+    }
+    this.guitarZoneStart = Math.max(0, Math.min(this._maxZoneStart(), this.guitarZoneStart));
+    return zone;
   }
 
   _gridPianoVoicings(pcs) {
@@ -266,17 +335,9 @@ class PianoComponent {
   }
 
   _voiceGuitar(pcs, rootPosition = false) {
-    const set = new Set(pcs);
     const lo = Math.max(this.guitarZoneStart, this.guitarActiveLo);
     const hi = Math.min(this.guitarZoneStart + this.guitarZoneSize - 1, this.guitarActiveHi);
-    const out = new Set();
-    for (const [row, open] of this.guitarOpenMidi.entries()) {
-      if (!this._isStringActive(row)) continue;
-      for (let fret = lo; fret <= hi; fret++) {
-        if (set.has((open + fret) % 12)) out.add(open + fret);
-      }
-    }
-    const notes = [...out].sort((a, b) => a - b);
+    const notes = this._guitarNotesInRange(pcs, lo, hi);
     if (!rootPosition) return notes;
     const bass = notes.find(note => note % 12 === pcs[0]);
     return bass === undefined ? [] : notes.filter(note => note >= bass);
@@ -411,6 +472,7 @@ class PianoComponent {
 
   // Recentre la zone quand les notes jouées (MIDI/clavier) sortent de la fenêtre visible
   _autoFollowNotes() {
+    if (this.engine._gridChord && !this._sequenceOnly()) return;
     const active = Array.from(this.engine.activeNotes.keys()).sort((a, b) => a - b);
     const sig = active.join(',');
     if (sig === this._lastActiveSig) return;

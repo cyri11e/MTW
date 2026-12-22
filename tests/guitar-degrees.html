@@ -124,6 +124,26 @@
         spacing - dia - lift - GTRingWeight / 2) < 0.001,
         'Pastilles aussi grandes que possible');
     }
+    piano.guitarOpenMidi = [60, 55];
+    piano.guitarZoneSize = 6;
+    piano.guitarFrets = 5;
+    piano.guitarActiveHi = 5;
+    piano.guitarDisabledStrings = 0;
+    piano._guitarGeom = () => ({
+      lx: -30, lw: 30, nx: 0, ny: 0, nw: 600, nh: 120, cellW: 100, rowH: 60,
+      fy: 130, fh: 20, sx: 0, sy: 160, sw: 600, sh: 10, trackCellW: 100
+    });
+    piano.engine.spellNote = midi => ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'][midi % 12];
+    piano.engine.dotMode = 'dot';
+    piano.engine.showNotes = false;
+    piano.engine.activeNotes = new Map([[60, {}], [62, {}]]);
+    draw();
+    const unisons = () => drawnCircles.filter(item =>
+      (item.x === 50 && item.y === 30) || (item.x === 550 && item.y === 90));
+    expect(unisons().length === 2, 'Deux positions de même hauteur sont affichées ensemble');
+    piano.engine.activeNotes.delete(60);
+    draw();
+    expect(unisons().length === 0, 'Retirer une hauteur masque ses deux positions à l’unisson');
     document.getElementById('result').textContent = 'Tous les tests des degrés guitare ont réussi.';
   } catch (error) {
     document.getElementById('result').textContent = `ÉCHEC : ${error.stack}`;

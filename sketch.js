@@ -67,6 +67,8 @@ function _buildResponsiveComponents() {
   };
   piano.isSequencePlaying = () => progression.isPlaying;
   degreesGrid.getChordVoicings = chord => piano.gridChordVoicings(chord);
+  degreesGrid.getChordShapes = chord => piano.mode === 'guitar' ? piano.guitarCagedZones(chord) : null;
+  degreesGrid.getVoicingContext = () => piano.mode;
   progression.onDrumStep = (notes, index, velocity) => {
     for (const note of notes) piano.midiOutput.playDrum(note, velocity);
   };
@@ -1003,8 +1005,30 @@ function mousePressed(event) {
     && !piano._holdActive();
   const gridAction = degreesGrid.handleMousePressed(mouseX, mouseY);
   if (gridAction) {
+    if (gridAction.shapeDirection) {
+      const zone = piano.selectGuitarCagedZone(gridAction.chord, gridAction.shapeDirection);
+      if (!zone) {
+        window.alert("Aucune position CAGED complète n'est disponible avec les cordes actives.");
+        return;
+      }
+      const choice = piano.gridChordVoicings(gridAction.chord)[0];
+      if (!choice) {
+        window.alert("Aucune note de l'accord n'est disponible dans cette position.");
+        return;
+      }
+      degreesGrid.inversionSelections.delete(gridAction.card.selectionKey);
+      degreesGrid._setCardInversion(gridAction.card, choice);
+      progression.clearSelection();
+      engine.clearNotes();
+      for (const midi of choice.notes) engine.noteOn(midi);
+      engine.selectGridChord(gridAction.card.chord);
+      _invalidateStaticLayer();
+      redraw();
+      return;
+    }
     if (gridAction.inversionChanged) {
-      if (gridAction.card === degreesGrid.zoomedCard) {
+      if (gridAction.card === degreesGrid.zoomedCard || piano.mode === 'guitar') {
+        progression.clearSelection();
         engine.clearNotes();
         for (const midi of gridAction.card.voicing) engine.noteOn(midi);
         engine.selectGridChord(gridAction.chord);
@@ -1018,7 +1042,7 @@ function mousePressed(event) {
       const selected = gridAction.card === degreesGrid.zoomedCard;
       if (!selected && gridAction.card.voicing && !gridAction.card.voicing.length) {
         window.alert(piano.mode === 'guitar'
-          ? "Aucune note de l'accord n'est disponible dans la zone active visible."
+          ? "Aucune note de l'accord n'est disponible dans la zone active."
           : "Aucun renversement complet n'est possible dans la zone active.");
         return;
       }

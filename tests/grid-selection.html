@@ -232,10 +232,8 @@
       const notes = new Set();
       instrument.guitarOpenMidi.forEach((open, row) => {
         if (!instrument._isStringActive(row)) return;
-        for (let fret = instrument.guitarZoneStart;
-          fret < instrument.guitarZoneStart + instrument.guitarZoneSize; fret++) {
-          if (fret >= instrument.guitarActiveLo && fret <= instrument.guitarActiveHi &&
-              pcs.has((open + fret) % 12)) notes.add(open + fret);
+        for (let fret = instrument.guitarActiveLo; fret <= instrument.guitarActiveHi; fret++) {
+          if (pcs.has((open + fret) % 12)) notes.add(open + fret);
         }
       });
       return [...notes].sort((a, b) => a - b);
@@ -243,9 +241,11 @@
     const seventh = Chord.fromName('C', 'maj7');
     for (const selected of [major, seventh]) {
       const options = instrument.gridChordVoicings(selected);
-      expect(options.length === 1 && options[0].notes.length > selected.notes.length &&
+      expect(options.length > 1 && options[0].notes.length > selected.notes.length &&
         options[0].notes.join(',') === allGuitarNotes(selected).join(','),
-        'Triade et tétrade : toutes les occurrences du manche visible, sans renversement piano');
+        'Triade et tétrade : toutes les occurrences de la zone active');
+      expect(options.every(option => new Set(option.notes.map(note => note % 12)).size === selected.notes.length),
+        'Chaque basse disponible conserve toutes les notes de l’accord');
     }
     instrument.guitarActiveLo = 3;
     instrument.guitarActiveHi = 6;
@@ -256,6 +256,8 @@
     instrument.guitarActiveHi = GTFrets;
     instrument.guitarDisabledStrings = 0;
     piano = instrument;
+    degreesGrid.getChordShapes = selected => piano.mode === 'guitar' ? piano.guitarCagedZones(selected) : null;
+    degreesGrid.getVoicingContext = () => piano.mode;
     const guitarCard = degreesGrid._prepareCard({
       x: bounds.x + 100, y: bounds.y + 40, w: 60, h: 60, chord: seventh
     });
@@ -264,8 +266,94 @@
     engine.clearNotes();
     click(guitarCard);
     expect([...engine.activeNotes.keys()].sort((a, b) => a - b).join(',') === allGuitarNotes(seventh).join(',') &&
-      guitarCard.inversions.length === 1,
-      'La sélection de la 12 Grid joue toutes les notes visibles de la tétrade');
+      guitarCard.inversions.length > 1,
+      'La sélection de la 12 Grid joue toutes les notes de la tétrade dans la zone active');
+    engine.clearNotes();
+
+    const zones = instrument.guitarCagedZones(major);
+    expect(zones.slice(0, 5).map(zone => `${zone.name}:${zone.lo}-${zone.hi}`).join(',') ===
+      'C:0-3,A:3-6,G:5-8,E:8-11,D:10-13', 'Positions CAGED de Do depuis le sillet');
+    expect(zones.every(zone => {
+      const pcs = instrument._guitarNotesInRange(major.notes.map(note => note.pc), zone.lo, zone.hi);
+      return new Set(pcs.map(note => note % 12)).size === major.notes.length;
+    }), 'Chaque zone CAGED conserve toutes les notes de l’accord');
+    expect(instrument.selectGuitarCagedZone(major, -1).name === 'C' &&
+      instrument.guitarActiveLo === 0 && instrument.guitarActiveHi === 3,
+      'Première flèche CAGED : position la plus proche du sillet, même vers la gauche');
+    expect(instrument.selectGuitarCagedZone(major, 1).name === 'A' &&
+      instrument.guitarActiveLo === 3 && instrument.guitarActiveHi === 6,
+      'Flèche droite : position CAGED suivante');
+    expect(instrument.selectGuitarCagedZone(major, -1).name === 'C',
+      'Flèche gauche : position précédente');
+    instrument.guitarZoneSize = 4;
+    instrument.guitarZoneStart = 0;
+    instrument.guitarActiveLo = zones[zones.length - 2].lo;
+    instrument.guitarActiveHi = zones[zones.length - 2].hi;
+    const farZone = instrument.selectGuitarCagedZone(major, 1);
+    expect(farZone.lo === zones[zones.length - 1].lo &&
+      instrument.guitarZoneStart <= farZone.lo &&
+      instrument.guitarZoneStart + instrument.guitarZoneSize - 1 >= farZone.hi,
+      'Une position éloignée est rendue entièrement visible');
+    instrument.guitarZoneSize = GTZoneSize;
+    instrument.guitarZoneStart = 0;
+    instrument.guitarActiveLo = 0;
+    instrument.guitarActiveHi = GTFrets;
+    expect(instrument.selectGuitarCagedZone(Chord.fromName('Eb', 'maj'), 1).lo === 1,
+      'Accord sans forme ouverte : première position disponible');
+    instrument.guitarActiveLo = 7;
+    instrument.guitarActiveHi = 11;
+    expect(instrument.selectGuitarCagedZone(major, 1).lo === 8,
+      'Une sélection active existante sert de point de départ');
+    instrument.guitarDisabledStrings = 63;
+    const previousLo = instrument.guitarActiveLo, previousHi = instrument.guitarActiveHi;
+    expect(instrument.selectGuitarCagedZone(major, 1) === null &&
+      instrument.guitarActiveLo === previousLo && instrument.guitarActiveHi === previousHi,
+      'Aucune zone CAGED ne modifie la sélection lorsque les cordes sont désactivées');
+    instrument.guitarDisabledStrings = 0;
+
+    instrument.guitarActiveLo = 0;
+    instrument.guitarActiveHi = 8;
+    const basses = instrument.gridChordVoicings(major);
+    const doubledC = basses.findIndex(option => option.position === 48);
+    expect(doubledC >= 0 && instrument.guitarOpenMidi[5] + 8 === 48 &&
+      instrument.guitarOpenMidi[4] + 3 === 48 && basses[doubledC + 1] &&
+      !basses[doubledC + 1].notes.includes(48) &&
+      basses[doubledC + 1].notes.includes(60),
+      'Deux positions à l’unisson disparaissent ensemble lorsque leur basse est retirée');
+
+    instrument.guitarActiveLo = 0;
+    instrument.guitarActiveHi = GTFrets;
+    degreesGrid.inversionSelections.clear();
+    const cagedCard = degreesGrid._prepareCard({
+      x: bounds.x + 100, y: bounds.y + 40, w: 60, h: 60, chord: major
+    });
+    degreesGrid.degreeCards = [cagedCard];
+    degreesGrid.zoomedCard = null;
+    point(cagedCard.x + cagedCard.w - 2, cagedCard.y + cagedCard.h / 2);
+    mousePressed(event);
+    expect(instrument.guitarActiveLo === 0 && instrument.guitarActiveHi === 3 &&
+      engine.currentChord?.root.pc === 0 &&
+      [...engine.activeNotes.keys()].sort((a, b) => a - b).join(',') === allGuitarNotes(major).join(',') &&
+      !progression.draggedPayload, 'Flèche latérale : sélection et notes de la première position CAGED');
+    const playingCard = degreesGrid._prepareCard({ ...cagedCard, isPlaying: true });
+    degreesGrid.zoomedCard = playingCard;
+    const openNotes = [...engine.activeNotes.keys()].sort((a, b) => a - b);
+    point(playingCard.x + playingCard.w / 2,
+      playingCard.y + playingCard.h / 2 - (playingCard.h / 2 - 2) * DGZoomFactor);
+    mousePressed(event);
+    expect([...engine.activeNotes.keys()].sort((a, b) => a - b).join(',') === openNotes.slice(1).join(','),
+      'Flèche haute : seule la hauteur de basse disparaît');
+    point(playingCard.x + playingCard.w / 2,
+      playingCard.y + playingCard.h / 2 + (playingCard.h / 2 - 2) * DGZoomFactor);
+    mousePressed(event);
+    expect([...engine.activeNotes.keys()].sort((a, b) => a - b).join(',') === openNotes.join(','),
+      'Flèche basse : la basse est rétablie');
+    point(playingCard.x + playingCard.w / 2 + (playingCard.w / 2 - 2) * DGZoomFactor,
+      playingCard.y + playingCard.h / 2);
+    mousePressed(event);
+    expect(instrument.guitarActiveLo === 3 && instrument.guitarActiveHi === 6 &&
+      [...engine.activeNotes.keys()].sort((a, b) => a - b).join(',') === allGuitarNotes(major).join(','),
+      'Flèche latérale agrandie : notes de la position CAGED suivante');
     engine.clearNotes();
 
     instrument.mode = 'piano';
