@@ -368,7 +368,39 @@ const PNDegreeFont       = 1.9;           // Police du degré dans la pastille
 const PNCapsuleWidthRatio = 2;            // Largeur gélule note|degré (× diamètre de pastille, guitare)
 const PNChromaticDegrees = ['1', 'b2', '2', 'b3', '3', '4', '#4', '5', 'b6', '6', 'b7', '7']; // Degrés hors gamme
 const GTWoodBg           = '#e9d6b0';     // Manche guitare (érable)
-const GTOpenMidi         = [64, 59, 55, 50, 45, 40]; // Cordes à vide, de haut en bas (E4 B3 G3 D3 A2 E2)
+
+// Guitare — accordages standards et descendus
+const GTOpenMidi = [64, 59, 55, 50, 45, 40]; // Guitare 6 cordes standard (Mi-La-Ré-Sol-Si-Mi)
+const GT7OpenMidi = [64, 59, 55, 50, 45, 40, 35]; // Guitare 7 cordes standard (Si-Mi-La-Ré-Sol-Si-Mi)
+const GTEbOpenMidi = [63, 58, 54, 49, 44, 39]; // Guitare 1/2 ton plus bas / Eb (Mib-Lab-Réb-Solb-Sib-Mib)
+const GTDStdOpenMidi = [62, 57, 53, 48, 43, 38]; // Guitare 1 ton plus bas / D Standard (Ré-Sol-Do-Fa-La-Ré)
+
+// Guitare — Drop et modaux
+const GTDropDOpenMidi = [64, 59, 55, 50, 45, 38]; // Guitare Drop D (Ré-La-Ré-Sol-Si-Mi)
+const GTDoubleDropDOpenMidi = [62, 59, 55, 50, 45, 38]; // Guitare Double Drop D (Ré-La-Ré-Sol-Si-Ré)
+const GTDropCOpenMidi = [62, 57, 53, 48, 43, 36]; // Guitare Drop C (Do-Sol-Do-Fa-La-Ré)
+const GTDADGADOpenMidi = [62, 57, 55, 50, 45, 38]; // Guitare DADGAD (Ré-La-Ré-Sol-La-Ré)
+const GTNSTOpenMidi = [67, 64, 57, 50, 43, 36]; // Guitare New Standard Tuning (Do-Sol-Ré-La-Mi-Sol)
+
+// Guitare — Open tunings (accords ouverts)
+const GTOpenGOpenMidi = [62, 59, 55, 50, 43, 38]; // Guitare Open G (Ré-Sol-Ré-Sol-Si-Ré)
+const GTOpenDOpenMidi = [62, 57, 54, 50, 45, 38]; // Guitare Open D (Ré-La-Ré-Fa#-La-Ré)
+const GTOpenEOpenMidi = [64, 59, 56, 52, 47, 40]; // Guitare Open E (Mi-Si-Mi-Sol#-Si-Mi)
+const GTOpenAOpenMidi = [64, 61, 57, 52, 45, 40]; // Guitare Open A (Mi-La-Mi-La-Do#-Mi)
+const GTOpenCOpenMidi = [64, 60, 55, 48, 43, 36]; // Guitare Open C (Do-Sol-Do-Sol-Do-Mi)
+
+// Autres instruments à cordes
+const Bass4OpenMidi = [43, 38, 33, 28]; // Basse 4 cordes (Mi-La-Ré-Sol)
+const Bass5OpenMidi = [43, 38, 33, 28, 23]; // Basse 5 cordes (Si-Mi-La-Ré-Sol)
+const UkeHighGOpenMidi = [69, 64, 60, 67]; // Ukulélé High-G ré-entrant (Sol4-Do4-Mi4-La4)
+const UkeLowGOpenMidi = [69, 64, 60, 55]; // Ukulélé Low-G linéaire (Sol3-Do4-Mi4-La4)
+const MandolinOpenMidi = [76, 69, 62, 55]; // Mandoline, 4 chœurs doublés (Sol-Ré-La-Mi)
+const ViolinOpenMidi = [76, 69, 62, 55]; // Violon (Sol-Ré-La-Mi)
+const ViolaOpenMidi = [69, 62, 55, 48]; // Alto (Do-Sol-Ré-La)
+const CelloOpenMidi = [57, 50, 43, 36]; // Violoncelle (Do-Sol-Ré-La)
+const Banjo5OpenMidi = [62, 59, 55, 50, 67]; // Banjo 5 cordes Open G (Sol4-Ré-Sol-Si-Ré)
+
+
 const GTFrets            = 24;            // Nombre de frettes (0 = corde à vide)
 const GTZoneSize         = 13;            // Nombre de cases visibles (fenêtre glissante)
 const GTMinZoneSize      = 4;             // Minimum de cases visibles

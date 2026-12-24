@@ -58,7 +58,8 @@ class PianoComponent {
     this.maximized = false;
     this.onMaximizeChange = null;
     this.lockViewMode = false;
-    this.guitarOpenMidi = GTOpenMidi;
+    //this.guitarOpenMidi = GTOpenMidi;
+    this.guitarOpenMidi = Bass5OpenMidi;
     this.guitarFrets = GTFrets;
     this.guitarBaseZoneSize = GTZoneSize;
     this.guitarZoomZoneSize = null;
